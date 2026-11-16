@@ -35,6 +35,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ One shared engine for many widgets on a page; starting one pauses the others
 - ✅ Mute / solo (exclusive solo with alt) / gain (dB) / pan per track
 - ✅ Click piano keys to audition
+- ✅ **Streaming / live generation**: build songs from plain notes (`notes`), add lanes and notes at runtime (`addTrack`, `appendNotes`; lanes are created on an instrument's first note); notes are heard as they arrive and animate in every layout, new tracks grow in smoothly (`trackAnimation`) and clip boxes extend smoothly (`clipAnimation`); `bpm` / `minDuration` optional (no bpm → seconds ruler; length unknown → view shows 0 → content end; length known via `minDuration` → view fixed at it)
 - ⬜ Offline render to WAV download
 - ⬜ A/B compare two MIDIs (e.g. reference vs generated) in one widget
 
@@ -66,3 +67,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
 | 2026-11-17 | `"falling"` layout: Synthesia-style falling notes (`FallingNotesView`) |
+| 2026-11-17 | Streaming notes API (`notes` source, `addTrack`, `appendNotes`, live scheduler, note / track animations) + "Live generation" demo |

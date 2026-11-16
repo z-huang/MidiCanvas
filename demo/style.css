@@ -172,3 +172,6 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
   .topbar .engine-status { display: none; }
   .results { grid-template-columns: 1fr; }
 }
+
+.gen-status { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; }
+#gen-btn { min-width: 96px; }

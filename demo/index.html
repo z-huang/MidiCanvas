@@ -30,8 +30,9 @@
           <a href="#layout-3">2 · Combined piano roll</a>
           <a href="#layout-4">3 · Tracks + detail</a>
           <a href="#layout-falling">4 · Falling notes</a>
-          <a href="#grid-colors">5 · Beat grid &amp; colors</a>
-          <a href="#results">6 · Results grid</a>
+          <a href="#live-gen">5 · Live generation</a>
+          <a href="#grid-colors">6 · Beat grid &amp; colors</a>
+          <a href="#results">7 · Results grid</a>
           <a href="./playground.html" class="toc-out">Playground →</a>
         </nav>
         <div class="seg" id="theme-seg">
@@ -99,9 +100,42 @@
 });</code></pre></details>
       </section>
 
+      <section id="live-gen">
+        <div class="sec-head">
+          <h2><span class="num">5</span> Live generation (streaming notes)</h2>
+          <p>Simulates a model that streams multi-instrument MIDI. The song starts with no instruments: each generated note is pushed with <code>player.appendNotes(instrument, notes)</code>, which creates the instrument's track the first time it appears (Drums and Lead come in at bar 3, a Pad at bar 9); the track area and the timeline grow smoothly and notes pop in. <b>Length</b>: when unknown, the view shows 0 → as far as the model has generated; when given (<code>minDuration</code>), the view stays fixed at that length. With “Play along” on, playback starts after a short buffer. Press play anytime, mute / solo work while generating, and when it finishes you can download the result.</p>
+        </div>
+        <div class="controls">
+          <button class="pg-btn primary" id="gen-btn">Generate</button>
+          <label class="opt"><input type="checkbox" id="gen-play" checked /> Play along</label>
+          <div class="seg" id="gen-len" title="minDuration: total length given up front?">
+            <button data-len="0" class="on">Length: unknown</button>
+            <button data-len="1">Given (16 bars)</button>
+          </div>
+          <div class="seg" id="gen-layout">
+            <button data-layout="tracks+pianoroll" class="on">Tracks + roll</button>
+            <button data-layout="pianoroll">Piano roll</button>
+            <button data-layout="falling">Falling</button>
+          </div>
+          <span class="gen-status" id="gen-status">Press Generate</span>
+        </div>
+        <div class="demo" id="demo-gen"></div>
+        <details class="code"><summary>Code</summary><pre><code>// start an empty song: no instruments declared up front
+const mc = createMidiCanvas("#demo-gen", { layout: "tracks+pianoroll", detailMode: "all" });
+await mc.load({ notes: [] });              // length unknown: the view shows 0 → as far as it has generated
+// await mc.load({ notes: [], minDuration: 36.9 });  // length known: the view stays fixed at 0 → 36.9 s
+// (bpm is optional too: with it the ruler shows bars, without it seconds)
+const p = mc.player;
+
+for await (const ev of model.stream()) {   // your model / websocket / SSE
+  // the lane is matched by name (default: GM instrument name / "Drums") and created on its first note
+  p.appendNotes({ program: ev.program, isDrum: ev.isDrum }, [{ pitch: ev.pitch, start: ev.time, duration: ev.dur, velocity: ev.vel }]);
+}</code></pre></details>
+      </section>
+
       <section id="grid-colors">
         <div class="sec-head">
-          <h2><span class="num">5</span> Custom beat grid &amp; track colors</h2>
+          <h2><span class="num">6</span> Custom beat grid &amp; track colors</h2>
           <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. The transport tempo can also read from the given beats or the MIDI tempo map (<code>transport.tempoSource</code>). Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
         </div>
         <div class="controls">
@@ -148,7 +182,7 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
 
       <section id="results">
         <div class="sec-head">
-          <h2><span class="num">6</span> Experiment results grid</h2>
+          <h2><span class="num">7</span> Experiment results grid</h2>
           <p>Many compact widgets on one page share a single audio engine and soundfont. Starting one pauses the others. Light customisation: no mixer, short lanes, velocity coloring.</p>
         </div>
         <div class="results" id="results-grid"></div>

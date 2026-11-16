@@ -93,3 +93,20 @@ export const icons = {
   follow: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>',
   download: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
 };
+
+/**
+ * Animate a legend after a track was added: the new chip fades in and, if the legend wrapped onto another
+ * line, its height eases from `fromHeight` instead of jumping.
+ */
+export function animateLegendAdd(legend: HTMLElement, trackId: string, fromHeight: number, ms: number): void {
+  if (ms <= 0 || typeof legend.animate !== "function" || legend.style.display === "none") return;
+  const easing = "cubic-bezier(.2,.75,.25,1)";
+  legend.querySelector(`[data-track-id="${CSS.escape(trackId)}"]`)?.animate(
+    [{ opacity: 0, transform: "scale(.85)" }, { opacity: 1, transform: "none" }],
+    { duration: ms, easing, fill: "backwards" },
+  );
+  const to = legend.getBoundingClientRect().height;
+  if (fromHeight > 0 && Math.abs(to - fromHeight) >= 0.5) {
+    legend.animate([{ height: fromHeight + "px", overflow: "hidden", flex: "none" }, { height: to + "px", overflow: "hidden", flex: "none" }], { duration: ms, easing });
+  }
+}

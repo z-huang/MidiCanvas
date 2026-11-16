@@ -1,4 +1,5 @@
-import { createMidiCanvas, type MidiCanvas } from "../src/index";
+import { createMidiCanvas, Player, type LayoutName, type MidiCanvas } from "../src/index";
+import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
 import { setupEngine, setupThemeSwitch } from "./shared";
 
@@ -49,6 +50,75 @@ all.push(
     falling: { height: 420, lookahead: 3 },
   }),
 );
+
+// 5 — live generation: a toy model streams notes into a player; the widget can be re-created in another
+// layout around the same player while it runs.
+const genPlayer = new Player({ engine });
+const genEl = document.getElementById("demo-gen")!;
+let genLayout: LayoutName = "tracks+pianoroll";
+let genLengthKnown = false;
+const makeGen = () =>
+  createMidiCanvas(genEl, {
+    player: genPlayer,
+    layout: genLayout,
+    detailMode: "all",
+    theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
+    transport: ["play", "stop", "time", "position", "tempo", "spacer", "status", "follow", "fit", "download"],
+    tracks: { laneHeight: 44, emptyText: "No instruments yet: press Generate", emptyHeaderText: "" },
+    pianoRoll: { height: genLayout === "pianoroll" ? 380 : 260 },
+    falling: { height: 420, lookahead: 4 },
+  });
+// No instruments and no length up front; bpm is optional too (without it rulers show seconds) but this toy
+// model writes in bars, so the bar ruler is nicer.
+const loadEmptyGen = (title: string) =>
+  genPlayer.load({ notes: [], bpm: GEN_BPM, title, minDuration: genLengthKnown ? GEN_SECONDS : undefined });
+void loadEmptyGen("Live generation");
+let genMc = makeGen();
+all.push(genMc);
+{
+  const btn = document.getElementById("gen-btn") as HTMLButtonElement;
+  const status = document.getElementById("gen-status")!;
+  const playAlong = document.getElementById("gen-play") as HTMLInputElement;
+  let ctrl: AbortController | null = null;
+  segment("gen-len", "len", (v) => (genLengthKnown = v === "1")); // applies to the next Generate
+  segment("gen-layout", "layout", (v) => {
+    genLayout = v as LayoutName;
+    const i = all.indexOf(genMc);
+    genMc.destroy(); // the player is ours, so it (and a running generation) survives
+    genMc = makeGen();
+    all[i] = genMc;
+  });
+  btn.onclick = async () => {
+    if (ctrl) return ctrl.abort();
+    const c = (ctrl = new AbortController());
+    void engine.init().catch(() => {}); // unlock audio inside the click so "play along" can start later
+    const seed = Math.floor(Math.random() * 1e5);
+    await loadEmptyGen(`Sample · seed ${seed}`);
+    btn.textContent = "Stop";
+    let started = false;
+    let notes = 0;
+    const t0 = performance.now();
+    await generate(genPlayer, {
+      seed,
+      speed: () => 5, // generate 5× faster than realtime
+      signal: c.signal,
+      onProgress: (s) => {
+        notes = s.notes;
+        const bar = Math.min(GEN_BARS, Math.floor((s.step - 1) / 16) + 1);
+        status.textContent = `Generating… bar ${bar}/${GEN_BARS} · ${s.notes} notes · ${Math.round(s.tokPerSec)} tok/s`;
+        // start once ~1 bar is buffered, like a streaming audio player
+        if (playAlong.checked && !started && s.step >= 16) {
+          started = true;
+          void genPlayer.play();
+        }
+      },
+    });
+    ctrl = null;
+    btn.textContent = "Generate";
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    status.textContent = c.signal.aborted ? `Stopped · ${notes} notes kept` : `Done · ${notes} notes in ${secs} s · seed ${seed}`;
+  };
+}
 
 // Custom beat grid & colors. Simulated beat-tracker output for a rubato performance:
 // the MIDI is at a steady 96 BPM, but the "performed" beats drift (slow start, push in the middle).
@@ -158,4 +228,4 @@ if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
 highlightAll();
 
 // Expose for console tinkering.
-Object.assign(window, { midicanvas: { all, engine } });
+Object.assign(window, { midicanvas: { all, engine, genPlayer } });

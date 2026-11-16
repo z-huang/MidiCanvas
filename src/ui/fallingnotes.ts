@@ -2,7 +2,7 @@ import type { Track } from "../core/player";
 import { firstVisibleNote, type MidiTrackData, type Note } from "../core/midi";
 import { isBlackKey, noteName } from "../core/gm";
 import { BaseView, type BaseViewOptions } from "./view";
-import { HiDPICanvas, h, roundRect } from "./canvas";
+import { HiDPICanvas, animateLegendAdd, h, roundRect } from "./canvas";
 import { computeGrid, type GridSpec } from "./grid";
 import type { Viewport } from "./viewport";
 import { alpha, mix, type TrackColor } from "./theme";
@@ -142,6 +142,22 @@ export class FallingNotesView extends BaseView {
     if (patch.height !== undefined) this.body.style.height = patch.height + "px";
     this.rebuild();
     this.relayout();
+  }
+
+  protected onTrackAdded(track: Track): void {
+    const from = this.legend.style.display === "none" ? 0 : this.legend.getBoundingClientRect().height;
+    super.onTrackAdded(track);
+    animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320);
+  }
+
+  protected onNotes(trackId: string, notes: Note[]): void {
+    const t = this.shown.find((tr) => tr.id === trackId);
+    if (t && !t.isDrum && (this.opts.keyRange ?? "auto") === "auto" && notes.some((n) => n.pitch < this.lo || n.pitch > this.hi)) {
+      this.computeRange();
+      this.relayout();
+      return;
+    }
+    this.invalidate();
   }
 
   protected rebuild(): void {
@@ -344,8 +360,9 @@ export class FallingNotesView extends BaseView {
           const x = kx + inset, w = kw - inset * 2;
           const top = yOf(n.end), bottom = yOf(n.start);
           const hgt = Math.max(3, bottom - top);
-          ctx.globalAlpha = base * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1);
-          ctx.fillStyle = sounding && showActive && audible ? mix(color, "#ffffff", 0.35) : color;
+          const ap = this.appear(n);
+          ctx.globalAlpha = base * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * (ap < 1 ? 0.2 + 0.8 * ap : 1);
+          ctx.fillStyle = sounding && showActive && audible ? mix(color, "#ffffff", 0.35) : ap < 1 ? mix(mix(color, "#ffffff", 0.75), color, ap) : color;
           roundRect(ctx, x, bottom - hgt, w, hgt, Math.min(radius, w / 2, hgt / 2));
           ctx.fill();
           if (outline && w >= 5) {

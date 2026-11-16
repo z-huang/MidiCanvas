@@ -76,6 +76,19 @@ export interface MidiSong {
   bytes: ArrayBuffer;
   /** The SpessaSynth parse result, for advanced use. */
   basicMIDI: BasicMIDI;
+  /**
+   * True when the song was built from notes or notes were added at runtime ({@link Player.appendNotes}).
+   * Live songs are played by scheduling the notes directly (so new notes are heard immediately) instead of
+   * through the MIDI sequencer; controller / pitch-bend data of a loaded file is not played in that mode.
+   */
+  live?: boolean;
+  /**
+   * False when the song was built from notes without a `bpm`: there is no meaningful tempo, so rulers show
+   * seconds, `hasBars` is false and no tempo is displayed (the written MIDI file uses 120 BPM). Default true.
+   */
+  hasTempo?: boolean;
+  /** @internal `bytes` / `basicMIDI` are out of date (rebuilt on export). */
+  stale?: boolean;
 }
 
 const ENC = new TextDecoder("latin1");

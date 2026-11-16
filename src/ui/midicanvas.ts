@@ -99,6 +99,10 @@ export interface MidiCanvasOptions extends PlayerSource {
    * In "falling", +/- change the fall speed and 0 does nothing.
    */
   keyboardShortcuts?: boolean;
+  /** Pop-in duration (ms) for appended notes. 0 = off. Default 450. */
+  noteAnimation?: number;
+  /** Animation (ms) when a track is added at runtime. 0 = off. Default 320. */
+  trackAnimation?: number;
   /** Loop playback. Default false. */
   loop?: boolean;
   /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
@@ -186,6 +190,8 @@ export class MidiCanvas {
       gridSubdivision: options.gridSubdivision,
       showRuler: options.showRuler,
       wheelZoom: options.wheelZoom,
+      noteAnimation: options.noteAnimation,
+      trackAnimation: options.trackAnimation,
     };
 
     this.showRuler = options.showRuler !== false;
@@ -268,10 +274,13 @@ export class MidiCanvas {
     if (this.player.tracks.length) queueMicrotask(onLoaded);
     this.unsubs.push(
       this.player.on("load", onLoaded),
+      // A lane added at runtime: the views update themselves (with animation). Only pick a first selection;
+      // re-syncing the detail roll every time would re-render its legend and cut the legend animation.
+      this.player.on("tracks", () => this.arrangement && !this.arrangement.selectedTrack && onLoaded()),
       this.player.on("error", ({ error }) => (options.onError ?? ((e) => console.error("[midicanvas]", e)))(error)),
     );
 
-    const hasSource = options.midi !== undefined || (options.audio?.length ?? 0) > 0;
+    const hasSource = options.midi !== undefined || options.notes !== undefined || (options.audio?.length ?? 0) > 0;
     this.ready = hasSource
       ? this.load(options).then(() => options.onLoad?.(this))
       : Promise.resolve();

@@ -1,5 +1,5 @@
 import type { Track, MixerState } from "../core/player";
-import type { MidiTrackData } from "../core/midi";
+import type { MidiTrackData, Note } from "../core/midi";
 import { firstVisibleNote } from "../core/midi";
 import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, h, roundRect } from "./canvas";
@@ -77,6 +77,11 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   corner?: HTMLElement | ((el: HTMLElement) => void) | null;
   /** Clip grouping for MIDI tracks. Default "segments". */
   clipMode?: ClipMode;
+  /**
+   * Duration (ms) of the animation when clip boxes change because notes were added at runtime
+   * (`player.appendNotes()`): boxes grow / extend smoothly instead of jumping to their new size. 0 = instant. Default 280.
+   */
+  clipAnimation?: number;
   /** Silence (in bars) that splits clips in `"segments"` mode. Default 2. */
   clipGapBars?: number;
   /** Snap clip edges to bar lines. Default true. */
@@ -469,7 +474,8 @@ export class ArrangementView extends BaseView {
     if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height, this.opts.gridDetail);
     const inaudible = !this.player.isAudible(track.id);
     const selected = track.id === this.selectedId;
-    const custom = this.opts.drawLane?.({ ctx, track, color, theme, viewport: this.viewport, width, height, clips: row.clips, inaudible, selected });
+    const shown = this.shownClips(row);
+    const custom = this.opts.drawLane?.({ ctx, track, color, theme, viewport: this.viewport, width, height, clips: shown, inaudible, selected });
     if (custom === true) return;
     ctx.save();
     if (inaudible) ctx.globalAlpha = theme.mutedOpacity;
@@ -477,7 +483,7 @@ export class ArrangementView extends BaseView {
     const pad = 3;
     const headerH = this.opts.clipHeaderHeight ?? 22;
     const r = theme.radius;
-    const clips = row.clips.length || track.kind === "audio" ? row.clips : null;
+    const clips = shown.length || track.kind === "audio" ? shown : null;
 
     if (!clips) {
       // clipMode "none": draw notes directly
@@ -548,13 +554,17 @@ export class ArrangementView extends BaseView {
     const notes = track.notes;
     const dots = track.isDrum && (this.opts.drumStyle ?? "dots") === "dots";
     const velOp = this.opts.velocityOpacity ?? false;
+    const baseAlpha = ctx.globalAlpha;
+    const flash = mix(color.light, "#ffffff", 0.7);
     ctx.fillStyle = color.light;
     for (let i = firstVisibleNote(notes, t0, track.maxNoteLength); i < notes.length; i++) {
       const n = notes[i];
       if (n.start > t1) break;
       if (n.end < t0) continue;
       const ny = y + (hi - n.pitch) * step + (step - noteH) / 2;
-      if (velOp) ctx.globalAlpha = 0.35 + 0.65 * (n.velocity / 127);
+      const p = this.appear(n);
+      ctx.globalAlpha = baseAlpha * (velOp ? 0.35 + 0.65 * (n.velocity / 127) : 1) * (p < 1 ? 0.25 + 0.75 * p : 1);
+      ctx.fillStyle = p < 1 ? mix(flash, color.light, p) : color.light;
       const nx = vp.timeToX(n.start);
       if (dots) {
         const rad = Math.max(1.4, Math.min(2.6, noteH * 0.55, step * 0.5));
@@ -567,7 +577,93 @@ export class ArrangementView extends BaseView {
         ctx.fill();
       }
     }
-    if (velOp) ctx.globalAlpha = 1;
+    ctx.globalAlpha = baseAlpha;
+  }
+
+  private heightAnim: Animation | null = null;
+  private bodyOverflow = "";
+
+  protected onTrackAdded(_track: Track): void {
+    const ms = this.opts.trackAnimation ?? 320;
+    const body = this.body;
+    const from = body.getBoundingClientRect().height; // mid-animation height if one is running
+    const before = new Set(this.rows.map((r) => r.track.id));
+    this.stopHeightAnim();
+    this.rebuild();
+    this.relayout();
+    if (ms <= 0 || typeof body.animate !== "function") return;
+    const easing = "cubic-bezier(.2,.75,.25,1)";
+    for (const r of this.rows) {
+      if (before.has(r.track.id)) continue;
+      r.el.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: ms, easing, fill: "backwards" });
+    }
+    const to = body.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 0.5) return;
+    this.bodyOverflow = body.style.overflow;
+    body.style.overflow = "hidden"; // no scrollbar flash while the height is between the two sizes
+    const anim = (this.heightAnim = body.animate(
+      // flex: none, or the flex basis (the body is a flex item) would override the animated height
+      [{ height: from + "px", flex: "none" }, { height: to + "px", flex: "none" }],
+      { duration: ms, easing },
+    ));
+    anim.onfinish = () => this.heightAnim === anim && this.stopHeightAnim();
+  }
+
+  private stopHeightAnim() {
+    const a = this.heightAnim;
+    if (!a) return;
+    this.heightAnim = null;
+    a.cancel();
+    this.body.style.overflow = this.bodyOverflow;
+  }
+
+  protected onNotes(trackId: string, _notes: Note[]): void {
+    const row = this.rows.find((r) => r.track.id === trackId);
+    if (row) {
+      const prev = this.shownClips(row); // mid-animation spans if one is running
+      row.clips = this.computeClips(row.track);
+      const changed = prev.length !== row.clips.length || prev.some((c, i) => Math.abs(c.start - row.clips[i].start) > 1e-6 || Math.abs(c.end - row.clips[i].end) > 1e-6);
+      if (changed && (this.opts.clipAnimation ?? 280) > 0) this.clipAnims.set(trackId, { from: prev, t0: performance.now() });
+    }
+    this.invalidate();
+  }
+
+  protected contentEnd(): number {
+    let end = this.player.duration;
+    for (const r of this.rows) for (const c of r.clips) if (c.end > end) end = c.end;
+    return end;
+  }
+
+  /** Clip spans being animated from (per track id); kept across row rebuilds. */
+  private clipAnims = new Map<string, { from: Clip[]; t0: number }>();
+
+  /**
+   * Clips as currently drawn: while a clip animation runs, each target clip eases from the old clips it overlaps
+   * (a brand-new clip grows from its start).
+   */
+  private shownClips(row: Row): Clip[] {
+    // While a fitted view eases out to new content, boxes grow with it instead of poking out on the right.
+    const reveal = this.viewport.revealEnd;
+    const clamp = (cs: Clip[]) => (reveal === Infinity || !cs.some((c) => c.end > reveal) ? cs : cs.map((c) => ({ ...c, end: Math.max(c.start, Math.min(c.end, reveal)) })));
+    const a = this.clipAnims.get(row.track.id);
+    if (!a) return clamp(row.clips);
+    const p = (performance.now() - a.t0) / Math.max(1, this.opts.clipAnimation ?? 280);
+    if (p >= 1) {
+      this.clipAnims.delete(row.track.id);
+      return clamp(row.clips);
+    }
+    this.keepAnimating();
+    const e = 1 - Math.pow(1 - p, 3);
+    return clamp(row.clips.map((c) => {
+      let fs = Infinity, fe = -Infinity;
+      for (const o of a.from) {
+        if (o.end < c.start - 1e-6 || o.start > c.end + 1e-6) continue;
+        fs = Math.min(fs, o.start);
+        fe = Math.max(fe, o.end);
+      }
+      if (fs === Infinity) fs = fe = c.start;
+      return { ...c, start: fs + (c.start - fs) * e, end: fe + (c.end - fe) * e };
+    }));
   }
 
   private drawWave(ctx: CanvasRenderingContext2D, track: Extract<Track, { kind: "audio" }>, color: TrackColor, x0: number, x1: number, y: number, h: number) {

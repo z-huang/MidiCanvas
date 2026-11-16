@@ -54,6 +54,7 @@ export function exportFileName(player: Player, format: ExportFormat, base?: stri
 export async function exportSong(player: Player, format: ExportFormat, options: ExportOptions = {}): Promise<Blob> {
   if (format === "midi") {
     if (!player.song) throw new Error("[midicanvas] nothing to export: no MIDI loaded");
+    player.syncSongBytes();
     return new Blob([player.song.bytes], { type: MIME.midi });
   }
   const sampleRate = format === "opus" ? 48000 : options.sampleRate ?? 44100;
@@ -113,6 +114,7 @@ export async function renderMix(player: Player, options: ExportOptions = {}): Pr
   const progress = (f: number) => options.onProgress?.(hasAudio ? f * 0.9 : f);
 
   if (player.song) {
+    player.syncSongBytes();
     const sfBytes = await player.engine.prefetchSoundFont();
     let bank = bankCache.get(sfBytes);
     if (!bank) bankCache.set(sfBytes, (bank = SoundBankLoader.fromArrayBuffer(sfBytes.slice(0))));

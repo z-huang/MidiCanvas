@@ -33,7 +33,7 @@ export class Viewport extends Emitter<{ change: void }> {
   pxPerSecond = 100;
   /** Time at the left edge of the content area. */
   scrollTime = 0;
-  /** Width of the primary view's content area (px). */
+  /** Content width (px) of the narrowest view sharing this viewport. */
   width = 0;
   /** Timeline length in seconds. */
   duration = 0;
@@ -44,8 +44,8 @@ export class Viewport extends Emitter<{ change: void }> {
   followCatchUp: number;
   readonly maxPxPerSecond: number;
   readonly tailPadding: number;
-  private fitted = false;
-  private owner: object | null = null;
+  private fitted = true; // a fresh viewport shows the whole (empty) timeline
+  private widths = new Map<object, number>();
   private lastFollowTime = NaN;
   private lastFollowWall = 0;
 
@@ -58,10 +58,50 @@ export class Viewport extends Emitter<{ change: void }> {
     this.followCatchUp = options.followCatchUp ?? 1;
   }
 
-  /** Views report their content width; the first reporter is the primary (clamping uses it). */
+  /**
+   * Views report their content width. The viewport uses the narrowest one, so "fit" shows the whole timeline
+   * in every view sharing it (a wider view just has some empty space on the right).
+   */
   reportWidth(view: object, width: number): void {
-    this.owner ??= view;
-    if (this.owner !== view || width === this.width || width <= 0) return;
+    if (width <= 0) return;
+    this.widths.set(view, width);
+    this.applyWidth();
+  }
+
+  /** Forget a view's width (e.g. on destroy). */
+  detach(view: object): void {
+    this.extents.delete(view);
+    if (this.widths.delete(view)) this.applyWidth();
+  }
+
+  private extents = new Map<object, number>();
+
+  /**
+   * Views report how far their drawn content reaches (seconds; e.g. bar-snapped clip boxes can end after the
+   * last note). The timeline length is the largest report. `"fit"` (on load) sets it and fits the zoom;
+   * `"grow"` (content added at runtime) updates it keeping a user zoom, easing a fitted view over `animateMs`.
+   */
+  setExtent(view: object, end: number, mode: "fit" | "grow", animateMs = 0): void {
+    this.extents.set(view, Math.max(0, end));
+    const d = Math.max(...this.extents.values());
+    if (mode === "fit") this.setDuration(d);
+    else if (d !== this.duration) this.setDuration(d, true, animateMs);
+  }
+
+  /**
+   * Right edge (seconds) of the content area while the view is fitted, i.e. what is revealed of the timeline
+   * (excluding the tail padding); Infinity when the user has zoomed / scrolled. Views clamp growing content
+   * to it so it never pokes out past the right edge while the zoom eases out.
+   */
+  get revealEnd(): number {
+    if (!this.fitted || !this.width) return Infinity;
+    return this.scrollTime + this.width / this.pxPerSecond - this.tailPadding;
+  }
+
+  private applyWidth(): void {
+    if (!this.widths.size) return;
+    const width = Math.min(...this.widths.values());
+    if (width === this.width) return;
     const wasFit = this.fitted;
     this.width = width;
     if (wasFit || this.pxPerSecond < this.minPxPerSecond) this.fit(false);
@@ -69,14 +109,10 @@ export class Viewport extends Emitter<{ change: void }> {
     this.emit("change", undefined);
   }
 
-  /** Forget the primary view (e.g. on destroy). */
-  detach(view: object): void {
-    if (this.owner === view) this.owner = null;
-  }
-
   get minPxPerSecond(): number {
-    if (!this.width || !this.duration) return 1;
-    return Math.min(this.maxPxPerSecond, this.width / (this.duration + this.tailPadding));
+    if (!this.width) return 1;
+    // an empty timeline shows just the tail padding (not 1 px/s, which would show ~1000 s of ruler)
+    return Math.min(this.maxPxPerSecond, this.width / (Math.max(0, this.duration) + Math.max(0.5, this.tailPadding)));
   }
 
   /** Visible end time. */
@@ -92,14 +128,79 @@ export class Viewport extends Emitter<{ change: void }> {
     return this.scrollTime + x / this.pxPerSecond;
   }
 
-  setDuration(d: number): void {
+  /**
+   * Set the timeline length. Re-fits the zoom, unless `keepZoom` and the user has zoomed in
+   * (used while content streams in, so a zoomed view isn't reset on every addition).
+   * `animateMs` > 0 eases a re-fit from the current zoom instead of jumping.
+   */
+  setDuration(d: number, keepZoom = false, animateMs = 0): void {
     this.duration = d;
-    this.fit(false);
+    if (keepZoom && !this.fitted && this.width) {
+      this.stopTween();
+      if (this.pxPerSecond < this.minPxPerSecond) this.pxPerSecond = this.minPxPerSecond;
+      this.clamp();
+    } else if (animateMs > 0 && this.width && typeof requestAnimationFrame === "function") {
+      this.fitted = true;
+      this.chaseFit(animateMs);
+    } else this.fit(false);
     this.emit("change", undefined);
   }
 
+  private tween: { raf: number } | null = null;
+
+  /**
+   * Glide zoom / scroll toward "fit the whole timeline". The target is re-read every frame, so calling this
+   * again while it runs (e.g. on every streamed note) just moves the target instead of restarting. A critically
+   * damped spring is used, so the speed changes smoothly: content that grows in uneven chunks still gives an
+   * even, continuous widening rather than stop-and-go steps.
+   */
+  private chaseFit(ms: number): void {
+    if (this.tween) return;
+    const tw = { raf: 0 };
+    this.tween = tw;
+    let last = performance.now();
+    let vel = 0; // d(visible seconds)/dt
+    const omega = 8 / Math.max(0.05, ms / 1000); // settles in about `ms`
+    const step = () => {
+      if (this.tween !== tw) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000); // clamp after a background-tab pause
+      last = now;
+      // spring on the visible length (1/pps), so the right edge moves at an even pace
+      const vis = 1 / this.pxPerSecond, target = 1 / this.minPxPerSecond;
+      vel += (omega * omega * (target - vis) - 2 * omega * vel) * dt;
+      let nv = vis + vel * dt;
+      // never overshoot the target (it would read as "grows, then shrinks back")
+      if ((target - vis) * (target - nv) < 0) {
+        nv = target;
+        vel = 0;
+      }
+      if (nv < 1e-3) nv = 1e-3;
+      this.scrollTime += (0 - this.scrollTime) * Math.min(1, omega * dt);
+      const done = Math.abs(target - nv) < target * 1e-3 && Math.abs(vel) < target * 1e-2 && Math.abs(this.scrollTime) < 1e-3;
+      if (done) {
+        this.tween = null;
+        this.pxPerSecond = this.minPxPerSecond;
+        this.scrollTime = 0;
+      } else {
+        this.pxPerSecond = 1 / nv;
+        tw.raf = requestAnimationFrame(step);
+      }
+      this.emit("change", undefined);
+    };
+    tw.raf = requestAnimationFrame(step);
+  }
+
+  private stopTween(): void {
+    if (!this.tween) return;
+    cancelAnimationFrame(this.tween.raf);
+    this.tween = null;
+  }
+
+
   /** Zoom so the whole timeline fits. */
   fit(emit = true): void {
+    this.stopTween();
     this.pxPerSecond = this.minPxPerSecond;
     this.scrollTime = 0;
     this.fitted = true;
@@ -108,6 +209,7 @@ export class Viewport extends Emitter<{ change: void }> {
 
   /** Zoom by `factor` keeping `anchorTime` under the same x. */
   zoom(factor: number, anchorTime = this.scrollTime + this.width / this.pxPerSecond / 2): void {
+    this.stopTween();
     const x = this.timeToX(anchorTime);
     const next = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, this.pxPerSecond * factor));
     if (next === this.pxPerSecond) return;
@@ -120,6 +222,7 @@ export class Viewport extends Emitter<{ change: void }> {
 
   /** Set zoom & scroll explicitly. */
   setView(scrollTime: number, pxPerSecond = this.pxPerSecond): void {
+    this.stopTween();
     this.pxPerSecond = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, pxPerSecond));
     this.scrollTime = scrollTime;
     this.fitted = false;
@@ -134,6 +237,7 @@ export class Viewport extends Emitter<{ change: void }> {
   }
 
   scrollBy(dx: number): void {
+    this.stopTween();
     const prev = this.scrollTime;
     this.scrollTime += dx / this.pxPerSecond;
     this.clamp();
@@ -151,7 +255,8 @@ export class Viewport extends Emitter<{ change: void }> {
 
   /** Keep `time` visible according to {@link follow}. Returns true if the view moved. */
   followTime(time: number): boolean {
-    if (this.follow === "off" || !this.width) return false;
+    // fitted (or easing toward fit): the whole timeline is the view, nothing to follow
+    if (this.follow === "off" || !this.width || this.fitted) return false;
     const visible = this.width / this.pxPerSecond;
     if (visible >= this.duration + this.tailPadding - 1e-6) return false;
     const prev = this.scrollTime;

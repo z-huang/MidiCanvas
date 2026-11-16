@@ -2,7 +2,7 @@ import type { Track } from "../core/player";
 import { firstVisibleNote, type MidiTrackData, type Note } from "../core/midi";
 import { GM_DRUM_NAMES, isBlackKey, noteName } from "../core/gm";
 import { BaseView, type BaseViewOptions } from "./view";
-import { HiDPICanvas, formatTime, h, roundRect } from "./canvas";
+import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type TrackColor } from "./theme";
 
@@ -445,6 +445,25 @@ export class PianoRollView extends BaseView {
     for (const t of this.drawOrder) this.drawTrackNotes(ctx, t, false, 0);
   }
 
+  protected onTrackAdded(track: Track): void {
+    const from = this.legend.style.display === "none" ? 0 : this.legend.getBoundingClientRect().height;
+    super.onTrackAdded(track);
+    animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320);
+  }
+
+  protected onNotes(trackId: string, notes: Note[]): void {
+    // Grow the key range when a streamed note falls outside it (fixed ranges stay as they are).
+    if ((this.opts.keyRange ?? "auto") === "auto" && this.shown.some((t) => t.id === trackId)) {
+      const [lo, hi] = this.autoSpan ?? [this.lo, this.hi];
+      if (notes.some((n) => n.pitch < lo || n.pitch > hi)) {
+        this.computeRange();
+        this.relayout();
+        return;
+      }
+    }
+    this.invalidate();
+  }
+
   private noteColor(n: Note, t: MidiTrackData, c: TrackColor): string {
     const cb = this.opts.colorBy ?? "track";
     if (typeof cb === "function") return cb(n, t);
@@ -464,8 +483,8 @@ export class PianoRollView extends BaseView {
     const t1 = activeOnly ? time : vp.xToTime(this.contentWidth);
     const notes = t.notes;
     const rowH = this.rowH;
-    const nh = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
-    const rad = Math.min(this.opts.noteRadius ?? 2, nh / 2);
+    const nh0 = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
+    const rad = Math.min(this.opts.noteRadius ?? 2, nh0 / 2);
     const outline = this.opts.noteOutline ?? true;
     const velOp = this.opts.velocityOpacity ?? false;
     const diamonds = t.isDrum && this.opts.drumStyle === "diamonds";
@@ -476,12 +495,18 @@ export class PianoRollView extends BaseView {
       if (n.start > t1) break;
       if (n.end < t0 || (activeOnly && !(n.start <= time && n.end > time))) continue;
       if (n.pitch < this.lo || n.pitch > this.hi) continue;
+      const ap = activeOnly ? 1 : this.appear(n);
+      const nh = ap < 1 ? nh0 * (0.45 + 0.55 * easeOut(ap)) : nh0;
       const y = this.pitchToY(n.pitch) + (rowH - nh) / 2;
       if (y > this.bodyH || y + nh < 0) continue;
       const x = vp.timeToX(n.start);
       const w = Math.max(2, vp.timeToX(n.end) - x);
-      const color = this.noteColor(n, t, c);
-      ctx.globalAlpha = baseAlpha * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * emph;
+      const color = ap < 1 ? mix(mix(this.noteColor(n, t, c), "#ffffff", 0.75), this.noteColor(n, t, c), ap) : this.noteColor(n, t, c);
+      ctx.globalAlpha = baseAlpha * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * emph * (ap < 1 ? 0.2 + 0.8 * ap : 1);
+      if (ap < 1) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14 * (1 - ap);
+      }
       if (activeOnly) {
         ctx.globalAlpha = emph;
         ctx.shadowColor = color;
@@ -757,4 +782,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
     else hi = mid - 1;
   }
   return lo ? text.slice(0, lo) + "…" : "";
+}
+
+function easeOut(p: number): number {
+  return 1 - Math.pow(1 - p, 3);
 }

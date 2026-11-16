@@ -63,6 +63,7 @@ Layout and behaviour:
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
+| `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
 | `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
 | `falling` | `Partial<FallingNotesViewOptions>` | – | Forwarded to the falling-notes view. **Only `falling`.** |
@@ -100,13 +101,14 @@ Options that don't apply to the current layout are ignored silently (no error, n
 
 | option | `tracks` | `pianoroll` | `tracks+pianoroll` | `falling` |
 |---|:-:|:-:|:-:|:-:|
-| content (`midi`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
+| content (`midi`, `notes`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
 | `theme`, `trackColor(s)`, `colorPicker`, `loop`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
 | `transport` (`items`, `tempoSource`, `title`, `download`) | ✅ | ✅ | ✅ | ⚠️ ² |
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
 | `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
+| streaming (`appendNotes`, `addTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `tracks: {…}` | ✅ | – | ✅ ⁵ | – |
@@ -196,6 +198,10 @@ player.on("timeupdate", ({ time }) => …);
 | `isAudible(id)` | After mute/solo resolution. |
 | `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
 | `export(format, options?) → Promise<Blob>` | `"wav" \| "mp3" \| "opus" \| "midi"`; see [Export](#export). |
+| `addTrack(input?: NoteTrackInput) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Emits `tracks`. |
+| `appendNotes(track, notes: NoteInput[]) → Note[]` | Add notes at runtime (e.g. streamed from a model). Heard right away if playback is there; views animate them in. Emits `notes`. `track` is a track id, a lane name, or a `NoteTrackInput` (matched by name, default GM instrument name / "Drums"); **a missing lane is created on first use** (emits `tracks`), so instruments needn't be declared up front. |
+| `lane(track) → MidiTrackData` | Resolve / create a lane the same way without adding notes. |
+| `noteAge(note) → ms` | Time since a note was appended (`Infinity` for loaded notes); for custom animations. |
 | `destroy()` | |
 
 **Events** (`player.on(name, fn)` returns an unsubscribe function):
@@ -209,6 +215,8 @@ player.on("timeupdate", ({ time }) => …);
 | `mixer` | `{ trackId, state }` |
 | `trackchange` | `{ trackId }` (color changed) |
 | `grid` | `{ beatGrid }` |
+| `notes` | `{ trackId, notes }` (appended at runtime) |
+| `tracks` | `{ tracks, added }` (lane added at runtime) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `error` | `{ error }` |
 
@@ -222,7 +230,40 @@ interface PlayerSource {
   parse?: ParseMidiOptions;
   trackOverrides?: Record<string | number, { name?, color?, meta?, muted?, solo?, gainDb?, pan? }>;
   beatGrid?: { beats?: number[]; downbeats?: number[]; beatsPerBar?: number; firstBar?: number };
+  notes?: NoteTrackInput[];          // build the MIDI part from plain notes (ignored if `midi` is set)
+  bpm?: number;                      // for `notes`; optional: without it rulers show seconds (MIDI written at 120)
+  timeSignature?: [number, number];  // for `notes`; default [4, 4]
+  minDuration?: number;              // total length if known: the view stays fixed at 0 → it; without it the view shows 0 → content end
 }
+interface NoteTrackInput {
+  name?: string;        // default: GM instrument name / "Drums"
+  program?: number;     // GM program, default 0
+  isDrum?: boolean;     // plays on channel 10
+  channel?: number;     // default: next free melodic channel
+  notes?: NoteInput[];
+  color?: string | TrackColor;
+  meta?: Record<string, unknown>;
+}
+interface NoteInput { pitch: number; start: number; end?: number; duration?: number /* default 0.25 */; velocity?: number /* default 100 */ }
+```
+
+Songs built from `notes`, or grown with `appendNotes`, are **live**: they are played by scheduling notes on the synth
+directly (≈100 ms ahead) rather than through the MIDI sequencer, so notes added during playback are heard. In that mode
+controller / pitch-bend data from a loaded file is not played. `songFromNotes()` and `writeMidi()` are exported for
+headless use.
+
+#### Streaming recipe
+
+```ts
+await player.load({ notes: [] });   // no instruments, tempo or length needed up front
+// length known? `{ notes: [], minDuration: 40 }` keeps the view fixed at 0 → 40 s; otherwise it shows 0 → content end
+for await (const ev of modelStream) {
+  // lane created the first time this instrument appears
+  player.appendNotes({ program: ev.program, isDrum: ev.isDrum }, [{ pitch: ev.pitch, start: ev.time, duration: ev.dur, velocity: ev.vel }]);
+}
+```
+
+```ts
 interface AudioSource {
   src: BinarySource | AudioBuffer;
   name?: string;        // default: file name
@@ -296,6 +337,7 @@ AudioEngine.configureShared({
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
 | `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
+| `clipAnimation` | `number` | `280` | ms; when notes are added at runtime, clip boxes grow / extend smoothly instead of jumping. While the view is fitted, boxes also never extend past the right edge: they grow together with the timeline as it eases out. 0 = instant. |
 | `snapClipsToBars` | `boolean` | `true` | |
 | `clipLabel` | `(track, i, n) => string` | track name | |
 | `clipHeaderHeight` | `number` | `22` | `0` = no title bar; shorter than the label font (e.g. `6`) = plain color strip without text. |
@@ -419,6 +461,8 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `followAnchor` | `0.25` | Same condition. Ignored by `FallingNotesView`. |
 | `showPlayhead` | `true` | Ignored by `FallingNotesView` (the keyboard edge is the playhead). |
 | `trackColor` | palette | |
+| `noteAnimation` | `450` | Pop-in duration (ms) for notes added with `appendNotes`. 0 = off. |
+| `trackAnimation` | `320` | Animation (ms) when a track is added at runtime: arrangement height eases and the new row fades in; piano roll / falling: the new legend chip fades in. 0 = instant. |
 | `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
 | `injectCSS` | `true` | `false` = ship your own CSS (see `STYLESHEET`). |
 | `className` | – | |
@@ -494,6 +538,8 @@ Time window shared by views.
 | `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "anchor", followAnchor = 0.25, followCatchUp = 1 })` | `followCatchUp`: glide time constant (s) when the playhead is right of the anchor. |
 | `pxPerSecond`, `scrollTime`, `endTime`, `width`, `duration` | State. |
 | `timeToX(t)`, `xToTime(x)` | Mapping in content pixels. |
+| `setExtent(view, end, "fit" \| "grow", animateMs?)`, `revealEnd` | Views report how far their content reaches (e.g. bar-snapped clip boxes); the timeline length is the largest. `revealEnd` = right edge of the revealed timeline while fitted (Infinity when zoomed), used to keep growing content on screen while the zoom eases. |
+| `setDuration(d, keepZoom = false, animateMs = 0)` | Set the length. Re-fits unless `keepZoom` is `true` and the view is zoomed in, or `"always"`; `animateMs` eases the re-fit. |
 | `zoom(factor, anchorTime?)`, `fit()`, `setView(scrollTime, pxPerSecond?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. |
 | `follow`, `followAnchor`, `followCatchUp` | Follow settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
 | `on("change", fn)` | |

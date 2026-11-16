@@ -1,7 +1,9 @@
 import { AudioEngine, type EngineClient, type EngineStatus } from "./engine";
 import { Emitter } from "./emitter";
 import { decodeAudio, loadBinary, Peaks, sourceName, type BinarySource } from "./audio";
-import { parseMidi, type MidiSong, type MidiTrackData, type ParseMidiOptions } from "./midi";
+import { parseMidi, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions } from "./midi";
+import { GM_PROGRAM_NAMES } from "./gm";
+import { addNoteTrack, insertNotes, refreshSongBytes, songFromNotes, type NoteInput, type NoteTrackInput } from "./notes";
 import { TempoMap } from "./tempo";
 import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
@@ -64,6 +66,21 @@ export interface AudioSource {
 export interface PlayerSource {
   /** A MIDI file: URL / bytes / File. */
   midi?: BinarySource;
+  /**
+   * Build the MIDI part from plain notes instead of a file (ignored when `midi` is given). Lanes may start
+   * empty and be filled later with {@link Player.appendNotes}, e.g. while a model streams its output.
+   */
+  notes?: NoteTrackInput[];
+  /** Tempo for `notes` (ruler, bar grid, MIDI export). Optional: without it rulers show seconds. */
+  bpm?: number;
+  /** Time signature for `notes`, `[numerator, denominator]`. Default `[4, 4]`. */
+  timeSignature?: [number, number];
+  /**
+   * Total length in seconds when it is known up front (e.g. the length a model will generate): the view stays
+   * fixed at 0 → this length while notes stream in. Without it the view shows 0 → the end of the content so far,
+   * growing as notes arrive. (Content past it extends the timeline.) Default 0.
+   */
+  minDuration?: number;
   /** Audio tracks shown under the MIDI tracks. */
   audio?: (AudioSource | BinarySource)[];
   /** Song title override. */
@@ -105,10 +122,17 @@ export interface PlayerEvents {
   trackchange: { trackId: string };
   /** Beat grid set / cleared. */
   grid: { beatGrid: BeatGrid | null };
+  /** Notes were added to a lane at runtime ({@link Player.appendNotes}). */
+  notes: { trackId: string; notes: Note[] };
+  /** A lane was added at runtime ({@link Player.addTrack}). */
+  tracks: { tracks: Track[]; added: Track };
   /** Engine status relayed (soundfont loading etc.). */
   status: { status: EngineStatus; message?: string };
   error: { error: unknown };
 }
+
+/** How far ahead (seconds) the live note scheduler queues events in the synth. */
+const LIVE_LOOKAHEAD = 0.1;
 
 const dbToGain = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20));
 
@@ -124,7 +148,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** User-supplied beat grid (null = use the tempo map). */
   beatGrid: BeatGrid | null = null;
   title = "";
-  /** Total length (max of MIDI and audio ends). */
+  /** Total length (max of MIDI and audio ends and `minDuration`). */
   duration = 0;
   loop: boolean;
 
@@ -138,6 +162,13 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; src?: AudioBufferSourceNode }>();
   private loadToken = 0;
   private offStatus: () => void;
+  private minDuration = 0;
+  private born = new WeakMap<Note, number>();
+  // live scheduler (songs built from / grown with notes)
+  private liveTimer = 0;
+  private liveStarted = new WeakSet<Note>();
+  private liveOffs: { ch: number; pitch: number; at: number }[] = [];
+  private liveQueued: { ch: number; pitch: number; at: number }[] = [];
 
   constructor(options: PlayerOptions = {}) {
     super();
@@ -178,6 +209,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       if (source.midi) {
         const bytes = await loadBinary(source.midi);
         song = parseMidi(bytes, { name: source.title ?? sourceName(source.midi), ...source.parse });
+      } else if (source.notes) {
+        song = songFromNotes({ tracks: source.notes, bpm: source.bpm, timeSignature: source.timeSignature, name: source.title });
       }
       const audioList = (source.audio ?? []).map((a) => normalizeAudioSource(a));
       const audioTracks = await Promise.all(
@@ -207,6 +240,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.beatGrid = source.beatGrid ? new BeatGrid(source.beatGrid) : null;
       if (this.beatGrid?.isEmpty) this.beatGrid = null;
       this.tracks = [...(song?.tracks ?? []), ...audioTracks];
+      this.minDuration = source.minDuration ?? 0;
       this.mixer.clear();
       for (const t of this.tracks) this.mixer.set(t.id, { muted: false, solo: false, gainDb: 0, pan: 0 });
       audioList.forEach((a, i) => {
@@ -223,10 +257,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         const m = this.mixer.get(t.id)!;
         for (const k of ["muted", "solo", "gainDb", "pan"] as const) if (ov[k] !== undefined) (m as any)[k] = ov[k];
       }
-      this.duration = Math.max(
-        song?.duration ?? 0,
-        ...audioTracks.map((t) => (t.kind === "audio" ? t.offset + t.duration : 0)),
-      );
+      this.updateDuration();
       this.emit("load", { song, tracks: this.tracks });
     } catch (error) {
       this.emit("error", { error });
@@ -246,7 +277,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.engine.acquire(this);
       const ctx = this.engine.context!;
       if (ctx.state !== "running") await ctx.resume();
-      if (this.song) await this.engine.loadMidi(this.song.bytes);
+      if (this.song && !this.song.live) await this.engine.loadMidi(this.song.bytes);
       if (!this._pending) return;
       if (this.position >= this.duration - 0.01) this.position = 0;
       this._pending = false;
@@ -304,7 +335,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.stopSources();
     this.applyMixer();
     this.position = t;
-    if (this.song && t < this.song.duration) {
+    if (this.song?.live) {
+      seq.pause();
+    } else if (this.song && t < this.song.duration) {
       seq.playbackRate = this._rate;
       seq.currentTime = t;
       seq.play();
@@ -314,6 +347,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.runStartCtx = ctx.currentTime;
     this.startSources(t);
     this._playing = true;
+    if (this.song?.live) this.startLive();
     cancelAnimationFrame(this.raf);
     const tick = () => {
       if (!this._playing) return;
@@ -372,7 +406,182 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       n.src?.disconnect();
       n.src = undefined;
     }
+    this.stopLive();
     if (this.engine.isOwner(this)) this.engine.sequencer?.pause();
+  }
+
+  // ---------------------------------------------------------------- live (note) playback
+
+  /** Song time on the audio clock that schedules events (ahead of `currentTime` by the output latency). */
+  private schedTime(): number {
+    return this.position + (this.engine.context!.currentTime - this.runStartCtx) * this._rate;
+  }
+
+  private startLive() {
+    window.clearInterval(this.liveTimer);
+    this.liveStarted = new WeakSet();
+    this.liveOffs = [];
+    this.liveQueued = [];
+    for (const t of this.tracks) if (t.kind === "midi") this.setupLiveChannels(t, true);
+    this.liveTick();
+    this.liveTimer = window.setInterval(() => this.liveTick(), 25);
+  }
+
+  private setupLiveChannels(t: MidiTrackData, reset: boolean) {
+    const synth = this.engine.synth!;
+    for (const ch of t.channels) {
+      while (synth.midiChannels.length <= ch) synth.addNewChannel();
+      if (reset) synth.controllerChange(ch, 121 as never, 0); // reset controllers left over from a previous file
+      if (!t.isDrum) synth.programChange(ch, t.program);
+    }
+  }
+
+  /** Schedule notes starting within the next ~150 ms (and the note-offs that fall in that window). */
+  private liveTick() {
+    if (!this._playing || !this.song?.live || !this.engine.isOwner(this)) return;
+    const synth = this.engine.synth!;
+    const ctx = this.engine.context!;
+    const rate = this._rate;
+    const now = this.schedTime();
+    const horizon = now + LIVE_LOOKAHEAD * rate;
+    const toCtx = (songTime: number) => this.runStartCtx + (songTime - this.position) / rate;
+    const minCtx = ctx.currentTime;
+    if (this.liveQueued.length) this.liveQueued = this.liveQueued.filter((q) => q.at > minCtx);
+    for (const t of this.tracks) {
+      if (t.kind !== "midi") continue;
+      const notes = t.notes;
+      // first note starting at or after now - 40 ms (late arrivals still sound)
+      let a = 0, b = notes.length;
+      const from = now - 0.04;
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (notes[m].start < from) a = m + 1;
+        else b = m;
+      }
+      for (let i = a; i < notes.length && notes[i].start < horizon; i++) {
+        const n = notes[i];
+        if (this.liveStarted.has(n)) continue;
+        this.liveStarted.add(n);
+        const at = Math.max(minCtx, toCtx(n.start));
+        synth.noteOn(n.channel, n.pitch, n.velocity, { time: at });
+        if (at > minCtx) this.liveQueued.push({ ch: n.channel, pitch: n.pitch, at });
+        this.liveOffs.push({ ch: n.channel, pitch: n.pitch, at: Math.max(minCtx, toCtx(n.end)) });
+      }
+    }
+    const offHorizon = toCtx(horizon);
+    if (this.liveOffs.length) {
+      const keep: typeof this.liveOffs = [];
+      for (const o of this.liveOffs) {
+        if (o.at <= offHorizon) synth.noteOff(o.ch, o.pitch, { time: o.at });
+        else keep.push(o);
+      }
+      this.liveOffs = keep;
+    }
+  }
+
+  private stopLive() {
+    if (!this.liveTimer) return;
+    window.clearInterval(this.liveTimer);
+    this.liveTimer = 0;
+    this.liveOffs = [];
+    const engine = this.engine;
+    if (!engine.isOwner(this) || !engine.synth || !engine.context) return;
+    // Note-ons already queued in the synth (up to LIVE_LOOKAHEAD ahead) can't be unscheduled:
+    // release each one right after it fires.
+    const synth = engine.synth;
+    synth.stopAll(true);
+    const now = engine.context.currentTime;
+    for (const q of this.liveQueued) if (q.at > now) synth.noteOff(q.ch, q.pitch, { time: q.at + 0.002 });
+    this.liveQueued = [];
+  }
+
+  // ---------------------------------------------------------------- streaming content
+
+  private updateDuration() {
+    this.duration = Math.max(
+      this.song?.duration ?? 0,
+      this.minDuration,
+      ...this.tracks.map((t) => (t.kind === "audio" ? t.offset + t.duration : 0)),
+    );
+  }
+
+  /**
+   * Add a MIDI lane at runtime (after the existing MIDI lanes, before audio tracks). Creates an empty
+   * song first if nothing is loaded. Emits `tracks`. Returns the new lane.
+   */
+  addTrack(input: NoteTrackInput = {}): MidiTrackData & Track {
+    if (!this.song) {
+      this.song = songFromNotes({ tracks: [], name: this.title || undefined });
+      this.tempoMap = this.song.tempoMap;
+    }
+    const track = addNoteTrack(this.song, { ...input, notes: undefined }) as MidiTrackData & Track;
+    const midiCount = this.tracks.filter((t) => t.kind === "midi").length;
+    this.tracks.splice(midiCount, 0, track);
+    this.mixer.set(track.id, { muted: false, solo: false, gainDb: 0, pan: 0 });
+    if (this._playing && this.engine.isOwner(this) && this.engine.synth) {
+      if (this.liveTimer) {
+        this.setupLiveChannels(track, true);
+        this.applyMixer();
+      } else this.restartLiveIfNeeded();
+    }
+    this.emit("tracks", { tracks: this.tracks, added: track });
+    if (input.notes?.length) this.appendNotes(track.id, input.notes);
+    return track;
+  }
+
+  /**
+   * Add notes to a MIDI lane at runtime, e.g. as a model generates them. They are heard right away if
+   * playback is at (or reaches) their time, and views animate them in. Emits `notes`.
+   * Times are seconds; notes may arrive in any order (appending in time order is fastest).
+   *
+   * `track` picks the lane, which is **created on first use** (emitting `tracks`) if it doesn't exist yet, so
+   * a song can start with no lanes and grow instruments as the model introduces them:
+   * - a string: a track id (`"midi-0"`) or a lane name; an unknown name creates a piano lane with that name.
+   * - a {@link NoteTrackInput}: matched by name (default: the GM instrument name, or "Drums"); created with
+   *   its program / isDrum / channel / color if missing. Its `notes` field is ignored.
+   */
+  appendNotes(track: string | NoteTrackInput, notes: NoteInput[]): Note[] {
+    const lane = this.findOrCreateLane(track);
+    const song = this.song!;
+    const wasLive = song.live;
+    const added = insertNotes(song, lane, notes);
+    const now = performance.now();
+    for (const n of added) this.born.set(n, now);
+    this.updateDuration();
+    if (!wasLive && this._playing) this.restartLiveIfNeeded();
+    this.emit("notes", { trackId: lane.id, notes: added });
+    return added;
+  }
+
+  /** The MIDI lane `track` refers to (see {@link appendNotes}), creating it if needed. */
+  lane(track: string | NoteTrackInput): MidiTrackData & Track {
+    return this.findOrCreateLane(track);
+  }
+
+  private findOrCreateLane(track: string | NoteTrackInput): MidiTrackData & Track {
+    const midi = this.tracks.filter((t): t is MidiTrackData & Track => t.kind === "midi");
+    if (typeof track === "string") {
+      return midi.find((t) => t.id === track) ?? midi.find((t) => t.name === track) ?? this.addTrack({ name: track });
+    }
+    const isDrum = track.isDrum ?? false;
+    const name = track.name ?? (isDrum ? "Drums" : GM_PROGRAM_NAMES[track.program ?? 0]);
+    return midi.find((t) => t.name === name) ?? this.addTrack({ ...track, name, notes: undefined });
+  }
+
+  /** Milliseconds since `note` was added with {@link appendNotes} (Infinity for loaded notes). Used for animations. */
+  noteAge(note: Note): number {
+    const b = this.born.get(note);
+    return b === undefined ? Infinity : performance.now() - b;
+  }
+
+  /** Bring `song.bytes` up to date after runtime additions (used by MIDI / audio export). */
+  syncSongBytes(): void {
+    if (this.song) refreshSongBytes(this.song);
+  }
+
+  private restartLiveIfNeeded() {
+    // A file song just became live (or a lane was added): switch to the note scheduler at the current time.
+    if (this.engine.isOwner(this)) void this.restartAt(this.currentTime);
   }
 
   private disposeAudioNodes() {
@@ -402,7 +611,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** True when musical (bar) positions are available. */
   get hasBars(): boolean {
-    return this.beatGrid ? this.beatGrid.hasBars : !!this.song;
+    return this.beatGrid ? this.beatGrid.hasBars : !!this.song && this.song.hasTempo !== false;
   }
 
   /** Start of the bar containing `time`. */
@@ -428,7 +637,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       const bpm = this.beatGrid.bpmAt(time);
       if (Number.isFinite(bpm)) return bpm;
     }
-    if (source === "beats" || !this.song) return null;
+    if (source === "beats" || !this.song || this.song.hasTempo === false) return null;
     return this.tempoMap.bpmAt(time);
   }
 
@@ -552,7 +761,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const t = this.tracks.find((tr) => tr.id === trackId && tr.kind === "midi") as MidiTrackData | undefined;
     if (t && !this.playing) {
       this.engine.acquire(this);
-      if (this.song) await this.engine.loadMidi(this.song.bytes);
+      if (this.song && !this.song.live) await this.engine.loadMidi(this.song.bytes);
       const ch = t.channels[0];
       this.engine.synth!.programChange(ch, t.program);
       this.engine.previewNote(ch, pitch, velocity);

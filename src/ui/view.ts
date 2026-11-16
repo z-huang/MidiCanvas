@@ -1,4 +1,5 @@
 import type { Player, Track } from "../core/player";
+import type { Note } from "../core/midi";
 import type { Unsubscribe } from "../core/emitter";
 import { applyThemeVars, parseColor, resolveTheme, toTrackColor, type Theme, type ThemeInput, type TrackColor } from "./theme";
 import { injectStyles } from "./styles";
@@ -56,6 +57,18 @@ export interface BaseViewOptions {
    * Chrome that opens the system panel, which can't be positioned); `false` disables. Default true.
    */
   colorPicker?: boolean | "popover" | "native";
+  /**
+   * Fade / pop-in duration (ms) for notes added at runtime with `player.appendNotes()` (e.g. a model
+   * streaming its output). 0 = no animation. Default 450.
+   */
+  noteAnimation?: number;
+  /**
+   * Duration (ms) of the animation when a track is added at runtime (e.g. `player.appendNotes()` meeting a new
+   * instrument). Arrangement: the track area grows smoothly to its new height and the new row fades in.
+   * Piano roll / falling notes: the new legend chip fades in and the legend height eases if it wraps.
+   * 0 = instant. Default 320.
+   */
+  trackAnimation?: number;
   /** Don't wrap in a themed `.mc-root` (used when embedding in a composite). */
   embedded?: boolean;
   /** Inject the default stylesheet. Default true. */
@@ -96,14 +109,12 @@ export abstract class BaseView {
   private dirty = false;
   private ro: ResizeObserver;
   protected destroyed = false;
-  private ownsViewport: boolean;
 
   constructor(protected container: HTMLElement, opts: BaseViewOptions) {
     injectStyles(opts.injectCSS ?? true);
     this.opts = opts;
     this.player = opts.player;
     this.theme = resolveTheme(opts.theme);
-    this.ownsViewport = !opts.viewport;
     this.viewport = opts.viewport ?? new Viewport({ follow: opts.follow, followAnchor: opts.followAnchor });
     this.root = h("div", { class: (opts.embedded ? "" : "mc-root ") + (opts.className ?? "") });
     if (!opts.embedded) {
@@ -116,9 +127,11 @@ export abstract class BaseView {
       this.viewport.on("change", () => this.invalidate()),
       this.player.on("load", () => this.onLoad()),
       this.player.on("mixer", () => this.invalidate()),
-      this.player.on("trackchange", () => { this.rebuild(); this.relayout(); }),
-      this.player.on("grid", () => { this.rebuild(); this.relayout(); }),
+      this.player.on("trackchange", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
+      this.player.on("grid", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
       this.player.on("timeupdate", ({ time }) => this.onTime(time)),
+      this.player.on("tracks", ({ added }) => { this.onTrackAdded(added); this.syncDuration(); }),
+      this.player.on("notes", ({ trackId, notes }) => { this.onNotes(trackId, notes); this.syncDuration(); }),
     );
     this.ro = new ResizeObserver(() => this.relayout());
     queueMicrotask(() => !this.destroyed && this.ro.observe(this.root));
@@ -129,8 +142,9 @@ export abstract class BaseView {
   /** Effective time unit. */
   protected get unit(): "bars" | "beats" | "seconds" {
     const u = this.opts.timeUnit ?? "auto";
-    if (u === "beats" && !this.player.beatGrid) return this.player.song ? "bars" : "seconds";
-    return u === "auto" ? (this.player.beatGrid ? "beats" : this.player.song ? "bars" : "seconds") : u;
+    const bars = this.player.hasBars;
+    if (u === "beats" && !this.player.beatGrid) return bars ? "bars" : "seconds";
+    return u === "auto" ? (this.player.beatGrid ? "beats" : bars ? "bars" : "seconds") : u;
   }
 
   protected colorOf(track: Track): TrackColor {
@@ -138,9 +152,53 @@ export abstract class BaseView {
   }
 
   protected onLoad(): void {
-    if (this.ownsViewport || this.viewport.duration !== this.player.duration) this.viewport.setDuration(this.player.duration);
+    this.rebuild();
+    this.viewport.setExtent(this, this.contentEnd(), "fit");
+    this.relayout();
+  }
+
+  /** How far this view's drawn content reaches (seconds). Default: the song length. */
+  protected contentEnd(): number {
+    return this.player.duration;
+  }
+
+  /** Keep the viewport's length in step with content that grows at runtime. */
+  protected syncDuration(): void {
+    // Length unknown: show 0 → end of the content (incl. e.g. bar-snapped clip boxes), easing as it grows.
+    // Length known (`minDuration`): `player.duration` stays at it, so nothing changes.
+    // A view the user has zoomed into keeps its zoom.
+    this.viewport.setExtent(this, this.contentEnd(), "grow", 600);
+  }
+
+
+
+  /** A lane was added at runtime. Default: rebuild. */
+  protected onTrackAdded(_track: Track): void {
     this.rebuild();
     this.relayout();
+  }
+
+  /** Notes were appended to a lane at runtime. Default: redraw. Override to update caches first. */
+  protected onNotes(_trackId: string, _notes: Note[]): void {
+    this.invalidate();
+  }
+
+  private animating = false;
+  /** Ask for another redraw next frame (call from `draw()` while a custom animation is running). */
+  protected keepAnimating(): void {
+    this.animating = true;
+  }
+  /**
+   * Appear-animation progress of a note: 0 → 1 over {@link BaseViewOptions.noteAnimation} ms after it was
+   * appended, 1 for loaded notes. While any drawn note is < 1, the view keeps redrawing.
+   */
+  protected appear(note: Note): number {
+    const ms = this.opts.noteAnimation ?? 450;
+    if (ms <= 0) return 1;
+    const age = this.player.noteAge(note);
+    if (age >= ms) return 1;
+    this.animating = true;
+    return Math.max(0, age / ms);
   }
 
   private lastTime = -1;
@@ -163,9 +221,11 @@ export abstract class BaseView {
     this.dirty = true;
     this.rafId = requestAnimationFrame(() => {
       this.dirty = false;
+      this.animating = false;
       this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid, this.contentWidth);
       this.draw();
       this.drawFrame(this.lastTime >= 0 ? this.lastTime : this.player.currentTime);
+      if (this.animating) this.invalidate();
     });
   }
 

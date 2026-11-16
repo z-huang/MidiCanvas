@@ -153,6 +153,8 @@ export class TransportBar {
       p.on("pause", () => this.refresh()),
       p.on("load", () => this.refresh()),
       p.on("grid", () => this.refresh()),
+      p.on("tracks", () => this.refresh()),
+      p.on("notes", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("status", ({ status, message }) => this.setStatus(status === "loading" ? message ?? "Loading…" : "", false)),
       p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error), true)),
     );
