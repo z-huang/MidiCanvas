@@ -133,13 +133,16 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 /* options playground */
 .pg { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .pg-main { position: sticky; top: var(--pg-top, 68px); min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.pg-code { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; font-size: 12.5px; line-height: 1.6; margin: 0; max-height: 40vh; }
+.pg-code-dlg { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.pg-code-dlg[open] { display: flex; flex-direction: column; }
+.pg-code-dlg::backdrop { background: rgba(0, 0, 0, .5); }
+.pg-code-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.pg-code-acts { display: flex; gap: 6px; }
+.pg-code { background: var(--card); padding: 14px 16px; overflow: auto; font-size: 12.5px; line-height: 1.6; margin: 0; min-height: 0; flex: 1; }
 .pg-panel { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .pg-tools { display: flex; justify-content: flex-end; gap: 8px; }
 .pg-reset { align-self: flex-end; border: 1px solid var(--line); background: var(--card); color: var(--dim); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .pg-reset:hover { color: var(--fg); }
-.pg-code-toggle[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
-.pg-code[hidden] { display: none; }
 .pg-group { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 8px; transition: opacity .15s; }
 .pg-group.inactive { opacity: .45; }
 .pg-group summary { cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; font-weight: 600; list-style: none; }

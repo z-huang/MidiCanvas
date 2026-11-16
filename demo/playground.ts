@@ -302,29 +302,28 @@ export function createPlayground(opts: {
     mount();
     renderCode();
   };
-  // The generated code stays hidden until asked for, to keep the widget and panel in view.
-  const pre = opts.code.closest("pre") ?? opts.code;
+  // The generated code opens in a dialog so it never sits under (or gets cut off by) the widget.
+  const dlg = opts.code.closest("dialog");
   const codeBtn = document.createElement("button");
-  codeBtn.className = "pg-reset pg-code-toggle";
-  const CODE_KEY = "midicanvas-demo-show-code";
-  const showCode = (on: boolean) => {
-    pre.hidden = !on;
-    codeBtn.textContent = on ? "Hide code" : "Show code";
-    codeBtn.setAttribute("aria-expanded", String(on));
-    try {
-      localStorage.setItem(CODE_KEY, on ? "1" : "0");
-    } catch {
-      /* not persisted */
-    }
-  };
-  codeBtn.onclick = () => showCode(!!pre.hidden);
-  let codeOn = false;
-  try {
-    codeOn = localStorage.getItem(CODE_KEY) === "1";
-  } catch {
-    /* default hidden */
+  codeBtn.className = "pg-reset";
+  codeBtn.textContent = "Show code";
+  if (dlg) {
+    codeBtn.onclick = () => dlg.showModal();
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close(); // backdrop click
+    });
+    dlg.querySelector<HTMLButtonElement>("#pg-code-close")?.addEventListener("click", () => dlg.close());
+    const copy = dlg.querySelector<HTMLButtonElement>("#pg-code-copy");
+    copy?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(opts.code.textContent ?? "");
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Copy failed";
+      }
+      setTimeout(() => (copy.textContent = "Copy"), 1200);
+    });
   }
-  showCode(codeOn);
   const tools = document.createElement("div");
   tools.className = "pg-tools";
   tools.append(codeBtn, reset);
