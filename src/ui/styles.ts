@@ -73,10 +73,11 @@ const CSS = /* css */ `
 .mc-pr-grid{position:relative;flex:1;min-width:0}
 .mc-pr-grid canvas,.mc-pr-keys canvas{position:absolute;left:0;top:0;display:block}
 .mc-legend{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--mc-border);background:var(--mc-panel)}
-.mc-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 7px;border-radius:999px;background:rgba(127,127,127,.12);cursor:pointer;border:1px solid transparent;font-size:.95em;transition:opacity .12s}
+.mc-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 7px;border-radius:999px;background:rgba(127,127,127,.12);cursor:pointer;border:1px solid transparent;font-size:.95em;transition:opacity .12s,background-color .2s}
 .mc-chip i{width:10px;height:10px;border-radius:3px;display:block}
 .mc-chip.mc-off{opacity:.4}
 .mc-chip.mc-soloed{border-color:var(--mc-solo)}
+.mc-chip.mc-hot{background:rgba(127,127,127,.26)}
 .mc-tooltip{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;box-sizing:border-box;background:rgba(10,10,10,.92);color:#eee;padding:6px 8px;border-radius:6px;font-size:12px;line-height:1.45;white-space:nowrap;border:1px solid rgba(255,255,255,.08);box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .mc-tooltip b{font-weight:600}
 `;

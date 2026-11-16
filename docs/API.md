@@ -271,6 +271,9 @@ Methods: `select(id | null)`, `selectedTrack`, `visibleTracks`, `update(partialO
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
 | `tooltip` | `boolean \| (note, track) => string(HTML)` | `true` | |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
+| `legendHoverHighlight` | `boolean` | `false` | Hovering a legend chip emphasizes that track: drawn on top, other tracks fade. |
+| `legendHoverDim` | `number` | `0.2` | Opacity multiplier for the other tracks while one is emphasized. |
+| `legendHoverDuration` | `number` (ms) | `200` | Fade time when the emphasis changes; `0` = instant. |
 | `dimInaudible` | `boolean` | `true` | |
 | `drumStyle` | `"bars" \| "diamonds"` | `"bars"` | |
 | `noteRadius` | `number` | `2` | |
@@ -280,7 +283,7 @@ Methods: `select(id | null)`, `selectedTrack`, `visibleTracks`, `update(partialO
 | `cornerText` | `string` | `""` | |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
-Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `setTheme`, `invalidate`, `destroy`.
+Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover), `highlightedTrackId`, `setTheme`, `invalidate`, `destroy`.
 
 Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘/ctrl + wheel zooms time.
 

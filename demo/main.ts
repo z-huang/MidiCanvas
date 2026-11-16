@@ -32,7 +32,7 @@ all.push(
     midi: "./media/piano-generated.mid",
     title: "Model sample #042",
     layout: "pianoroll",
-    pianoRoll: { height: 360, velocityOpacity: true },
+    pianoRoll: { height: 360, velocityOpacity: true, legendHoverHighlight: true },
   }),
 );
 

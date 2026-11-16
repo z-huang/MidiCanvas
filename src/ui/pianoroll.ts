@@ -49,6 +49,15 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   tooltip?: boolean | ((note: Note, track: MidiTrackData) => string);
   /** Show the track legend (with mute/solo by click / alt-click). Default: auto (≥2 tracks). */
   showLegend?: boolean | "auto";
+  /**
+   * Hovering a legend chip emphasizes that track's notes: drawn on top at full opacity while the
+   * other tracks fade to `legendHoverDim`. Default false.
+   */
+  legendHoverHighlight?: boolean;
+  /** Opacity multiplier for the non-hovered tracks while a track is emphasized. Default 0.2. */
+  legendHoverDim?: number;
+  /** Fade duration (ms) when the emphasized track changes. 0 = instant. Default 200. */
+  legendHoverDuration?: number;
   /** Fade notes of muted tracks. Default true. */
   dimInaudible?: boolean;
   /** Drum note style. Default "bars". */
@@ -91,6 +100,12 @@ export class PianoRollView extends BaseView {
   private rowH = 10;
   private scrollY = 0;
   private bodyH = 0;
+  private hoveredId: string | null = null;
+  /** Track kept on top while the emphasis fades in / out. */
+  private topId: string | null = null;
+  /** Current (animated) emphasis opacity per track id. */
+  private emph = new Map<string, number>();
+  private emphLast = 0;
 
   constructor(container: HTMLElement, options: PianoRollViewOptions) {
     super(container, options);
@@ -117,6 +132,15 @@ export class PianoRollView extends BaseView {
     this.gridWrap = h("div", { class: "mc-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
     this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.keysWrap, this.gridWrap]);
     this.legend = h("div", { class: "mc-legend" });
+    // delegated: chips are re-created on every mixer change
+    this.legend.addEventListener("pointerover", (ev) => {
+      if (!this.opts.legendHoverHighlight) return;
+      const chip = (ev.target as HTMLElement).closest<HTMLElement>(".mc-chip");
+      this.highlightTrack(chip?.dataset.trackId ?? null);
+    });
+    this.legend.addEventListener("pointerleave", () => {
+      if (this.opts.legendHoverHighlight) this.highlightTrack(null);
+    });
     this.playhead = h("div", { class: "mc-playhead" });
     this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.kw + "px" } }, [this.playhead]);
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
@@ -171,6 +195,64 @@ export class PianoRollView extends BaseView {
   private hideTooltip = () => {
     if (this.tooltipEl) this.tooltipEl.style.display = "none";
   };
+
+  /**
+   * Emphasize one track's notes (others fade to `legendHoverDim`), or `null` to clear.
+   * Used by `legendHoverHighlight`; call it yourself to link other UI (e.g. arrangement rows).
+   */
+  highlightTrack(trackId: string | null): void {
+    if (this.hoveredId === trackId) return;
+    this.hoveredId = trackId;
+    if (trackId) this.topId = trackId;
+    this.legend.querySelectorAll<HTMLElement>(".mc-chip").forEach((c) => c.classList.toggle("mc-hot", c.dataset.trackId === trackId));
+    this.invalidate();
+  }
+
+  /** Track currently emphasized via {@link highlightTrack} / legend hover. */
+  get highlightedTrackId(): string | null {
+    return this.hoveredId;
+  }
+
+  /** Shown tracks in draw order (emphasized track last, i.e. on top). */
+  private get drawOrder(): MidiTrackData[] {
+    const hId = this.topId;
+    if (!hId || !this.shown.some((t) => t.id === hId)) return this.shown;
+    return [...this.shown.filter((t) => t.id !== hId), ...this.shown.filter((t) => t.id === hId)];
+  }
+
+  /** Emphasis opacity a track is heading to (hover emphasis, else focus dimming). */
+  private emphTarget(t: MidiTrackData): number {
+    if (this.shown.length < 2) return 1;
+    const hId = this.hoveredId && this.shown.some((s) => s.id === this.hoveredId) ? this.hoveredId : null;
+    if (hId) return hId === t.id ? 1 : this.opts.legendHoverDim ?? 0.2;
+    const focus = this.opts.focusTrackId;
+    return focus && focus !== t.id ? 0.45 : 1;
+  }
+
+  /** Advance the emphasis fade one step; keeps redrawing until settled. */
+  private stepEmphasis() {
+    const now = performance.now();
+    const dur = this.opts.legendHoverDuration ?? 200;
+    const dt = this.emphLast ? now - this.emphLast : 16;
+    // exponential approach: ~95% of the way after `dur`
+    const k = dur > 0 ? 1 - Math.exp((-3 * dt) / dur) : 1;
+    let moving = false;
+    for (const t of this.shown) {
+      const target = this.emphTarget(t);
+      const cur = this.emph.get(t.id);
+      let next = cur === undefined ? target : cur + (target - cur) * k;
+      if (Math.abs(target - next) < 0.004) next = target;
+      else moving = true;
+      this.emph.set(t.id, next);
+    }
+    if (moving) {
+      this.emphLast = now;
+      this.invalidate();
+    } else {
+      this.emphLast = 0;
+      if (!this.hoveredId) this.topId = null;
+    }
+  }
 
   /** Change which tracks are shown (ids or predicate). */
   setTracks(tracks: PianoRollViewOptions["tracks"]): void {
@@ -246,7 +328,8 @@ export class PianoRollView extends BaseView {
           const c = this.colorOf(t);
           const m = this.player.getMixer(t.id);
           const chip = h("div", {
-            class: "mc-chip" + (this.player.isAudible(t.id) ? "" : " mc-off") + (m.solo ? " mc-soloed" : ""),
+            class: "mc-chip" + (this.player.isAudible(t.id) ? "" : " mc-off") + (m.solo ? " mc-soloed" : "") + (t.id === this.hoveredId ? " mc-hot" : ""),
+            attrs: { "data-track-id": t.id },
             title: "Click: mute · Alt/⌥-click: solo",
           }, [h("i", { style: { background: c.light } }), t.name]);
           const dot = chip.firstElementChild as HTMLElement;
@@ -321,7 +404,8 @@ export class PianoRollView extends BaseView {
       }
     }
     if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height, this.opts.gridDetail);
-    for (const t of this.shown) this.drawTrackNotes(ctx, t, false, 0);
+    this.stepEmphasis();
+    for (const t of this.drawOrder) this.drawTrackNotes(ctx, t, false, 0);
   }
 
   private noteColor(n: Note, t: MidiTrackData, c: TrackColor): string {
@@ -349,8 +433,7 @@ export class PianoRollView extends BaseView {
     const velOp = this.opts.velocityOpacity ?? false;
     const diamonds = t.isDrum && this.opts.drumStyle === "diamonds";
     const baseAlpha = dim ? theme.mutedOpacity : 1;
-    const focus = this.opts.focusTrackId;
-    const unfocused = !!focus && focus !== t.id && this.shown.length > 1;
+    const emph = this.emph.get(t.id) ?? this.emphTarget(t);
     for (let i = firstVisibleNote(notes, t0, t.maxNoteLength); i < notes.length; i++) {
       const n = notes[i];
       if (n.start > t1) break;
@@ -361,9 +444,9 @@ export class PianoRollView extends BaseView {
       const x = vp.timeToX(n.start);
       const w = Math.max(2, vp.timeToX(n.end) - x);
       const color = this.noteColor(n, t, c);
-      ctx.globalAlpha = baseAlpha * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * (unfocused ? 0.45 : 1);
+      ctx.globalAlpha = baseAlpha * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * emph;
       if (activeOnly) {
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = emph;
         ctx.shadowColor = color;
         ctx.shadowBlur = 10;
         ctx.fillStyle = mix(color, "#ffffff", 0.55);
@@ -540,7 +623,7 @@ export class PianoRollView extends BaseView {
     const activeKeys = new Map<number, string>();
     const highlight = (this.opts.highlightActive ?? true) && (this.player.playing || this.player.currentTime > 0);
     if (highlight && this.player.playing) {
-      for (const t of this.shown) {
+      for (const t of this.drawOrder) {
         this.drawTrackNotes(ctx, t, true, time);
         if (!this.player.isAudible(t.id)) continue;
         const c = this.colorOf(t);
