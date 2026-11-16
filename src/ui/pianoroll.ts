@@ -34,6 +34,11 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   keyboardWidth?: number;
   /** Which keys get labels. Default "c". */
   keyLabels?: "c" | "all" | "none";
+  /**
+   * Keyboard drawing style. "piano" = realistic keys (7 equal-width white keys per octave with black keys on top);
+   * "rows" = one strip per pitch row. Default "piano" ("rows" when `keyLabels` is "all").
+   */
+  keyStyle?: "piano" | "rows";
   /** Octave number of middle C (60). Default 4 → C4. Use 3 for Yamaha/Ableton naming. */
   middleCOctave?: number;
   /** Click a key to hear it. Default true. */
@@ -391,28 +396,108 @@ export class PianoRollView extends BaseView {
     if (!this.kw) return;
     const target = active ? this.keysOverlay : this.keys;
     const { ctx, width, height } = target;
-    const theme = this.theme;
     ctx.clearRect(0, 0, width, height);
-    const blackW = Math.round(Math.min(width * 0.62, 40));
-    const labels = this.opts.keyLabels ?? "c";
-    const mc = this.opts.middleCOctave ?? 4;
+    if (active && active.size === 0) return;
+    const style = this.opts.keyStyle ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
+    if (style === "rows") this.drawKeyRows(ctx, width, height, active);
+    else this.drawKeyPiano(ctx, width, height, active);
+    if (!active) {
+      this.drawKeyLabels(ctx, width, height);
+      ctx.fillStyle = this.theme.border;
+      ctx.fillRect(width - 1, 0, 1, height);
+    }
+  }
+
+  private blackKeyWidth(width: number): number {
+    return Math.round(Math.min(width * 0.62, 40));
+  }
+
+  /**
+   * Vertical span [top, bottom] of a white key in "piano" style. C–E share the 5 rows from C to E (3 keys),
+   * F–B share the 7 rows from F to B (4 keys), so B|C and E|F edges stay on row boundaries.
+   */
+  private whiteKeySpan(p: number): [number, number] {
+    const pc = p % 12;
+    const octBottom = this.pitchToY(p - pc) + this.rowH;
+    const [start, rows, n, idx] = pc < 5 ? [0, 5, 3, [0, 2, 4].indexOf(pc)] : [5, 7, 4, [5, 7, 9, 11].indexOf(pc)];
+    const kh = (rows / n) * this.rowH;
+    const bottom = octBottom - start * this.rowH - idx * kh;
+    return [bottom - kh, bottom];
+  }
+
+  private drawKeyPiano(ctx: CanvasRenderingContext2D, width: number, height: number, active?: Map<number, string>) {
+    const theme = this.theme;
+    const blackW = this.blackKeyWidth(width);
+    const visible = (top: number, bottom: number) => bottom >= 0 && top <= height;
     if (!active) {
       ctx.fillStyle = theme.keyWhite;
       ctx.fillRect(0, 0, width, height);
     }
-    ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${theme.font}`;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
+    // white keys (one beyond each end so partial keys at the range edges are complete)
+    for (let p = this.lo - 1; p <= this.hi + 1; p++) {
+      if (p < 0 || p > 127 || isBlackKey(p)) continue;
+      const [top, bottom] = this.whiteKeySpan(p);
+      if (!visible(top, bottom)) continue;
+      if (active) {
+        const act = active.get(p);
+        if (!act) continue;
+        ctx.fillStyle = alpha(act, 0.85);
+        ctx.fillRect(0, top, width, bottom - top);
+      } else {
+        // subtle shading towards the black-key end, then the key edge
+        const g = ctx.createLinearGradient(0, 0, width, 0);
+        g.addColorStop(0, "rgba(0,0,0,0.10)");
+        g.addColorStop(0.25, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, top, width, bottom - top);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(0, Math.round(bottom) - 0.5, width, 1);
+      }
+    }
+    // black keys on top (redrawn on the overlay so active white keys don't cover them)
+    for (let p = this.lo; p <= this.hi; p++) {
+      if (!isBlackKey(p)) continue;
+      const y = this.pitchToY(p);
+      if (!visible(y, y + this.rowH)) continue;
+      const act = active?.get(p);
+      if (active && !act && !this.blackNeedsRedraw(p, active)) continue;
+      ctx.fillStyle = theme.keyBlack;
+      roundRect(ctx, 0, y, blackW, this.rowH, [0, 3, 3, 0]);
+      ctx.fill();
+      if (act) {
+        ctx.fillStyle = alpha(act, 0.85);
+        roundRect(ctx, 0, y, blackW, this.rowH, [0, 3, 3, 0]);
+        ctx.fill();
+      } else if (this.rowH >= 6) {
+        // highlight strip suggesting the key's top face
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(1, y + 1, blackW - 4, Math.max(1, this.rowH * 0.18));
+      }
+    }
+  }
+
+  /** On the overlay, a black key must be repainted when an adjacent white key is highlighted underneath it. */
+  private blackNeedsRedraw(p: number, active: Map<number, string>): boolean {
+    return active.has(p - 1) || active.has(p + 1);
+  }
+
+  private drawKeyRows(ctx: CanvasRenderingContext2D, width: number, height: number, active?: Map<number, string>) {
+    const theme = this.theme;
+    const blackW = this.blackKeyWidth(width);
+    if (!active) {
+      ctx.fillStyle = theme.keyWhite;
+      ctx.fillRect(0, 0, width, height);
+    }
     for (let p = this.lo; p <= this.hi; p++) {
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
       const black = isBlackKey(p);
-      const act = active?.get(p);
       if (active) {
+        const act = active.get(p);
         if (!act) continue;
         ctx.fillStyle = alpha(act, 0.85);
         if (black) ctx.fillRect(0, y + 1, blackW, this.rowH - 2);
-        else ctx.fillRect(black ? 0 : 0, y, width, this.rowH);
+        else ctx.fillRect(0, y, width, this.rowH);
         continue;
       }
       if (black) {
@@ -420,21 +505,29 @@ export class PianoRollView extends BaseView {
         roundRect(ctx, 0, y + 1, blackW, this.rowH - 2, [0, 2, 2, 0]);
         ctx.fill();
       } else {
-        // white key separators at B/C and E/F (and between whites)
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
       }
-      const isC = p % 12 === 0;
-      if ((labels === "all" || (labels === "c" && isC)) && this.rowH >= 7) {
-        // on wide keyboards the label sits on the white area even for black-key rows
-        ctx.fillStyle = black ? (width - blackW > 50 ? "#7a7a7a" : "#ddd") : "#333";
-        const label = this.shown.length === 1 && this.shown[0].isDrum && labels === "all" ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
-        ctx.fillText(label, width - 5, y + this.rowH / 2 + 0.5);
-      }
     }
-    if (!active) {
-      ctx.fillStyle = theme.border;
-      ctx.fillRect(width - 1, 0, 1, height);
+  }
+
+  private drawKeyLabels(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    const labels = this.opts.keyLabels ?? "c";
+    if (labels === "none" || this.rowH < 7) return;
+    const mc = this.opts.middleCOctave ?? 4;
+    const blackW = this.blackKeyWidth(width);
+    const drumNames = this.shown.length === 1 && this.shown[0].isDrum && labels === "all";
+    ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${this.theme.font}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    for (let p = this.lo; p <= this.hi; p++) {
+      if (labels === "c" && p % 12 !== 0) continue;
+      const y = this.pitchToY(p);
+      if (y > height || y + this.rowH < 0) continue;
+      const black = isBlackKey(p);
+      // on wide keyboards the label sits on the white area even for black-key rows
+      ctx.fillStyle = black ? (width - blackW > 50 ? "#7a7a7a" : "#ddd") : "#333";
+      ctx.fillText(drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc), width - 5, y + this.rowH / 2 + 0.5);
     }
   }
 

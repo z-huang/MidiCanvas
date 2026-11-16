@@ -265,6 +265,7 @@ Methods: `select(id | null)`, `selectedTrack`, `visibleTracks`, `update(partialO
 | `showKeyboard` | `boolean` | `true` | |
 | `keyboardWidth` | `number` | 64 (118 for drum names) | |
 | `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |
+| `keyStyle` | `"piano" \| "rows"` | `"piano"` (`"rows"` with `keyLabels: "all"`) | `"piano"` draws real keys: 7 equal-width white keys per octave, black keys on top. `"rows"` draws one strip per pitch row. |
 | `middleCOctave` | `number` | `4` | 60 = C4. Use 3 for Yamaha/Ableton naming. |
 | `previewOnKeyClick` | `boolean` | `true` | |
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
