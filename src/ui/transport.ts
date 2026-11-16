@@ -1,4 +1,4 @@
-import type { Player } from "../core/player";
+import type { Player, TempoSource } from "../core/player";
 import type { Unsubscribe } from "../core/emitter";
 import type { FollowMode, Viewport } from "./viewport";
 import { formatTime, h, icons } from "./canvas";
@@ -33,6 +33,11 @@ export interface TransportOptions {
   className?: string;
   /** Title text (default: player title). */
   title?: string;
+  /**
+   * Where the `"tempo"` item reads the BPM: `"midi"` (tempo map), `"beats"` (spacing of the beat grid)
+   * or `"auto"` (beat grid if set, else MIDI). Hidden when the source has no data. Default "auto".
+   */
+  tempoSource?: TempoSource;
 }
 
 /** Default transport layout. */
@@ -76,7 +81,7 @@ export class TransportBar {
           this.el.append((this.posEl = h("span", { class: "mc-time" })));
           break;
         case "tempo":
-          this.el.append((this.tempoEl = h("span", { class: "mc-time" })));
+          this.el.append((this.tempoEl = h("span", { class: "mc-time mc-tempo" })));
           break;
         case "title":
           this.el.append((this.titleEl = h("div", { class: "mc-title" })));
@@ -112,6 +117,7 @@ export class TransportBar {
       p.on("play", () => this.refresh()),
       p.on("pause", () => this.refresh()),
       p.on("load", () => this.refresh()),
+      p.on("grid", () => this.refresh()),
       p.on("status", ({ status, message }) => this.setStatus(status === "loading" ? message ?? "Loading…" : "", false)),
       p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error), true)),
     );
@@ -134,7 +140,20 @@ export class TransportBar {
         this.posEl.style.display = "";
       } else this.posEl.style.display = "none";
     }
-    if (this.tempoEl) this.tempoEl.textContent = `${Math.round(p.tempoMap.bpmAt(time))} BPM`;
+    if (this.tempoEl) {
+      const bpm = p.bpmAt(time, this.tempoSource);
+      this.tempoEl.style.display = bpm === null ? "none" : "";
+      if (bpm !== null) this.tempoEl.textContent = `${Math.round(bpm)} BPM`;
+    }
+  }
+
+  /** Current tempo source of the `"tempo"` item (see {@link TransportOptions.tempoSource}). */
+  get tempoSource(): TempoSource {
+    return this.opts.tempoSource ?? "auto";
+  }
+  set tempoSource(source: TempoSource) {
+    this.opts.tempoSource = source;
+    this.refresh();
   }
 
   /** Re-sync button states. */

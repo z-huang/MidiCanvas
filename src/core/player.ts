@@ -6,6 +6,9 @@ import { TempoMap } from "./tempo";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
 import type { TrackColor } from "../ui/theme";
 
+/** Where a displayed tempo comes from; see {@link Player.bpmAt}. */
+export type TempoSource = "auto" | "midi" | "beats";
+
 /** Per-track mixer state. */
 export interface MixerState {
   muted: boolean;
@@ -411,6 +414,21 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   barEnd(time: number): number {
     if (this.beatGrid) return this.beatGrid.barEnd(time);
     return this.tempoMap.barToTime(this.tempoMap.positionAt(time).bar + 1);
+  }
+
+  /**
+   * Tempo (BPM) at `time`, or `null` when the chosen source has no data.
+   * - `"midi"`: the MIDI tempo map.
+   * - `"beats"`: the spacing of the beat grid around `time`.
+   * - `"auto"` (default): `"beats"` if a beat grid is set, else `"midi"`.
+   */
+  bpmAt(time: number, source: TempoSource = "auto"): number | null {
+    if (source !== "midi" && this.beatGrid) {
+      const bpm = this.beatGrid.bpmAt(time);
+      if (Number.isFinite(bpm)) return bpm;
+    }
+    if (source === "beats" || !this.song) return null;
+    return this.tempoMap.bpmAt(time);
   }
 
   /** Approximate bar length (seconds) at `time`. */

@@ -158,7 +158,8 @@ export class ArrangementView extends BaseView {
     if (this.player.tracks.length) this.onLoad();
   }
 
-  private get headerWidth() {
+  /** Current header width in px (0 = headers hidden). */
+  get headerWidth(): number {
     return this.opts.headerWidth ?? 260;
   }
 

@@ -87,7 +87,7 @@
       <section id="grid-colors">
         <div class="sec-head">
           <h2><span class="num">4</span> Custom beat grid &amp; track colors</h2>
-          <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
+          <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. The transport tempo can also read from the given beats or the MIDI tempo map (<code>transport.tempoSource</code>). Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
         </div>
         <div class="controls">
           <label class="opt"><input type="checkbox" id="gc-ruler" checked /> ruler</label>
@@ -96,6 +96,10 @@
             <button data-unit="beats" class="on">Given beats</button>
             <button data-unit="bars">MIDI tempo</button>
             <button data-unit="seconds">Seconds</button>
+          </div>
+          <div class="seg" id="gc-tempo">
+            <button data-tempo="beats" class="on">Tempo: given beats</button>
+            <button data-tempo="midi">Tempo: MIDI</button>
           </div>
           <div class="seg" id="gc-detail">
             <button data-detail="bar">Bars</button>
@@ -113,10 +117,16 @@
   midi: "media/piano-generated.mid",
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },          // seconds, e.g. from madmom / beat_this
+  transport: {
+    items: ["play", "stop", "time", "position", "tempo", "spacer", "follow", "fit"],
+    position: "top",                       // own row; "corner" = above the track headers
+    tempoSource: "beats",                  // or "midi" / "auto"
+  },
   trackColors: { "Right hand": "#f2a65a", "Inner voice": "#e5c07b", "Left hand": "#c2675a" },
 });
 mc.setShowGrid(false);
 mc.updateViews({ timeUnit: "seconds", gridDetail: "beat" });
+mc.transport.tempoSource = "midi";
 mc.setTrackColor("midi-0", "#4fb6c9");
 mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
       </section>

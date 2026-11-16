@@ -45,7 +45,7 @@ Layout and behaviour:
 |---|---|---|---|
 | `layout` | `"tracks" \| "pianoroll" \| "tracks+pianoroll"` | `"tracks"` | Layout preset. |
 | `theme` | `"dark" \| "light" \| Partial<Theme> & {extends?}` | `"dark"` | See [THEMING.md](THEMING.md). |
-| `transport` | `boolean \| (TransportItem \| HTMLElement)[]` | `true` | `false` hides it; an array picks items. |
+| `transport` | `boolean \| (TransportItem \| HTMLElement)[] \| TransportConfig` | `true` | `false` hides it; an array picks items; an object configures it (below). |
 | `timeUnit` | `"auto" \| "bars" \| "beats" \| "seconds"` | `"auto"` | Ruler/grid unit. `auto` = `beats` if `beatGrid` was given, else `bars` if MIDI is present, else `seconds`. |
 | `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll. |
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
@@ -68,6 +68,25 @@ Layout and behaviour:
 | `className` | `string` | – | Extra class on the root. |
 | `onLoad` | `(mc) => void` | – | After content loads. |
 | `onError` | `(error) => void` | `console.error` | Load / playback errors. |
+
+`transport` as an object (`TransportConfig`), every field optional:
+
+| field | type | default | description |
+|---|---|---|---|
+| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll") | Items in order; see [TransportBar](#transportbar). |
+| `position` | `"corner" \| "top"` | `"corner"` | `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" layout. |
+| `tempoSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Where the `"tempo"` item reads the BPM. Change later with `mc.transport.tempoSource = …`. |
+| `title` | `string` | player title | Text of the `"title"` item. |
+
+```ts
+createMidiCanvas(el, {
+  midi, beatGrid,
+  transport: { items: ["play", "stop", "time", "position", "tempo", "spacer", "fit"], position: "top", tempoSource: "beats" },
+});
+```
+
+The corner cell shows the transport when it sits there; otherwise `tracks.corner` (default: the song title; `null` = empty).
+In "tracks+pianoroll" the bar above the piano roll repeats the title only when the corner doesn't show it.
 
 ### MidiCanvas members
 
@@ -121,6 +140,7 @@ player.on("timeupdate", ({ time }) => …);
 | `setBeatGrid(input \| null)` | Set or clear it (emits `grid`). |
 | `positionAt(t) → { bar, beat }` | From the beat grid if set, else the tempo map. `bar` is 0 before the first downbeat. |
 | `hasBars`, `barStart(t)`, `barEnd(t)`, `secondsPerBarAt(t)` | Bar helpers (used for clip snapping). |
+| `bpmAt(t, source = "auto") → number \| null` | Tempo from `"midi"` (tempo map), `"beats"` (beat grid spacing) or `"auto"` (beat grid if set, else MIDI). `null` when the source has no data. |
 | `setTrackColor(id, color \| undefined)` | Emits `trackchange`; views redraw. |
 | `title: string` | |
 | `getMixer(id)`, `setMixer(id, patch)` | Mixer state `{ muted, solo, gainDb, pan }`. |
@@ -221,7 +241,7 @@ AudioEngine.configureShared({
 | `showMuteSolo` | `boolean` | `true` | M / S buttons. |
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
-| `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. |
+| `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
 | `resizableHeader` | `boolean` | `false` | Drag the header column's right edge to resize; double-click resets. |
 | `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
 | `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); name, instrument and M/S stay. `0` = never. |
@@ -324,12 +344,16 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 ## TransportBar
 
 ```ts
-const tb = new TransportBar({ player, viewport?, items?, title?, className? });
+const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, className? });
 someEl.append(tb.el);
 ```
 
 `items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "follow" | "zoomIn" | "zoomOut" | "fit"` or any `HTMLElement`.
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
+
+`"tempo"` shows the current BPM. `tempoSource` (default `"auto"`; settable later via `tb.tempoSource = …`) picks
+where it comes from: `"midi"` = MIDI tempo map, `"beats"` = spacing of the beat grid around the playhead, `"auto"` = beat grid if set, else MIDI.
+The item hides itself when the chosen source has no data (e.g. `"beats"` without a beat grid).
 
 ---
 
@@ -370,10 +394,10 @@ Behaviour:
 - **Both** given: downbeats = bar lines with numbers, the other beats = beat lines, `gridSubdivision` lines are interpolated between beats.
 - **Only downbeats**: bar lines (+ interpolated beats with `beatsPerBar`).
 - **Only beats**: every beat is a line; labels are beat numbers (thinned by zoom). There is no bar.beat display.
-- Applies to rulers, grids, transport position, tooltips and clip snapping.
+- Applies to rulers, grids, transport position, tooltips and clip snapping, and to the transport tempo when `tempoSource` is `"auto"` or `"beats"`.
 - `timeUnit: "bars"` still shows the tempo-map grid; `"seconds"` shows clock time.
 
-`BeatGrid` class: `lines(t0, t1, pxPerSecond, subdivision)`, `positionAt(t)`, `barStart(t)`, `barEnd(t)`, `spacingAt(t, "bar" | "beat")`, `downbeats`, `beats`, `allBeats`, `hasBars`, `isEmpty`.
+`BeatGrid` class: `lines(t0, t1, pxPerSecond, subdivision)`, `positionAt(t)`, `barStart(t)`, `barEnd(t)`, `spacingAt(t, "bar" | "beat")`, `bpmAt(t)`, `downbeats`, `beats`, `allBeats`, `hasBars`, `isEmpty`.
 
 ## Track colors
 

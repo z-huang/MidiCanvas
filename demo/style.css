@@ -100,6 +100,9 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 
 /* options playground */
 .pg { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+/* Once the playground scrolls into view it breaks out of the page column to a 12px gutter. */
+.pg { transition: margin .35s cubic-bezier(.2, .7, .2, 1); }
+body.pg-wide .pg { margin-inline: calc(-1 * max(12px, (var(--page-w, 100vw) - 1216px) / 2)); }
 .pg-main { position: sticky; top: 68px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .pg-code { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; font-size: 12.5px; line-height: 1.6; margin: 0; max-height: 40vh; }
 .pg-panel { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
@@ -119,6 +122,10 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 .pg-ctl select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; font: inherit; font-size: 12.5px; max-width: 140px; }
 .pg-ctl input[type="range"] { width: 110px; accent-color: var(--accent); }
 .pg-ctl output { font: 11.5px ui-monospace, Menlo, monospace; min-width: 32px; text-align: right; color: var(--fg); }
+.pg-row-chips { grid-template-columns: 1fr; }
+.pg-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0; }
+.pg-chips button { border: 1px solid var(--line); background: var(--bg); color: var(--dim); border-radius: 6px; padding: 1px 7px; font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; }
+.pg-chips button.on { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .pg-switch { accent-color: var(--accent); width: 15px; height: 15px; }
 
 @media (max-width: 960px) {
@@ -127,5 +134,6 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 }
 @media (max-width: 720px) {
   .wrap { padding: 0 16px; }
+  body.pg-wide .pg { margin-inline: 0; }
   .results { grid-template-columns: 1fr; }
 }

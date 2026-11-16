@@ -70,6 +70,11 @@ const gridDemo = createMidiCanvas("#demo-grid", {
   title: "Model sample #042",
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },
+  transport: {
+    items: ["play", "stop", "time", "position", "tempo", "spacer", "follow", "fit"],
+    position: "top",
+    tempoSource: "beats",
+  },
   trackColors: palettes[0],
   tracks: { laneHeight: 56 },
   pianoRoll: { height: 260 },
@@ -86,6 +91,7 @@ function segment(id: string, attr: string, fn: (v: string) => void) {
 (document.getElementById("gc-ruler") as HTMLInputElement).onchange = (e) => gridDemo.setShowRuler((e.target as HTMLInputElement).checked);
 (document.getElementById("gc-grid") as HTMLInputElement).onchange = (e) => gridDemo.setShowGrid((e.target as HTMLInputElement).checked);
 segment("gc-unit", "unit", (v) => gridDemo.updateViews({ timeUnit: v as "beats" | "bars" | "seconds" }));
+segment("gc-tempo", "tempo", (v) => (gridDemo.transport!.tempoSource = v as "beats" | "midi"));
 segment("gc-detail", "detail", (v) => gridDemo.updateViews({ gridDetail: v as "bar" | "beat" | "sub" }));
 segment("gc-palette", "pal", (v) => {
   for (const t of gridDemo.player.tracks) gridDemo.setTrackColor(t.id, undefined); // drop picker overrides
@@ -182,6 +188,19 @@ document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) =>
     }
   };
   window.addEventListener("scroll", update, { passive: true });
+  update();
+}
+
+// Widen the playground once it fills most of the screen.
+{
+  const pg = document.getElementById("playground")!;
+  const update = () => {
+    // page width without the scrollbar (100vw includes it)
+    document.body.style.setProperty("--page-w", document.documentElement.clientWidth + "px");
+    document.body.classList.toggle("pg-wide", pg.getBoundingClientRect().top < window.innerHeight * 0.4);
+  };
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
   update();
 }
 

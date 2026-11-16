@@ -76,6 +76,12 @@ export class BeatGrid {
     return arr[i + 1] - arr[i];
   }
 
+  /** Local tempo (BPM) at `t` from the spacing of the surrounding beats; NaN with fewer than 2 beats. */
+  bpmAt(t: number): number {
+    const s = this.spacingAt(t, "beat");
+    return Number.isFinite(s) && s > 0 ? 60 / s : NaN;
+  }
+
   /**
    * Lines in [t0, t1], thinned for the zoom level.
    * @param pxPerSecond zoom

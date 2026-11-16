@@ -1,4 +1,4 @@
-import { Player, type PlayerSource, type Track } from "../core/player";
+import { Player, type PlayerSource, type Track, type TempoSource } from "../core/player";
 import type { AudioEngine } from "../core/engine";
 import type { MidiTrackData } from "../core/midi";
 import type { BeatGridInput } from "../core/beatgrid";
@@ -20,6 +20,23 @@ import type { BaseViewOptions, TrackColorMap } from "./view";
  */
 export type LayoutName = "tracks" | "pianoroll" | "tracks+pianoroll";
 
+/** Object form of {@link MidiCanvasOptions.transport}. */
+export interface TransportConfig {
+  /** Items in order. Default: `["play", "stop", "time", "spacer", "fit"]` (tracks layouts) or `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"). */
+  items?: (TransportItem | HTMLElement)[];
+  /**
+   * `"corner"`: in the cell above the track headers, left of the ruler. Falls back to `"top"` when that cell
+   * is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" layout.
+   * `"top"`: its own full-width row above the views (room for more items).
+   * Default "corner".
+   */
+  position?: "corner" | "top";
+  /** Where the `"tempo"` item reads the BPM: "midi", "beats" (beat grid) or "auto" (beats if given, else MIDI). Default "auto". */
+  tempoSource?: TempoSource;
+  /** Text of the `"title"` item. Default: player title. */
+  title?: string;
+}
+
 /** Options for {@link MidiCanvas} / {@link createMidiCanvas}. */
 export interface MidiCanvasOptions extends PlayerSource {
   /** Layout preset. Default "tracks". */
@@ -30,8 +47,11 @@ export interface MidiCanvasOptions extends PlayerSource {
   engine?: AudioEngine;
   /** Theme preset or overrides. Default "dark". */
   theme?: ThemeInput;
-  /** Transport: `false` hides it; an array customises the items. Default true. */
-  transport?: boolean | (TransportItem | HTMLElement)[];
+  /**
+   * Transport bar. `false` hides it, an array picks the items, an object configures it
+   * (see {@link TransportConfig}). Default true.
+   */
+  transport?: boolean | (TransportItem | HTMLElement)[] | TransportConfig;
   /** Shared view options. */
   timeUnit?: TimeUnit;
   /** Playhead follow mode while playing. Default "anchor". */
@@ -94,6 +114,17 @@ export class MidiCanvas {
   private detailMode: "selected" | "all";
   private crumb?: HTMLElement;
   private seg?: HTMLElement;
+  /** Section above the views that holds the transport when it is not in the corner. */
+  private transportRow!: HTMLElement;
+  /** Arrangement corner cell (tracks layouts). */
+  private cornerEl?: HTMLElement;
+  private transportInCorner = false;
+  private showRuler: boolean;
+  /** Whether the detail crumb currently includes the song title. */
+  private crumbHasTitle?: boolean;
+  private transportPosition: "corner" | "top" = "corner";
+  /** `tracks.corner` as given by the user (we own the arrangement's corner callback). */
+  private userCorner: ArrangementViewOptions["corner"];
   private unsubs: (() => void)[] = [];
 
   constructor(container: HTMLElement | string, readonly options: MidiCanvasOptions = {}) {
@@ -128,17 +159,24 @@ export class MidiCanvas {
       wheelZoom: options.wheelZoom,
     };
 
-    const transportItems = Array.isArray(options.transport) ? options.transport : undefined;
-    if (options.transport !== false) {
+    this.showRuler = options.showRuler !== false;
+    const tc = options.transport;
+    const cfg: TransportConfig = Array.isArray(tc) ? { items: tc } : typeof tc === "object" ? tc : {};
+    this.transportPosition = cfg.position ?? "corner";
+    this.userCorner = options.tracks?.corner;
+    if (tc !== false) {
       this.transport = new TransportBar({
         player: this.player,
         viewport: this.viewport,
-        items: transportItems ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]),
+        items: cfg.items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]),
+        tempoSource: cfg.tempoSource,
+        title: cfg.title,
       });
     }
+    this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });
+    this.root.append(this.transportRow);
 
     if (layout === "pianoroll") {
-      if (this.transport) this.root.append(h("div", { class: "mc-section" }, [this.transport.el]));
       const sec = h("div", { class: "mc-section" });
       this.root.append(sec);
       this.pianoRoll = new PianoRollView(sec, { ...shared, ...options.pianoRoll });
@@ -146,16 +184,30 @@ export class MidiCanvas {
       const top = h("div", { class: "mc-section" });
       this.root.append(top);
       const userSelect = options.tracks?.onTrackSelect;
-      this.arrangement = new ArrangementView(top, {
+      const arr = (this.arrangement = new ArrangementView(top, {
         ...shared,
-        corner: this.transport ? (el) => el.append(this.transport!.el) : undefined,
         ...options.tracks,
+        corner: (el) => {
+          this.cornerEl = el;
+          this.renderCorner();
+        },
         onTrackSelect: (t) => {
           this.syncDetail();
           userSelect?.(t);
         },
-      });
-      if (this.transport) this.transport.el.style.cssText = "background:transparent;padding:0;height:100%;flex:1;min-width:0";
+      }));
+      // re-place the transport when headerWidth / showRuler change through the view directly
+      const update = arr.update.bind(arr);
+      arr.update = (patch) => {
+        if ("corner" in patch) {
+          this.userCorner = patch.corner;
+          patch = { ...patch };
+          delete patch.corner;
+        }
+        update(patch);
+        if ("showRuler" in patch) this.showRuler = patch.showRuler !== false;
+        this.placeTransport();
+      };
       if (layout === "tracks+pianoroll") {
         const bottom = h("div", { class: "mc-section" });
         this.root.append(bottom);
@@ -168,12 +220,14 @@ export class MidiCanvas {
       }
     }
 
+    this.placeTransport();
     if (options.keyboardShortcuts !== false) this.bindKeys();
     const onLoaded = () => {
       if (this.arrangement && !this.arrangement.selectedTrack) {
         const first = this.player.tracks.find((t) => t.kind === "midi");
         if (first && layout === "tracks+pianoroll") this.arrangement.select(first.id, false);
       }
+      this.renderCorner();
       this.syncDetail();
     };
     // Bring-your-own player that is already loaded: sync after the views render it.
@@ -225,8 +279,51 @@ export class MidiCanvas {
    * `mc.updateViews({ timeUnit: "seconds", gridDetail: "beat", trackColors: [...] })`.
    */
   updateViews(patch: Partial<Omit<BaseViewOptions, "player" | "viewport" | "embedded">>): void {
+    if ("showRuler" in patch) this.showRuler = patch.showRuler !== false;
     this.arrangement?.update(patch);
     this.pianoRoll?.update(patch);
+    this.placeTransport();
+  }
+
+  /** Put the transport in the arrangement corner or in its own row, whichever applies now. */
+  private placeTransport(): void {
+    const tb = this.transport;
+    const inCorner = !!tb && this.cornerVisible && this.transportPosition === "corner";
+    if (inCorner !== this.transportInCorner || (tb && !tb.el.parentElement)) {
+      this.transportInCorner = inCorner;
+      if (tb && !inCorner) {
+        tb.el.style.cssText = "";
+        this.transportRow.append(tb.el);
+      }
+      this.renderCorner();
+    }
+    if (this.crumbHasTitle !== !this.cornerShowsTitle) this.syncDetail();
+    this.transportRow.style.display = tb && !inCorner ? "" : "none";
+  }
+
+  /** Fill the arrangement corner: the transport, else `tracks.corner`, else the song title. */
+  private renderCorner(): void {
+    const el = this.cornerEl;
+    if (!el) return;
+    el.replaceChildren();
+    const c = this.userCorner;
+    if (this.transportInCorner && this.transport) {
+      this.transport.el.style.cssText = "background:transparent;padding:0;height:100%;flex:1;min-width:0";
+      el.append(this.transport.el);
+    } else if (c === null) return;
+    else if (c instanceof HTMLElement) el.append(c);
+    else if (typeof c === "function") c(el);
+    else el.append(h("div", { class: "mc-title", text: this.player.title || "" }));
+  }
+
+  /** The arrangement's corner cell is on screen (needs the ruler row and track headers). */
+  private get cornerVisible(): boolean {
+    return !!this.arrangement && this.showRuler && this.arrangement.headerWidth > 0;
+  }
+
+  /** The arrangement corner shows the song title, so the detail crumb leaves it out. */
+  private get cornerShowsTitle(): boolean {
+    return this.cornerVisible && !this.transportInCorner && this.userCorner === undefined;
   }
 
   /** "tracks+pianoroll": switch bottom roll between the selected track and all tracks. */
@@ -256,7 +353,8 @@ export class MidiCanvas {
     const title = this.player.title;
     const label = all ? "All tracks" : sel!.name;
     this.crumb.innerHTML = "";
-    if (title) this.crumb.append(title, h("span", { text: "/" }));
+    this.crumbHasTitle = !this.cornerShowsTitle;
+    if (title && this.crumbHasTitle) this.crumb.append(title, h("span", { text: "/" }));
     this.crumb.append(label);
   }
 

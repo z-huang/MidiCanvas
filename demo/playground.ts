@@ -1,9 +1,9 @@
 // Interactive options explorer: every control maps to a MidiCanvas option. Most changes are applied
 // live via update APIs; layout / transport changes remount the widget on the same Player (no reload).
-import { createMidiCanvas, Player, type LayoutName, type MidiCanvas, type ThemeInput, type Track } from "../src/index";
+import { createMidiCanvas, DEFAULT_TRANSPORT_ITEMS, Player, type LayoutName, type MidiCanvas, type ThemeInput, type Track } from "../src/index";
 import { highlight } from "./highlight";
 
-type Scope = "root" | "tracks" | "pianoRoll" | "waveform";
+type Scope = "root" | "transport" | "tracks" | "pianoRoll" | "waveform";
 type Value = string | number | boolean;
 interface Ctl {
   key: string;
@@ -14,9 +14,14 @@ interface Ctl {
   options?: Record<string, string>;
   range?: [min: number, max: number, step: number];
   hint?: string;
+  /** toggle chips (multi-select); the value is a comma-joined list in this order, or "default" */
+  chips?: readonly string[];
   /** structural: needs a remount */
   remount?: boolean;
 }
+
+/** All built-in transport items, in the order the playground lays them out. */
+const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "follow", "zoomIn", "zoomOut", "fit"] as const;
 
 const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[]; ctls: Ctl[] }[] = [
   {
@@ -36,6 +41,15 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "loop", label: "loop", scope: "root", def: false },
       { key: "wheelZoom", label: "wheelZoom", scope: "root", def: "modifier", options: { modifier: "modifier", always: "always", off: "off" } },
       { key: "colorPicker", label: "colorPicker", scope: "root", def: true },
+    ],
+  },
+  {
+    title: "Transport",
+    scope: "transport",
+    ctls: [
+      { key: "items", label: "items", scope: "transport", def: "default", remount: true, chips: TRANSPORT_ITEMS, hint: "click to toggle; shown in this order" },
+      { key: "position", label: "position", scope: "transport", def: "corner", remount: true, options: { corner: "corner", top: "top" }, hint: "corner falls back to top without ruler / headers" },
+      { key: "tempoSource", label: "tempoSource", scope: "transport", def: "auto", remount: true, options: { auto: "auto", midi: "midi", beats: "beats" }, hint: "\"tempo\" item" },
     ],
   },
   {
@@ -71,7 +85,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     scope: "pianoRoll",
     layouts: ["pianoroll", "tracks+pianoroll"],
     ctls: [
-      { key: "height", label: "height", scope: "pianoRoll", def: 320, range: [120, 640, 10] },
+      { key: "height", label: "height", scope: "pianoRoll", def: 480, range: [120, 800, 10] },
       { key: "colorBy", label: "colorBy", scope: "pianoRoll", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
       { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
       { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
@@ -109,13 +123,21 @@ const CLIP_LABELS: Record<string, { fn: (t: Track, i: number, n: number) => stri
   none: { fn: () => "", src: '() => ""' },
   index: { fn: (_t, i, n) => (n > 1 ? `${i + 1}/${n}` : ""), src: '(track, i, n) => (n > 1 ? `${i + 1}/${n}` : "")' },
 };
+/** Effective transport items for a `transport.items` value ("default" = the layout's default). */
+function transportItems(val: Value): string[] {
+  if (val !== "default") return String(val).split(",").filter(Boolean);
+  return v("root", "layout") === "pianoroll" ? [...DEFAULT_TRANSPORT_ITEMS] : ["play", "stop", "time", "spacer", "fit"];
+}
+
 function runtime(c: Ctl, val: Value): unknown {
+  if (c.scope === "transport" && c.key === "items") return val === "default" ? undefined : transportItems(val);
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].fn;
   if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
   if (c.key === "showLegend") return val === "auto" ? "auto" : val === "true";
   return val;
 }
 function source(c: Ctl, val: Value): string {
+  if (c.scope === "transport" && c.key === "items") return `[${transportItems(val).map((x) => JSON.stringify(x)).join(", ")}]`;
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].src;
   if (c.key === "pitchRange") return val === "piano" ? "[21, 108]" : '"fit"';
   if (c.key === "showLegend") return String(val === "auto" ? '"auto"' : val);
@@ -155,7 +177,7 @@ export function createPlayground(opts: {
       player,
       theme: opts.theme(),
       layout: root.layout as LayoutName,
-      transport: root.transport as boolean,
+      transport: root.transport ? scopeObject("transport") : false,
       timeUnit: root.timeUnit as "auto",
       showRuler: root.showRuler as boolean,
       showGrid: root.showGrid as boolean,
@@ -225,7 +247,7 @@ export function createPlayground(opts: {
     box.className = "pg-group";
     box.open = true;
     const sum = document.createElement("summary");
-    sum.innerHTML = `<span>${g.title}</span>${g.scope === "general" ? "" : `<code>${g.scope === "tracks" ? "tracks" : "pianoRoll"}: { … }</code>`}`;
+    sum.innerHTML = `<span>${g.title}</span>${g.scope === "general" ? "" : `<code>${g.scope}: { … }</code>`}`;
     box.append(sum);
     for (const c of g.ctls) box.append(buildRow(c));
     opts.panel.append(box);
@@ -255,7 +277,31 @@ export function createPlayground(opts: {
     const ctl = document.createElement("span");
     ctl.className = "pg-ctl";
     let set: (val: Value) => void;
-    if (typeof c.def === "boolean") {
+    if (c.chips) {
+      const box = document.createElement("span");
+      box.className = "pg-chips";
+      const btns = c.chips.map((item) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = item;
+        b.onclick = (e) => {
+          e.preventDefault();
+          const cur = new Set(transportItems(values.get(id(c))!));
+          if (cur.has(item)) cur.delete(item);
+          else cur.add(item);
+          onChange(c, c.chips!.filter((x) => cur.has(x)).join(","));
+          set(values.get(id(c))!);
+        };
+        box.append(b);
+        return b;
+      });
+      set = (val) => {
+        const cur = new Set(transportItems(val));
+        btns.forEach((b, i) => b.classList.toggle("on", cur.has(c.chips![i])));
+      };
+      row.classList.add("pg-row-chips");
+      ctl.append(box);
+    } else if (typeof c.def === "boolean") {
       const cb = document.createElement("input");
       cb.type = "checkbox";
       cb.className = "pg-switch";
@@ -297,6 +343,8 @@ export function createPlayground(opts: {
   }
 
   function syncPanel() {
+    // "default" transport items depend on the layout
+    for (const c of ALL) if (c.chips) inputs.get(id(c))?.set(values.get(id(c))!);
     for (const g of groupEls) g.el.classList.toggle("inactive", !!g.layouts && !g.layouts.includes(layout()));
   }
 
@@ -315,13 +363,14 @@ export function createPlayground(opts: {
       if (body.join(", ").length < 60) lines.push(`  ${name}: { ${body.join(", ")} },`);
       else lines.push(`  ${name}: {`, ...body.map((b) => `    ${b},`), "  },");
     };
+    if (v("root", "transport")) sub("transport", "transport");
     if (lay !== "pianoroll") {
       const wf = changed("waveform").map((c) => `${c.key}: ${source(c, values.get(id(c))!)}`);
       sub("tracks", "tracks", wf.length ? [`waveform: { ${wf.join(", ")} }`] : []);
     }
     if (lay !== "tracks") {
-      // our playground passes height 320 everywhere; the library default differs for "pianoroll"
-      const extra = lay === "pianoroll" && v("pianoRoll", "height") === 320 ? ["height: 320"] : [];
+      // the playground default (480) differs from the library defaults (380 / 320), so always show it
+      const extra = v("pianoRoll", "height") === 480 ? ["height: 480"] : [];
       sub("pianoRoll", "pianoRoll", extra);
     }
     lines.push("});");

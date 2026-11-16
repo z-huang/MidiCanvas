@@ -4,7 +4,7 @@
  */
 
 // High-level widget
-export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type LayoutName } from "./ui/midicanvas";
+export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type TransportConfig, type LayoutName } from "./ui/midicanvas";
 
 // Views
 export { ArrangementView, type ArrangementViewOptions, type ClipMode, type Clip, type LaneDrawContext, type HeaderRenderContext } from "./ui/arrangement";
@@ -23,7 +23,7 @@ export { injectStyles, STYLESHEET } from "./ui/styles";
 export { HiDPICanvas, roundRect, formatTime } from "./ui/canvas";
 
 // Headless core
-export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState } from "./core/player";
+export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource } from "./core/player";
 export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus } from "./core/engine";
 export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";
 export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
