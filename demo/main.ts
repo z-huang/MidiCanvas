@@ -164,6 +164,30 @@ document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) =>
   };
 });
 
+// Highlight the section link for whatever is currently under the sticky bar.
+{
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
+  const sections = links.map((a) => document.querySelector<HTMLElement>(a.hash)!);
+  const toc = document.querySelector<HTMLElement>(".toc")!;
+  let current = -2;
+  const update = () => {
+    const y = 80;
+    let idx = -1;
+    sections.forEach((s, i) => { if (s.getBoundingClientRect().top <= y) idx = i; });
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 2) idx = sections.length - 1;
+    if (idx === current) return;
+    current = idx;
+    links.forEach((a, i) => a.classList.toggle("on", i === idx));
+    // Keep the active link visible when the nav overflows horizontally (narrow screens).
+    const a = links[idx];
+    if (a && toc.scrollWidth > toc.clientWidth) {
+      toc.scrollTo({ left: a.offsetLeft - toc.offsetLeft - 16, behavior: "smooth" });
+    }
+  };
+  window.addEventListener("scroll", update, { passive: true });
+  update();
+}
+
 loadPlayground([]);
 highlightAll();
 

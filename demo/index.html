@@ -18,13 +18,12 @@
           Realtime in-browser MIDI playback (SpessaSynth) with arrangement, piano-roll and waveform views —
           built for showing model-generated MIDI without fiddling with UI.
         </p>
-        <div class="toolbar">
-          <div class="seg" id="theme-seg">
-            <button data-theme="dark" class="on">Dark</button>
-            <button data-theme="light">Light</button>
-          </div>
-          <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
-        </div>
+        <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
+      </div>
+    </header>
+
+    <div class="topbar">
+      <div class="wrap topbar-inner">
         <nav class="toc">
           <a href="#layout-1">1 · Multi-track</a>
           <a href="#layout-2">2 · MIDI + audio</a>
@@ -34,8 +33,12 @@
           <a href="#results">Results grid</a>
           <a href="#playground">Playground</a>
         </nav>
+        <div class="seg" id="theme-seg">
+          <button data-theme="dark" class="on">Dark</button>
+          <button data-theme="light">Light</button>
+        </div>
       </div>
-    </header>
+    </div>
 
     <main class="wrap">
       <section id="layout-1">
