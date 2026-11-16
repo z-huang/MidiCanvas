@@ -5,6 +5,7 @@ import { injectStyles } from "./styles";
 import { Viewport, type FollowMode } from "./viewport";
 import { computeGrid, type GridDetail, type GridSpec, type TimeUnit } from "./grid";
 import { h } from "./canvas";
+import { openColorPopover } from "./colorpicker";
 
 /** Options shared by every view. */
 export interface BaseViewOptions {
@@ -49,8 +50,12 @@ export interface BaseViewOptions {
    * track id (`"midi-0"`, `"audio-1"`) or track name. Entries are CSS colors or `{ base, light }`.
    */
   trackColors?: TrackColorMap;
-  /** Click a track's color strip / legend dot to pick a color. Default true. */
-  colorPicker?: boolean;
+  /**
+   * Click a track's color strip / legend dot to pick a color. `true` / `"popover"` opens an in-page
+   * picker at the click position; `"native"` uses the browser's `<input type="color">` (on macOS
+   * Chrome that opens the system panel, which can't be positioned); `false` disables. Default true.
+   */
+  colorPicker?: boolean | "popover" | "native";
   /** Don't wrap in a themed `.mc-root` (used when embedding in a composite). */
   embedded?: boolean;
   /** Inject the default stylesheet. Default true. */
@@ -179,20 +184,30 @@ export abstract class BaseView {
   /** Per-frame overlay (playhead etc.). */
   protected drawFrame(_time: number): void {}
 
-  /** Open a native color picker for a track (used by color strips / legend dots). */
-  protected pickColor(track: Track, anchor: HTMLElement): void {
-    const input = document.createElement("input");
-    input.type = "color";
-    input.value = toHex(this.colorOf(track).base);
-    input.style.cssText = "position:fixed;opacity:0;pointer-events:none;width:0;height:0";
+  /** Open a color picker for a track at the click position (used by color strips / legend dots). */
+  protected pickColor(track: Track, anchor: HTMLElement, ev?: MouseEvent): void {
     const r = anchor.getBoundingClientRect();
-    input.style.left = r.left + "px";
-    input.style.top = r.bottom + "px";
-    document.body.append(input);
-    input.addEventListener("input", () => this.player.setTrackColor(track.id, input.value));
-    input.addEventListener("change", () => input.remove());
-    input.addEventListener("blur", () => setTimeout(() => input.remove(), 0));
-    input.click();
+    const x = ev && (ev.clientX || ev.clientY) ? ev.clientX : r.left;
+    const y = ev && (ev.clientX || ev.clientY) ? ev.clientY : r.bottom;
+    if (this.opts.colorPicker === "native") {
+      const input = document.createElement("input");
+      input.type = "color";
+      input.value = toHex(this.colorOf(track).base);
+      input.style.cssText = `position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;left:${x}px;top:${y}px`;
+      document.body.append(input);
+      input.addEventListener("input", () => this.player.setTrackColor(track.id, input.value));
+      input.addEventListener("change", () => input.remove());
+      input.addEventListener("blur", () => setTimeout(() => input.remove(), 0));
+      input.click();
+      return;
+    }
+    openColorPopover({
+      value: this.colorOf(track).base,
+      x,
+      y,
+      theme: this.theme,
+      onInput: (hex) => this.player.setTrackColor(track.id, hex),
+    });
   }
 
   /**

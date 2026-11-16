@@ -269,7 +269,7 @@ export class ArrangementView extends BaseView {
       strip.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       strip.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        this.pickColor(track, strip);
+        this.pickColor(track, strip, ev);
       });
     }
     const name = h("div", { class: "mc-h-name", text: track.name, title: track.name });

@@ -44,8 +44,8 @@ export interface MidiCanvasOptions extends PlayerSource {
   trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
   /** Static track colors: array by track index, or map by track id / name. */
   trackColors?: TrackColorMap;
-  /** Click color strips / legend dots to pick colors. Default true. */
-  colorPicker?: boolean;
+  /** Click color strips / legend dots to pick colors (`"native"` = browser input). Default true. */
+  colorPicker?: boolean | "popover" | "native";
   /** Show the time grid in lanes and piano roll. Default true. */
   showGrid?: boolean;
   /** Finest grid level: "bar" | "beat" | "sub". Default "sub". */

@@ -36,6 +36,22 @@ const CSS = /* css */ `
 .mc-strip.mc-pickable::after{content:"";position:absolute;inset:0 -5px}
 .mc-strip.mc-pickable:hover{box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .mc-chip i.mc-pickable:hover{box-shadow:0 0 0 2px rgba(127,127,127,.5)}
+
+/* ---------- color popover (appended to body) ---------- */
+.mc-cp{position:fixed;z-index:2147483000;box-sizing:border-box;width:216px;padding:10px;display:flex;flex-direction:column;gap:10px;background:var(--mc-panel);color:var(--mc-text);font-family:var(--mc-font);font-size:var(--mc-font-size);border:1px solid var(--mc-border);border-radius:calc(var(--mc-radius) * 2);box-shadow:0 10px 30px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none;animation:mc-cp-in .12s ease-out}
+.mc-cp *{box-sizing:border-box}
+@keyframes mc-cp-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.mc-cp-sv{position:relative;height:130px;border-radius:var(--mc-radius);cursor:crosshair;touch-action:none}
+.mc-cp-hue{position:relative;height:12px;border-radius:6px;cursor:pointer;touch-action:none;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.mc-cp-thumb{position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4),0 1px 3px rgba(0,0,0,.4);transform:translate(-50%,-50%);pointer-events:none}
+.mc-cp-hue .mc-cp-thumb{top:50%}
+.mc-cp-row{display:flex;gap:8px;align-items:center}
+.mc-cp-preview{flex:none;width:28px;height:28px;border-radius:var(--mc-radius);border:1px solid var(--mc-border)}
+.mc-cp-hex{flex:1;min-width:0;height:28px;padding:0 8px;font:inherit;font-variant-numeric:tabular-nums;color:var(--mc-text);background:var(--mc-lane);border:1px solid var(--mc-border);border-radius:var(--mc-radius);outline:none;user-select:text;-webkit-user-select:text}
+.mc-cp-hex:focus{border-color:var(--mc-accent)}
+.mc-cp-swatches{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.mc-cp-swatch{aspect-ratio:1;padding:0;border:0;border-radius:4px;cursor:pointer}
+.mc-cp-swatch:hover{box-shadow:0 0 0 2px var(--mc-text)}
 .mc-h-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-around;gap:4px}
 .mc-h-row{display:flex;align-items:center;gap:6px;min-width:0}
 .mc-h-name{flex:1;min-width:0;font-weight:600;font-size:1.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

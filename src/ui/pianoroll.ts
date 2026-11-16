@@ -338,7 +338,7 @@ export class PianoRollView extends BaseView {
             dot.title = "Change color";
             dot.onclick = (ev) => {
               ev.stopPropagation();
-              this.pickColor(t, dot);
+              this.pickColor(t, dot, ev);
             };
           }
           chip.onclick = (ev) => {

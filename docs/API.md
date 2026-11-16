@@ -56,7 +56,7 @@ Layout and behaviour:
 | `followCatchUp` | `number` | `1` | Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
 | `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
-| `colorPicker` | `boolean` | `true` | Click a header color strip / legend dot to pick a color. |
+| `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). |
 | `loop` | `boolean` | `false` | Loop playback. |
@@ -301,7 +301,7 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 | `showGrid` | `true` | Draw the time grid. |
 | `gridDetail` | `"sub"` | `"bar" \| "beat" \| "sub"`: finest level drawn. |
 | `trackColors` | – | Static colors: array by index or map by id / name. |
-| `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). |
+| `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). Opens an in-page popover at the click; `"native"` for the browser picker. |
 | `showRuler` | `true` | |
 | `rulerHeight` | `34` | |
 | `clickToSeek` | `true` | Click/drag the ruler; click lanes. |
