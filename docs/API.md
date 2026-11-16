@@ -287,8 +287,8 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `height` | `number` | `380` | Note area height (px). |
 | `noteHeight` | `number` | auto-fit | Fixed key row height. |
 | `minNoteHeight` / `maxNoteHeight` | `number` | `5` / `18` | Bounds for auto-fit (if the range does not fit at the min, it scrolls). |
-| `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = notes ± `keyPadding`, at least 2 octaves. |
-| `keyPadding` | `number` | `3` | |
+| `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = notes ± `keyPadding` (a fixed padding gives at least 2 octaves). |
+| `keyPadding` | `number \| "auto"` | `"auto"` | Keys above/below the notes. `"auto"` pads until rows reach `maxNoteHeight`, so a narrow range fills the height with context keys and a wide one stays tight (min 2). |
 | `showKeyboard` | `boolean` | `true` | |
 | `keyboardWidth` | `number` | 64 (118 for drum names) | |
 | `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |

@@ -91,7 +91,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "colorBy", label: "colorBy", scope: "pianoRoll", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
       { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
       { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
-      { key: "keyPadding", label: "keyPadding", scope: "pianoRoll", def: 3, range: [0, 24, 1], hint: "keyRange: auto" },
+      { key: "keyPadding", label: "keyPadding", scope: "pianoRoll", def: "auto", options: { auto: "auto", "+0": "0", "+2": "2", "+3": "3", "+6": "6", "+12": "12", "+24": "24" }, hint: "keyRange: auto; auto fits the height" },
       { key: "minNoteHeight", label: "minNoteHeight", scope: "pianoRoll", def: 5, range: [2, 20, 1] },
       { key: "maxNoteHeight", label: "maxNoteHeight", scope: "pianoRoll", def: 18, range: [4, 40, 1] },
       { key: "showKeyboard", label: "showKeyboard", scope: "pianoRoll", def: true },
@@ -137,6 +137,7 @@ function runtime(c: Ctl, val: Value): unknown {
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].fn;
   if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
   if (c.key === "showLegend") return val === "auto" ? "auto" : val === "true";
+  if (c.key === "keyPadding") return val === "auto" ? "auto" : Number(val);
   return val;
 }
 function source(c: Ctl, val: Value): string {
@@ -144,6 +145,7 @@ function source(c: Ctl, val: Value): string {
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].src;
   if (c.key === "pitchRange") return val === "piano" ? "[21, 108]" : '"fit"';
   if (c.key === "showLegend") return String(val === "auto" ? '"auto"' : val);
+  if (c.key === "keyPadding") return val === "auto" ? '"auto"' : String(Number(val));
   return typeof val === "string" ? JSON.stringify(val) : String(val);
 }
 
@@ -202,11 +204,12 @@ export function createPlayground(opts: {
     syncPanel();
   }
 
-  // tracks+pianoroll: fit both views on screen. The piano roll gets priority: it keeps its height
-  // (or, while the height slider is untouched, as much of 480 as fits after a short track list),
-  // and the track list scrolls in what's left.
+  // tracks+pianoroll: fit both views on screen. The track list gets priority: it takes its natural
+  // height, up to everything left after a minimum piano roll. While the height slider is untouched the
+  // piano roll fills the rest (between PR_MIN and PR_DEFAULT); a user-set height is kept as is and the
+  // track list scrolls in whatever remains.
   const PR_DEFAULT = 480;
-  const PR_MIN = 240;
+  const PR_MIN = 200;
   let fittedPrHeight = PR_DEFAULT; // the piano roll height actually used (shown in the code)
   function fitTracks() {
     const arr = mc?.arrangement;
@@ -220,17 +223,37 @@ export function createPlayground(opts: {
     const prNow = pr.root.querySelector<HTMLElement>(".mc-pr-body")?.offsetHeight ?? 0;
     const chrome = opts.host.offsetHeight - body.offsetHeight - prNow; // transport, rulers, detail bar
     const stickTop = parseFloat(getComputedStyle(opts.host.closest(".pg-main") ?? opts.host).top) || 68;
-    const avail = window.innerHeight - stickTop - 16; // below the sticky top bar, small bottom gap
+    const avail = window.innerHeight - stickTop - 16 - chrome; // below the sticky top bar, small bottom gap
     const userHeight = v("pianoRoll", "height") as number;
-    const prTarget = userHeight !== PR_DEFAULT ? userHeight : Math.max(PR_MIN, Math.min(PR_DEFAULT, avail - chrome - 200));
+    const natural = body.scrollHeight; // full track list height, ignoring the current max-height
+    let prTarget: number, tracksMax: number;
+    if (userHeight !== PR_DEFAULT) {
+      prTarget = userHeight;
+      tracksMax = Math.max(TRACKS_MIN, avail - prTarget);
+    } else {
+      const tracksH = Math.max(Math.min(TRACKS_MIN, natural), Math.min(natural, avail - PR_MIN));
+      prTarget = Math.max(PR_MIN, Math.min(PR_DEFAULT, avail - tracksH));
+      tracksMax = Math.max(TRACKS_MIN, avail - prTarget);
+    }
     if (prTarget !== prNow) {
       fittedPrHeight = prTarget;
       pr.update({ height: prTarget });
       renderCode();
     }
-    arr.update({ maxHeight: Math.max(TRACKS_MIN, Math.min(TRACKS_MAX, avail - chrome - prTarget)) });
+    arr.update({ maxHeight: tracksMax });
   }
   window.addEventListener("resize", () => fitTracks());
+  // The first fit can run before the track rows / detail bar have their final size (mount, load, track
+  // changes), so refit whenever the widget's size changes. fitTracks is idempotent, so this settles.
+  let fitQueued = false;
+  new ResizeObserver(() => {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+      fitQueued = false;
+      fitTracks();
+    });
+  }).observe(opts.host);
 
   function applyLive(c: Ctl) {
     if (!mc) return;

@@ -6,6 +6,9 @@ import { HiDPICanvas, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type TrackColor } from "./theme";
 
+/** Minimum keys above/below the notes with keyPadding "auto". */
+const AUTO_PAD_MIN = 2;
+
 export interface PianoRollViewOptions extends BaseViewOptions {
   /**
    * Which MIDI tracks to show: ids, or a predicate. Default: all MIDI tracks.
@@ -24,10 +27,17 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   minNoteHeight?: number;
   /** Default 18. */
   maxNoteHeight?: number;
-  /** Visible pitch range. "auto" = notes ± `keyPadding` (min 2 octaves). Default "auto". */
+  /**
+   * Visible pitch range. "auto" = notes ± `keyPadding` (with a fixed `keyPadding`, at least 2 octaves).
+   * Default "auto".
+   */
   keyRange?: "auto" | "full" | [number, number];
-  /** Extra keys above/below in auto range. Default 3. */
-  keyPadding?: number;
+  /**
+   * Extra keys above/below the notes in the auto range. "auto" picks it from the height and the note range:
+   * pad until the rows would drop to `maxNoteHeight`, so short note ranges fill the
+   * area with context keys and wide ranges stay tight (at least 2 keys). Default "auto".
+   */
+  keyPadding?: number | "auto";
   /** Show the keyboard. Default true. */
   showKeyboard?: boolean;
   /** Keyboard width. Default 64. */
@@ -101,6 +111,8 @@ export class PianoRollView extends BaseView {
   private rowH = 10;
   private scrollY = 0;
   private bodyH = 0;
+  /** Note pitch range for keyRange "auto" + keyPadding "auto" (padding resolved in layout); null otherwise. */
+  private autoSpan: [number, number] | null = null;
   private hoveredId: string | null = null;
   /** Track kept on top while the emphasis fades in / out. */
   private topId: string | null = null;
@@ -292,6 +304,7 @@ export class PianoRollView extends BaseView {
 
   private computeRange() {
     const kr = this.opts.keyRange ?? "auto";
+    this.autoSpan = null;
     if (kr === "full") [this.lo, this.hi] = [0, 127];
     else if (Array.isArray(kr)) [this.lo, this.hi] = kr;
     else {
@@ -302,7 +315,9 @@ export class PianoRollView extends BaseView {
         hi = Math.max(hi, t.pitchRange[1]);
       }
       if (lo > hi) [lo, hi] = [48, 72];
-      const pad = this.opts.keyPadding ?? 3;
+      const kp = this.opts.keyPadding ?? "auto";
+      this.autoSpan = kp === "auto" ? [lo, hi] : null;
+      const pad = kp === "auto" ? AUTO_PAD_MIN : kp;
       lo -= pad;
       hi += pad;
       if (hi - lo < 24) {
@@ -314,6 +329,23 @@ export class PianoRollView extends BaseView {
       this.hi = Math.min(127, hi);
     }
     this.scrollY = 0;
+  }
+
+  /** keyPadding "auto": pad the note range until the rows reach the preferred height, filling the area. */
+  private applyAutoPadding() {
+    const [nlo, nhi] = this.autoSpan!;
+    // not noteHeight: wheel-zooming the rows sets it, and that should zoom, not re-pad
+    const rowPref = this.opts.maxNoteHeight ?? 18;
+    const rows = Math.ceil(this.bodyH / rowPref); // ceil: rows end up ≤ rowPref and fill the height exactly
+    const span = nhi - nlo + 1;
+    const extra = Math.max(2 * AUTO_PAD_MIN, rows - span);
+    let lo = nlo - Math.floor(extra / 2);
+    let hi = nhi + Math.ceil(extra / 2);
+    // keep the total when one end hits the MIDI range
+    if (lo < 0) [hi, lo] = [Math.min(127, hi - lo), 0];
+    if (hi > 127) [lo, hi] = [Math.max(0, lo - (hi - 127)), 127];
+    this.lo = lo;
+    this.hi = hi;
   }
 
   private renderLegend() {
@@ -360,6 +392,7 @@ export class PianoRollView extends BaseView {
     this.top.style.display = rh ? "" : "none";
     this.ruler.resize(w, rh);
     this.bodyH = this.body.clientHeight;
+    if (this.autoSpan && (this.opts.keyRange ?? "auto") === "auto") this.applyAutoPadding();
     const keys = this.hi - this.lo + 1;
     const fit = this.bodyH / keys;
     this.rowH = this.opts.noteHeight ?? Math.max(this.opts.minNoteHeight ?? 5, Math.min(this.opts.maxNoteHeight ?? 18, fit));
