@@ -55,7 +55,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
 - ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`
 - ✅ docs: README, API.md, CUSTOMIZATION.md (recipes), THEMING.md, AGENTS.md, this file
-- ✅ Demo page showing every layout + results grid + options playground (live controls for ~50 options, generated code, drag-and-drop files)
+- ✅ Demo page showing every layout + results grid; separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)
 
 ## Change log
 

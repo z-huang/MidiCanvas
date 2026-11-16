@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MidiCanvas Playground</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23232323%22/%3E%3Crect x=%225%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23a9c1f5%22/%3E%3Crect x=%2212%22 y=%2214%22 width=%2214%22 height=%223%22 fill=%22%23c7a9f2%22/%3E%3Crect x=%224%22 y=%2221%22 width=%229%22 height=%223%22 fill=%22%23a6dc92%22/%3E%3C/svg%3E" />
+    <script>try{if(localStorage.getItem("midicanvas-demo-theme")==="light")document.documentElement.dataset.theme="light"}catch{}</script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body class="pg-page">
+    <div class="topbar">
+      <div class="wrap topbar-inner">
+        <nav class="toc">
+          <a href="./index.html" class="toc-brand"><span class="logo logo-sm" aria-hidden="true"></span>MidiCanvas</a>
+          <a href="./index.html">Examples</a>
+          <a href="./playground.html" class="on" aria-current="page">Playground</a>
+        </nav>
+        <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
+        <div class="seg" id="theme-seg">
+          <button data-theme="dark" class="on">Dark</button>
+          <button data-theme="light">Light</button>
+        </div>
+      </div>
+    </div>
+
+    <main class="wrap">
+      <section class="pg-section" aria-label="Playground">
+        <div class="pg">
+          <div class="pg-main">
+            <input type="file" id="file-input" multiple accept=".mid,.midi,.kar,.rmi,audio/*" hidden />
+            <div class="pg-stage empty" id="pg-stage">
+              <div class="demo" id="demo-play"></div>
+              <div class="pg-empty">
+                <div class="pg-empty-inner">
+                  <strong>Drop a <code>.mid</code> file here</strong>
+                  <span>plus audio stems if you like (wav / mp3 / ogg / flac)</span>
+                  <div class="pg-empty-btns">
+                    <button type="button" class="pg-btn" data-act="browse">Choose files…</button>
+                    <button type="button" class="pg-btn primary" data-act="demo">Use demo MIDI</button>
+                  </div>
+                  <span class="pg-split-slot"><label class="opt"><input type="checkbox" id="split-channel" /> split by channel</label></span>
+                </div>
+              </div>
+            </div>
+            <pre class="pg-code"><code id="pg-code"></code></pre>
+          </div>
+          <aside class="pg-panel" id="pg-panel">
+            <div class="pg-src" id="pg-src" hidden>
+              <div class="pg-src-head"><span>Source</span><span class="pg-src-name" id="pg-src-name"></span></div>
+              <div class="pg-src-acts">
+                <button type="button" class="linkish" data-act="browse">Choose files…</button>
+                <button type="button" class="linkish" data-act="demo">Demo MIDI</button>
+                <span class="pg-split-slot"></span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      Each control is a real option and applies live (layout and transport remount the widget on the same player, so playback keeps going).
+      Rendering by <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a>. Default soundfont: GeneralUser GS by S. Christian Collins.
+    </footer>
+
+    <script type="module" src="./playground-main.ts"></script>
+  </body>
+</html>

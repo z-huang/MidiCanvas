@@ -18,6 +18,8 @@ interface Ctl {
   chips?: readonly string[];
   /** structural: needs a remount */
   remount?: boolean;
+  /** at its default value, leave the option unset so the library picks automatically */
+  autoAtDefault?: boolean;
 }
 
 /** All built-in transport items, in the order the playground lays them out. */
@@ -93,8 +95,8 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "minNoteHeight", label: "minNoteHeight", scope: "pianoRoll", def: 5, range: [2, 20, 1] },
       { key: "maxNoteHeight", label: "maxNoteHeight", scope: "pianoRoll", def: 18, range: [4, 40, 1] },
       { key: "showKeyboard", label: "showKeyboard", scope: "pianoRoll", def: true },
-      { key: "keyboardWidth", label: "keyboardWidth", scope: "pianoRoll", def: 64, range: [24, 140, 2] },
-      { key: "keyStyle", label: "keyStyle", scope: "pianoRoll", def: "piano", options: { piano: "piano", rows: "rows" } },
+      { key: "keyboardWidth", label: "keyboardWidth", scope: "pianoRoll", def: 64, range: [24, 140, 2], autoAtDefault: true, hint: "untouched: auto (118 for drum names)" },
+      { key: "keyStyle", label: "keyStyle", scope: "pianoRoll", def: "auto", options: { auto: "auto", piano: "piano", rows: "rows" }, autoAtDefault: true, hint: 'auto: "rows" when keyLabels is "all"' },
       { key: "keyLabels", label: "keyLabels", scope: "pianoRoll", def: "c", options: { c: "c", all: "all", none: "none" } },
       { key: "middleCOctave", label: "middleCOctave", scope: "pianoRoll", def: 4, range: [3, 5, 1] },
       { key: "noteRadius", label: "noteRadius", scope: "pianoRoll", def: 2, range: [0, 8, 0.5] },
@@ -130,6 +132,7 @@ function transportItems(val: Value): string[] {
 }
 
 function runtime(c: Ctl, val: Value): unknown {
+  if (c.autoAtDefault && val === c.def) return undefined;
   if (c.scope === "transport" && c.key === "items") return val === "default" ? undefined : transportItems(val);
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].fn;
   if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
@@ -168,6 +171,8 @@ export function createPlayground(opts: {
   let sourceDesc = { midi: "", audio: [] as string[] }; // empty until something is loaded
 
   const layout = () => v("root", "layout") as LayoutName;
+  const TRACKS_MAX = 420; // track list height cap (px)
+  const TRACKS_MIN = 150; // tracks+pianoroll: never squeeze the track list below this
 
   function mount() {
     const prev = mc;
@@ -188,13 +193,44 @@ export function createPlayground(opts: {
       followCatchUp: root.followCatchUp as number,
       wheelZoom: root.wheelZoom as "modifier",
       colorPicker: root.colorPicker as boolean,
-      tracks: { maxHeight: 420, emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
+      tracks: { maxHeight: TRACKS_MAX, emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
       pianoRoll: scopeObject("pianoRoll"),
     });
     player.loop = root.loop as boolean;
+    fitTracks();
     opts.onMount(mc, prev);
     syncPanel();
   }
+
+  // tracks+pianoroll: fit both views on screen. The piano roll gets priority: it keeps its height
+  // (or, while the height slider is untouched, as much of 480 as fits after a short track list),
+  // and the track list scrolls in what's left.
+  const PR_DEFAULT = 480;
+  const PR_MIN = 240;
+  let fittedPrHeight = PR_DEFAULT; // the piano roll height actually used (shown in the code)
+  function fitTracks() {
+    const arr = mc?.arrangement;
+    const body = opts.host.querySelector<HTMLElement>(".mc-arr-body");
+    if (!arr || !body) return;
+    if (layout() !== "tracks+pianoroll") {
+      arr.update({ maxHeight: TRACKS_MAX });
+      return;
+    }
+    const pr = mc!.pianoRoll!;
+    const prNow = pr.root.querySelector<HTMLElement>(".mc-pr-body")?.offsetHeight ?? 0;
+    const chrome = opts.host.offsetHeight - body.offsetHeight - prNow; // transport, rulers, detail bar
+    const stickTop = parseFloat(getComputedStyle(opts.host.closest(".pg-main") ?? opts.host).top) || 68;
+    const avail = window.innerHeight - stickTop - 16; // below the sticky top bar, small bottom gap
+    const userHeight = v("pianoRoll", "height") as number;
+    const prTarget = userHeight !== PR_DEFAULT ? userHeight : Math.max(PR_MIN, Math.min(PR_DEFAULT, avail - chrome - 200));
+    if (prTarget !== prNow) {
+      fittedPrHeight = prTarget;
+      pr.update({ height: prTarget });
+      renderCode();
+    }
+    arr.update({ maxHeight: Math.max(TRACKS_MIN, Math.min(TRACKS_MAX, avail - chrome - prTarget)) });
+  }
+  window.addEventListener("resize", () => fitTracks());
 
   function applyLive(c: Ctl) {
     if (!mc) return;
@@ -213,6 +249,7 @@ export function createPlayground(opts: {
         break;
       case "pianoRoll":
         mc.pianoRoll?.update({ [c.key]: val });
+        if (c.key === "height") fitTracks();
         break;
     }
   }
@@ -265,7 +302,33 @@ export function createPlayground(opts: {
     mount();
     renderCode();
   };
-  opts.panel.prepend(reset);
+  // The generated code stays hidden until asked for, to keep the widget and panel in view.
+  const pre = opts.code.closest("pre") ?? opts.code;
+  const codeBtn = document.createElement("button");
+  codeBtn.className = "pg-reset pg-code-toggle";
+  const CODE_KEY = "midicanvas-demo-show-code";
+  const showCode = (on: boolean) => {
+    pre.hidden = !on;
+    codeBtn.textContent = on ? "Hide code" : "Show code";
+    codeBtn.setAttribute("aria-expanded", String(on));
+    try {
+      localStorage.setItem(CODE_KEY, on ? "1" : "0");
+    } catch {
+      /* not persisted */
+    }
+  };
+  codeBtn.onclick = () => showCode(!!pre.hidden);
+  let codeOn = false;
+  try {
+    codeOn = localStorage.getItem(CODE_KEY) === "1";
+  } catch {
+    /* default hidden */
+  }
+  showCode(codeOn);
+  const tools = document.createElement("div");
+  tools.className = "pg-tools";
+  tools.append(codeBtn, reset);
+  opts.panel.prepend(tools);
 
   function buildRow(c: Ctl): HTMLElement {
     const row = document.createElement("label");
@@ -371,7 +434,7 @@ export function createPlayground(opts: {
     }
     if (lay !== "tracks") {
       // the playground default (480) differs from the library defaults (380 / 320), so always show it
-      const extra = v("pianoRoll", "height") === 480 ? ["height: 480"] : [];
+      const extra = v("pianoRoll", "height") === 480 ? [`height: ${layout() === "tracks+pianoroll" ? fittedPrHeight : 480}`] : [];
       sub("pianoRoll", "pianoRoll", extra);
     }
     lines.push("});");
@@ -400,6 +463,7 @@ export function createPlayground(opts: {
         title: midi?.name.replace(/\.[^.]+$/, "") ?? (audio.length ? "Audio" : "Band demo"),
         parse: { splitBy: splitByChannel ? "channel" : "auto" },
       });
+      requestAnimationFrame(fitTracks); // the detail bar's title may change height once loaded
     },
     setTheme(theme) {
       mc?.setTheme(theme);

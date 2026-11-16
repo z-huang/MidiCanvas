@@ -40,7 +40,7 @@ Sources can be URLs, `ArrayBuffer`, typed arrays, `Blob`/`File` (and an `AudioBu
 
 ```bash
 npm install            # deps: spessasynth_lib, spessasynth_core
-npm run dev            # demo page at http://localhost:5173 (all layouts + drag-and-drop playground)
+npm run dev            # demo page at http://localhost:5173 (all layouts; drag-and-drop playground at /playground.html)
 npm run build          # library → dist/ (ESM + .d.ts)
 npm run gen:demo-media # regenerate demo MIDI/WAV files
 ```

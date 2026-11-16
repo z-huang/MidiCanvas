@@ -1,16 +1,9 @@
-import { AudioEngine, createMidiCanvas, type MidiCanvas, type ThemeInput } from "../src/index";
-import { createPlayground } from "./playground";
+import { createMidiCanvas, type MidiCanvas } from "../src/index";
 import { highlightAll } from "./highlight";
+import { setupEngine, setupThemeSwitch } from "./shared";
 
-// One engine for the whole page, using the locally served soundfont.
-const engine = AudioEngine.configureShared({ soundFont: "./soundfonts/GeneralUserGS.sf3" });
-const statusEl = document.getElementById("engine-status")!;
-engine.on("status", ({ status, message }) => {
-  statusEl.textContent = status === "ready" ? "Synth ready" : status === "error" ? `Error: ${message}` : message ?? status;
-});
-
+const engine = setupEngine();
 const all: MidiCanvas[] = [];
-let currentTheme: ThemeInput = "dark";
 const BAR3 = (2 * 4 * 60) / 112; // 2 bars at 112 BPM
 
 // 1 — multi-track MIDI + audio
@@ -124,90 +117,13 @@ for (const s of samples) {
   );
 }
 
-// Playground — interactive options explorer. Starts empty: drop files or use the demo MIDI.
-type PgSource = File[] | "demo";
-let lastSource: PgSource | null = null;
-const splitEl = document.getElementById("split-channel") as HTMLInputElement;
-const stage = document.getElementById("pg-stage")!;
-const hintRO = new ResizeObserver(() => placeHint());
-const playground = createPlayground({
-  panel: document.getElementById("pg-panel")!,
-  host: document.getElementById("demo-play")!,
-  code: document.getElementById("pg-code")!,
-  theme: () => currentTheme,
-  onMount: (mc, prev) => {
-    const i = prev ? all.indexOf(prev) : -1;
-    if (i >= 0) all.splice(i, 1);
-    all.push(mc);
-    // follow header drags, layout changes and window resizes
-    hintRO.disconnect();
-    hintRO.observe(stage);
-    stage.querySelectorAll(".mc-ruler-wrap, .mc-empty").forEach((el) => hintRO.observe(el));
-    placeHint();
-  },
-});
-// The hint covers the timeline area: right of the track headers / keyboard, below the ruler.
-function placeHint() {
-  const s = stage.getBoundingClientRect();
-  const ruler = [...stage.querySelectorAll<HTMLElement>(".mc-ruler-wrap")].find((el) => el.offsetHeight > 0);
-  const area = ruler ?? stage.querySelector<HTMLElement>(".mc-empty, .mc-pr-grid");
-  const r = area?.getBoundingClientRect();
-  stage.style.setProperty("--pg-hint-left", (r ? r.left - s.left : 0) + "px");
-  stage.style.setProperty("--pg-hint-top", (r ? (ruler ? r.bottom : r.top) - s.top : 0) + "px");
-}
-const loadPlayground = (source: PgSource) => {
-  lastSource = source;
-  stage.classList.remove("empty");
-  document.querySelector(".pg-src .pg-split-slot")!.append(splitEl.parentElement!);
-  document.getElementById("pg-src-name")!.textContent =
-    source === "demo" ? "band.mid (demo)" : source.map((f) => f.name).join(", ");
-  void playground.load(source === "demo" ? [] : source, splitEl.checked);
-};
-
-const input = document.getElementById("file-input") as HTMLInputElement;
-document.querySelectorAll<HTMLButtonElement>("#playground [data-act]").forEach((b) => {
-  b.onclick = () => (b.dataset.act === "demo" ? loadPlayground("demo") : input.click());
-});
-input.onchange = () => {
-  if (input.files?.length) loadPlayground([...input.files]);
-  input.value = "";
-};
-let dragDepth = 0;
-stage.addEventListener("dragenter", (e) => {
-  e.preventDefault();
-  dragDepth++;
-  placeHint();
-  stage.classList.add("over");
-});
-stage.addEventListener("dragover", (e) => e.preventDefault());
-stage.addEventListener("dragleave", () => {
-  if (--dragDepth <= 0) {
-    dragDepth = 0;
-    stage.classList.remove("over");
-  }
-});
-stage.addEventListener("drop", (e) => {
-  e.preventDefault();
-  dragDepth = 0;
-  stage.classList.remove("over");
-  const files = [...(e.dataTransfer?.files ?? [])];
-  if (files.length) loadPlayground(files);
-});
-splitEl.addEventListener("change", () => lastSource && loadPlayground(lastSource));
-
-// Theme switch.
-document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll("#theme-seg button").forEach((x) => x.classList.toggle("on", x === b));
-    currentTheme = b.dataset.theme as "dark" | "light";
-    document.documentElement.dataset.theme = currentTheme;
-    for (const mc of all) mc.setTheme(currentTheme);
-  };
-});
+// Theme switch (the choice is shared with the playground page).
+const theme = setupThemeSwitch(all);
+if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
 
 // Highlight the section link for whatever is currently under the sticky bar.
 {
-  const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
   const sections = links.map((a) => document.querySelector<HTMLElement>(a.hash)!);
   const toc = document.querySelector<HTMLElement>(".toc")!;
   let current = -2;
@@ -226,19 +142,6 @@ document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) =>
     }
   };
   window.addEventListener("scroll", update, { passive: true });
-  update();
-}
-
-// Widen the playground once it fills most of the screen.
-{
-  const pg = document.getElementById("playground")!;
-  const update = () => {
-    // page width without the scrollbar (100vw includes it)
-    document.body.style.setProperty("--page-w", document.documentElement.clientWidth + "px");
-    document.body.classList.toggle("pg-wide", pg.getBoundingClientRect().top < window.innerHeight * 0.4);
-  };
-  window.addEventListener("scroll", update, { passive: true });
-  window.addEventListener("resize", update);
   update();
 }
 

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MidiCanvas Demo</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23232323%22/%3E%3Crect x=%225%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23a9c1f5%22/%3E%3Crect x=%2212%22 y=%2214%22 width=%2214%22 height=%223%22 fill=%22%23c7a9f2%22/%3E%3Crect x=%224%22 y=%2221%22 width=%229%22 height=%223%22 fill=%22%23a6dc92%22/%3E%3C/svg%3E" />
+    <script>try{if(localStorage.getItem("midicanvas-demo-theme")==="light")document.documentElement.dataset.theme="light"}catch{}</script>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -30,7 +31,7 @@
           <a href="#layout-4">3 · Tracks + detail</a>
           <a href="#grid-colors">4 · Beat grid &amp; colors</a>
           <a href="#results">5 · Results grid</a>
-          <a href="#playground">6 · Playground</a>
+          <a href="./playground.html" class="toc-out">Playground →</a>
         </nav>
         <div class="seg" id="theme-seg">
           <button data-theme="dark" class="on">Dark</button>
@@ -148,39 +149,13 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
 }</code></pre></details>
       </section>
 
-      <section id="playground">
-        <div class="sec-head">
-          <h2><span class="num">6</span> Playground: try every option</h2>
-          <p>Each control on the right is a real option. Changes apply live (layout and transport remount the widget on the same player, so playback keeps going). The code below always shows the options you changed. Drop your own <code>.mid</code> and audio files (wav / mp3 / ogg / flac) onto the player to try them on your data.</p>
-        </div>
-        <div class="pg">
-          <div class="pg-main">
-            <input type="file" id="file-input" multiple accept=".mid,.midi,.kar,.rmi,audio/*" hidden />
-            <div class="pg-stage empty" id="pg-stage">
-              <div class="demo" id="demo-play"></div>
-              <div class="pg-empty">
-                <div class="pg-empty-inner">
-                  <strong>Drop a <code>.mid</code> file here</strong>
-                  <span>plus audio stems if you like (wav / mp3 / ogg / flac)</span>
-                  <div class="pg-empty-btns">
-                    <button type="button" class="pg-btn" data-act="browse">Choose files…</button>
-                    <button type="button" class="pg-btn primary" data-act="demo">Use demo MIDI</button>
-                  </div>
-                  <span class="pg-split-slot"><label class="opt"><input type="checkbox" id="split-channel" /> split by channel</label></span>
-                </div>
-              </div>
-            </div>
-            <div class="pg-src">
-              <span class="pg-src-name" id="pg-src-name"></span>
-              <button type="button" class="linkish" data-act="browse">Choose files…</button>
-              <button type="button" class="linkish" data-act="demo">Demo MIDI</button>
-              <span class="pg-split-slot"></span>
-            </div>
-            <pre class="pg-code"><code id="pg-code"></code></pre>
-          </div>
-          <aside class="pg-panel" id="pg-panel"></aside>
-        </div>
-      </section>
+      <a class="pg-cta" href="./playground.html">
+        <span>
+          <strong>Try it on your own files</strong>
+          <span>The playground has a live control for every option and shows the code for what you changed. Drop in a <code>.mid</code> and audio stems.</span>
+        </span>
+        <span class="pg-btn primary">Open playground →</span>
+      </a>
     </main>
 
     <footer class="wrap foot">
