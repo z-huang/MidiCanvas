@@ -607,16 +607,31 @@ export class PianoRollView extends BaseView {
     ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${this.theme.font}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
+    const pad = 5;
     for (let p = this.lo; p <= this.hi; p++) {
       if (labels === "c" && p % 12 !== 0) continue;
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
-      const black = isBlackKey(p);
-      // on wide keyboards the label sits on the white area even for black-key rows
-      ctx.fillStyle = black ? (width - blackW > 50 ? "#7a7a7a" : "#ddd") : "#333";
-      ctx.fillText(drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc), width - 5, y + this.rowH / 2 + 0.5);
+      const text = drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
+      const cy = y + this.rowH / 2 + 0.5;
+      if (!isBlackKey(p)) {
+        ctx.fillStyle = "#333";
+        ctx.fillText(fitText(ctx, text, width - pad * 2), width - pad, cy);
+        continue;
+      }
+      // Black-key rows: on the white area right of the key when the label fits there,
+      // otherwise inside the key itself (light text), never straddling both.
+      const whiteRoom = width - blackW - pad * 2;
+      if (whiteRoom >= Math.min(ctx.measureText(text).width, 40)) {
+        ctx.fillStyle = "#636363";
+        ctx.fillText(fitText(ctx, text, whiteRoom), width - pad, cy);
+      } else {
+        ctx.fillStyle = "#ddd";
+        ctx.fillText(fitText(ctx, text, blackW - pad * 2), blackW - pad, cy);
+      }
     }
   }
+
 
   protected drawFrame(time: number): void {
     const x = this.viewport.timeToX(time);
@@ -695,4 +710,18 @@ export class PianoRollView extends BaseView {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** `text`, cut with an ellipsis so it fits in `maxW` px with the context's current font. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (maxW <= 0) return "";
+  if (ctx.measureText(text).width <= maxW) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, mid) + "…").width <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo ? text.slice(0, lo) + "…" : "";
 }

@@ -270,6 +270,7 @@ export class ArrangementView extends BaseView {
     this.cornerEl.style.width = this.headerWidth + "px";
     this.playheadClip.style.left = this.headerWidth + "px";
     if (patch.headerWidth !== undefined) this.initialHeaderWidth = this.headerWidth;
+    if ("maxHeight" in patch) this.body.style.maxHeight = this.opts.maxHeight ? this.opts.maxHeight + "px" : "";
     this.syncResizer();
     this.rebuild();
     this.relayout();
