@@ -224,7 +224,7 @@ AudioEngine.configureShared({
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. |
 | `resizableHeader` | `boolean` | `false` | Drag the header column's right edge to resize; double-click resets. |
 | `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
-| `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the instrument name and mixer (name + M/S only). `0` = never. |
+| `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); name, instrument and M/S stay. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
 | `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |

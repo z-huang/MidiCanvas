@@ -68,8 +68,7 @@ const CSS = /* css */ `
 .mc-pan-mark{position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--mc-text-dim);opacity:.6}
 .mc-compact .mc-h-row.mc-h-ctrl{display:none}
 .mc-compact .mc-h-main{justify-content:center}
-.mc-h-narrow .mc-h-row.mc-h-ctrl{display:none}
-.mc-h-narrow .mc-h-main{justify-content:center}
+.mc-h-narrow .mc-fader,.mc-h-narrow .mc-pan{display:none}
 .mc-lane{position:relative;flex:1;min-width:0;cursor:default}
 .mc-lane canvas{position:absolute;inset:0;display:block}
 .mc-playhead-clip{position:absolute;top:0;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:5}

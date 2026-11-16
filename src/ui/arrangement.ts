@@ -57,7 +57,7 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   minHeaderWidth?: number;
   /** Max width when dragging the header edge. Default 480. */
   maxHeaderWidth?: number;
-  /** Below this header width, hide the subtitle (instrument) and mixer row: only name + M/S remain. 0 = never. Default 210. */
+  /** Below this header width, hide the mixer (volume + pan); name, instrument and M/S remain. 0 = never. Default 210. */
   narrowHeaderWidth?: number;
   /** Called while the header is resized by dragging. */
   onHeaderResize?: (width: number) => void;

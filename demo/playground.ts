@@ -46,7 +46,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 480, 10], hint: "0 hides headers" },
       { key: "resizableHeader", label: "resizableHeader", scope: "tracks", def: false, hint: "drag the header edge; double-click resets" },
       { key: "minHeaderWidth", label: "minHeaderWidth", scope: "tracks", def: 120, range: [40, 300, 10], hint: "resizableHeader" },
-      { key: "narrowHeaderWidth", label: "narrowHeaderWidth", scope: "tracks", def: 210, range: [0, 400, 10], hint: "narrower: hide instrument + mixer" },
+      { key: "narrowHeaderWidth", label: "narrowHeaderWidth", scope: "tracks", def: 210, range: [0, 400, 10], hint: "narrower: hide volume + pan" },
       { key: "maxHeaderWidth", label: "maxHeaderWidth", scope: "tracks", def: 480, range: [200, 800, 10], hint: "resizableHeader" },
       { key: "laneHeight", label: "laneHeight", scope: "tracks", def: 72, range: [32, 160, 2] },
       { key: "showMixer", label: "showMixer", scope: "tracks", def: true },
