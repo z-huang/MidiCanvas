@@ -34,7 +34,12 @@ export interface MidiCanvasOptions extends PlayerSource {
   transport?: boolean | (TransportItem | HTMLElement)[];
   /** Shared view options. */
   timeUnit?: TimeUnit;
+  /** Playhead follow mode while playing. Default "anchor". */
   follow?: FollowMode;
+  /** Playhead x for `follow: "anchor"`, as a fraction of the view width. Default 0.25. */
+  followAnchor?: number;
+  /** Glide time constant (seconds) when the playhead is right of the anchor; larger = slower. Default 1. */
+  followCatchUp?: number;
   /** Per-track color function (highest precedence). */
   trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
   /** Static track colors: array by track index, or map by track id / name. */
@@ -103,7 +108,7 @@ export class MidiCanvas {
 
     this.ownsPlayer = !options.player;
     this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop });
-    this.viewport = new Viewport({ follow: options.follow });
+    this.viewport = new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";
 

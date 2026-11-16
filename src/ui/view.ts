@@ -33,8 +33,10 @@ export interface BaseViewOptions {
    * horizontal swipe scrolls; `"always"` = plain wheel zooms; `"off"` = no wheel handling.
    */
   wheelZoom?: "modifier" | "always" | "off";
-  /** Playhead follow mode while playing. Default "page". Ignored if `viewport` is passed. */
+  /** Playhead follow mode while playing. Default "anchor". Ignored if `viewport` is passed. */
   follow?: FollowMode;
+  /** Playhead x for `follow: "anchor"` (fraction of width). Default 0.25. Ignored if `viewport` is passed. */
+  followAnchor?: number;
   /** Show the playhead line. Default true. */
   showPlayhead?: boolean;
   /**
@@ -97,7 +99,7 @@ export abstract class BaseView {
     this.player = opts.player;
     this.theme = resolveTheme(opts.theme);
     this.ownsViewport = !opts.viewport;
-    this.viewport = opts.viewport ?? new Viewport({ follow: opts.follow });
+    this.viewport = opts.viewport ?? new Viewport({ follow: opts.follow, followAnchor: opts.followAnchor });
     this.root = h("div", { class: (opts.embedded ? "" : "mc-root ") + (opts.className ?? "") });
     if (!opts.embedded) {
       applyThemeVars(this.root, this.theme);

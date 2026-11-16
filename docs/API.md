@@ -51,7 +51,9 @@ Layout and behaviour:
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
 | `showRuler` | `boolean` | `true` | |
-| `follow` | `"page" \| "center" \| "off"` | `"page"` | Playhead follow mode. |
+| `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
+| `followAnchor` | `number` | `0.25` | Playhead x for `follow: "anchor"`, as a fraction of the view width. |
+| `followCatchUp` | `number` | `1` | Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
 | `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean` | `true` | Click a header color strip / legend dot to pick a color. |
@@ -300,7 +302,8 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 | `rulerHeight` | `34` | |
 | `clickToSeek` | `true` | Click/drag the ruler; click lanes. |
 | `wheelZoom` | `"modifier"` | |
-| `follow` | `"page"` | Used only when the view creates its own viewport. |
+| `follow` | `"anchor"` | Used only when the view creates its own viewport. |
+| `followAnchor` | `0.25` | Same condition. |
 | `showPlayhead` | `true` | |
 | `trackColor` | palette | |
 | `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
@@ -327,11 +330,11 @@ Time window shared by views.
 
 | member | description |
 |---|---|
-| `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "page" })` | |
+| `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "anchor", followAnchor = 0.25, followCatchUp = 1 })` | `followCatchUp`: glide time constant (s) when the playhead is right of the anchor. |
 | `pxPerSecond`, `scrollTime`, `endTime`, `width`, `duration` | State. |
 | `timeToX(t)`, `xToTime(x)` | Mapping in content pixels. |
 | `zoom(factor, anchorTime?)`, `fit()`, `setView(scrollTime, pxPerSecond?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. |
-| `follow` | `"page" \| "center" \| "off"` (mutable). |
+| `follow`, `followAnchor`, `followCatchUp` | Follow settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
 | `on("change", fn)` | |
 
 ---

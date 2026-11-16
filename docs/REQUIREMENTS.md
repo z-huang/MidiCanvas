@@ -46,7 +46,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Time grid on/off** (`showGrid`, `showRuler`)
 - ✅ **Time grid from given beat / downbeat times** (`beats`, `downbeats`; e.g. from a beat tracker or model output)
 - ✅ **Custom track colors**: `trackColors` (array / map by id or name), `trackOverrides`, `trackColor` function, palette, in-UI color picker, `setTrackColor()` at runtime
-- ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (page / center / off)
+- ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (anchor / page / center / off)
 - ✅ Dark / light theme, all tokens overridable, CSS variables
 - ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0)
 

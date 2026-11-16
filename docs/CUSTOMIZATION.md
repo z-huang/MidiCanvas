@@ -259,6 +259,12 @@ wheelZoom: "always"
 follow: "center"
 ```
 
+### Pin the playhead at a different x (default follow mode)
+
+```ts
+follow: "anchor", followAnchor: 0.4   // playhead settles at 40% of the width
+```
+
 ### Loop and slow down
 
 ```ts
@@ -281,7 +287,7 @@ createMidiCanvas(el, { midi, tracks: { onTrackSelect: (t) => console.log("select
 import { Player, Viewport, ArrangementView, PianoRollView, TransportBar, resolveTheme, applyThemeVars } from "midicanvas";
 
 const player = new Player();
-const viewport = new Viewport({ follow: "page" });
+const viewport = new Viewport({ follow: "anchor" });
 const theme = resolveTheme("dark");
 applyThemeVars(rootEl, theme);           // rootEl gets class "mc-root"
 rootEl.classList.add("mc-root");

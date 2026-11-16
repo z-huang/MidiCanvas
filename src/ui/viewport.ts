@@ -1,15 +1,27 @@
 import { Emitter } from "../core/emitter";
 
-/** How the view follows the playhead. */
-export type FollowMode = "page" | "center" | "off";
+/**
+ * How the view follows the playhead.
+ * - `"anchor"`: the playhead settles at a fixed x ({@link ViewportOptions.followAnchor}) and the content scrolls
+ *   under it. Left of the anchor it simply moves along with time; right of it the view glides until the
+ *   playhead is back on the anchor.
+ * - `"page"`: jump a page when the playhead reaches the right edge.
+ * - `"center"`: keep the playhead centred.
+ * - `"off"`: never scroll.
+ */
+export type FollowMode = "anchor" | "page" | "center" | "off";
 
 export interface ViewportOptions {
   /** Max zoom in px per second. Default 1500. */
   maxPxPerSecond?: number;
   /** Extra time after the end that can be scrolled to (seconds). Default 1. */
   tailPadding?: number;
-  /** Follow behaviour while playing. Default "page". */
+  /** Follow behaviour while playing. Default "anchor". */
   follow?: FollowMode;
+  /** Playhead position for `follow: "anchor"`, as a fraction of the view width (0–1). Default 0.25. */
+  followAnchor?: number;
+  /** How fast the view glides the playhead back to the anchor: time constant in seconds. Default 1. */
+  followCatchUp?: number;
 }
 
 /**
@@ -26,16 +38,24 @@ export class Viewport extends Emitter<{ change: void }> {
   /** Timeline length in seconds. */
   duration = 0;
   follow: FollowMode;
+  /** See {@link ViewportOptions.followAnchor} (mutable). */
+  followAnchor: number;
+  /** See {@link ViewportOptions.followCatchUp} (mutable). */
+  followCatchUp: number;
   readonly maxPxPerSecond: number;
   readonly tailPadding: number;
   private fitted = false;
   private owner: object | null = null;
+  private lastFollowTime = NaN;
+  private lastFollowWall = 0;
 
   constructor(options: ViewportOptions = {}) {
     super();
     this.maxPxPerSecond = options.maxPxPerSecond ?? 1500;
     this.tailPadding = options.tailPadding ?? 1;
-    this.follow = options.follow ?? "page";
+    this.follow = options.follow ?? "anchor";
+    this.followAnchor = options.followAnchor ?? 0.25;
+    this.followCatchUp = options.followCatchUp ?? 1;
   }
 
   /** Views report their content width; the first reporter is the primary (clamping uses it). */
@@ -135,7 +155,9 @@ export class Viewport extends Emitter<{ change: void }> {
     const visible = this.width / this.pxPerSecond;
     if (visible >= this.duration + this.tailPadding - 1e-6) return false;
     const prev = this.scrollTime;
-    if (this.follow === "center") {
+    if (this.follow === "anchor") {
+      this.followAnchorStep(time, visible);
+    } else if (this.follow === "center") {
       this.scrollTime = time - visible / 2;
     } else if (time < this.scrollTime || time > this.scrollTime + visible * 0.95) {
       this.scrollTime = time - visible * 0.05;
@@ -146,5 +168,26 @@ export class Viewport extends Emitter<{ change: void }> {
       return true;
     }
     return false;
+  }
+
+  /** One frame of anchor following. Safe to call several times per frame (shared viewport). */
+  private followAnchorStep(time: number, visible: number): void {
+    const now = performance.now();
+    const gap = Math.max(0, (now - this.lastFollowWall) / 1000);
+    const dt = gap > 0.1 ? 1 / 60 : gap; // first frame after a pause: don't lurch
+    const advance = time - this.lastFollowTime; // song time since the previous call (NaN on first call)
+    this.lastFollowWall = now;
+    this.lastFollowTime = time;
+    const anchorX = Math.max(0, Math.min(1, this.followAnchor)) * visible;
+    const offset = time - (this.scrollTime + anchorX); // > 0: playhead is right of the anchor
+    if (time < this.scrollTime || time > this.scrollTime + visible) {
+      // Off screen (seek / manual scroll): snap to the anchor.
+      this.scrollTime = time - anchorX;
+    } else if (offset > 0) {
+      // Keep pace with playback, then remove part of the remaining offset (exponential glide).
+      const pace = advance > 0 && advance < 1 ? Math.min(advance, offset) : 0;
+      const k = 1 - Math.exp(-dt / Math.max(0.01, this.followCatchUp));
+      this.scrollTime += pace + (offset - pace) * k;
+    }
   }
 }

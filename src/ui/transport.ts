@@ -1,6 +1,6 @@
 import type { Player } from "../core/player";
 import type { Unsubscribe } from "../core/emitter";
-import type { Viewport } from "./viewport";
+import type { FollowMode, Viewport } from "./viewport";
 import { formatTime, h, icons } from "./canvas";
 
 /** Built-in transport items. */
@@ -49,6 +49,7 @@ export class TransportBar {
   private playBtn?: HTMLButtonElement;
   private statusEl?: HTMLElement;
   private followBtn?: HTMLButtonElement;
+  private lastFollow: FollowMode = "anchor";
   private loopBtn?: HTMLButtonElement;
 
   constructor(private opts: TransportOptions) {
@@ -92,7 +93,7 @@ export class TransportBar {
           break;
         case "follow":
           if (!vp) break;
-          this.followBtn = btn(icons.follow, "Follow playhead", () => { vp.follow = vp.follow === "off" ? "page" : "off"; this.refresh(); });
+          this.followBtn = btn(icons.follow, "Follow playhead", () => { if (vp.follow !== "off") this.lastFollow = vp.follow; vp.follow = vp.follow === "off" ? this.lastFollow : "off"; this.refresh(); });
           this.el.append(this.followBtn);
           break;
         case "zoomIn":
