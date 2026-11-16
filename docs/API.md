@@ -222,6 +222,10 @@ AudioEngine.configureShared({
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. |
+| `resizableHeader` | `boolean` | `false` | Drag the header column's right edge to resize; double-click resets. |
+| `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
+| `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the instrument name and mixer (name + M/S only). `0` = never. |
+| `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
 | `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
 | `snapClipsToBars` | `boolean` | `true` | |
@@ -242,7 +246,7 @@ AudioEngine.configureShared({
 | `emptyText` | `string` | "Nothing loaded" | |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
-Methods: `select(id | null)`, `selectedTrack`, `visibleTracks`, `update(partialOptions)`, `computeClips(track)`, `rowElement(id)`, `setTheme(theme)`, `invalidate()`, `destroy()`.
+Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTracks`, `update(partialOptions)`, `computeClips(track)`, `rowElement(id)`, `setTheme(theme)`, `invalidate()`, `destroy()`.
 
 `LaneDrawContext = { ctx, track, color, theme, viewport, width, height, clips, inaudible, selected }`. Use `viewport.timeToX(t)` to map time to pixels.
 

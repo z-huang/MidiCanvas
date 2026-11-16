@@ -43,7 +43,11 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     scope: "tracks",
     layouts: ["tracks", "tracks+pianoroll"],
     ctls: [
-      { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 360, 10], hint: "0 hides headers" },
+      { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 480, 10], hint: "0 hides headers" },
+      { key: "resizableHeader", label: "resizableHeader", scope: "tracks", def: false, hint: "drag the header edge; double-click resets" },
+      { key: "minHeaderWidth", label: "minHeaderWidth", scope: "tracks", def: 120, range: [40, 300, 10], hint: "resizableHeader" },
+      { key: "narrowHeaderWidth", label: "narrowHeaderWidth", scope: "tracks", def: 210, range: [0, 400, 10], hint: "narrower: hide instrument + mixer" },
+      { key: "maxHeaderWidth", label: "maxHeaderWidth", scope: "tracks", def: 480, range: [200, 800, 10], hint: "resizableHeader" },
       { key: "laneHeight", label: "laneHeight", scope: "tracks", def: 72, range: [32, 160, 2] },
       { key: "showMixer", label: "showMixer", scope: "tracks", def: true },
       { key: "showMuteSolo", label: "showMuteSolo", scope: "tracks", def: true },
@@ -162,7 +166,7 @@ export function createPlayground(opts: {
       followCatchUp: root.followCatchUp as number,
       wheelZoom: root.wheelZoom as "modifier",
       colorPicker: root.colorPicker as boolean,
-      tracks: { maxHeight: 420, ...scopeObject("tracks"), waveform: scopeObject("waveform") },
+      tracks: { maxHeight: 420, ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
       pianoRoll: scopeObject("pianoRoll"),
     });
     player.loop = root.loop as boolean;
@@ -189,6 +193,15 @@ export function createPlayground(opts: {
         mc.pianoRoll?.update({ [c.key]: val });
         break;
     }
+  }
+
+  // dragging the header edge → reflect it in the headerWidth slider and the code
+  function syncHeaderWidth(w: number) {
+    const c = ALL.find((x) => x.scope === "tracks" && x.key === "headerWidth")!;
+    values.set(id(c), w);
+    inputs.get(id(c))!.set(w);
+    markModified(c);
+    renderCode();
   }
 
   // ----- panel -----

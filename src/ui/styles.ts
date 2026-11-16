@@ -68,9 +68,14 @@ const CSS = /* css */ `
 .mc-pan-mark{position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--mc-text-dim);opacity:.6}
 .mc-compact .mc-h-row.mc-h-ctrl{display:none}
 .mc-compact .mc-h-main{justify-content:center}
+.mc-h-narrow .mc-h-row.mc-h-ctrl{display:none}
+.mc-h-narrow .mc-h-main{justify-content:center}
 .mc-lane{position:relative;flex:1;min-width:0;cursor:default}
 .mc-lane canvas{position:absolute;inset:0;display:block}
 .mc-playhead-clip{position:absolute;top:0;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:5}
+.mc-hresize{position:absolute;top:0;bottom:0;width:7px;margin-left:-4px;cursor:col-resize;z-index:6;touch-action:none}
+.mc-hresize::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:var(--mc-accent);opacity:0;transition:opacity .15s}
+.mc-hresize:hover::after,.mc-hresize.mc-dragging::after{opacity:.8}
 .mc-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--mc-playhead);will-change:transform;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
 .mc-playhead::before{content:"";position:absolute;top:0;left:-5px;border:5.5px solid transparent;border-top:7px solid var(--mc-playhead)}
 .mc-empty{padding:28px;text-align:center;color:var(--mc-text-dim)}

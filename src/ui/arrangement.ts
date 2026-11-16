@@ -51,6 +51,16 @@ export interface HeaderRenderContext {
 export interface ArrangementViewOptions extends BaseViewOptions {
   /** Width of the track header column. Default 260. 0 hides headers. */
   headerWidth?: number;
+  /** Drag the header column's right edge to resize it (double-click resets). Default false. */
+  resizableHeader?: boolean;
+  /** Min width when dragging the header edge. Default 120. */
+  minHeaderWidth?: number;
+  /** Max width when dragging the header edge. Default 480. */
+  maxHeaderWidth?: number;
+  /** Below this header width, hide the subtitle (instrument) and mixer row: only name + M/S remain. 0 = never. Default 210. */
+  narrowHeaderWidth?: number;
+  /** Called while the header is resized by dragging. */
+  onHeaderResize?: (width: number) => void;
   /** Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio). */
   laneHeight?: number | ((track: Track) => number);
   /** Max height of the scrollable track area (px). Default: unlimited (grows with tracks). */
@@ -133,6 +143,8 @@ export class ArrangementView extends BaseView {
   private ruler = new HiDPICanvas();
   private body!: HTMLElement;
   private playheadClip!: HTMLElement;
+  private resizer!: HTMLElement;
+  private initialHeaderWidth = 260;
   private playhead!: HTMLElement;
   private rows: Row[] = [];
   private selectedId: string | null;
@@ -160,9 +172,59 @@ export class ArrangementView extends BaseView {
     this.playhead = h("div", { class: "mc-playhead" });
     this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.headerWidth + "px" } }, [this.playhead]);
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
-    this.root.append(this.top, this.body, this.playheadClip);
+    this.resizer = h("div", { class: "mc-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
+    this.initialHeaderWidth = this.headerWidth;
+    this.bindResizer();
+    this.root.append(this.top, this.body, this.playheadClip, this.resizer);
+    this.syncResizer();
     this.bindTimeline(this.rulerWrap, { scrub: true });
     this.renderCorner();
+  }
+
+  private syncResizer() {
+    const w = this.headerWidth;
+    this.root.classList.toggle("mc-h-narrow", w < (this.opts.narrowHeaderWidth ?? 210));
+    this.resizer.style.display = this.opts.resizableHeader && w ? "" : "none";
+    this.resizer.style.left = w + "px";
+  }
+
+  private bindResizer() {
+    const el = this.resizer;
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.setPointerCapture(ev.pointerId);
+      el.classList.add("mc-dragging");
+      const x0 = ev.clientX;
+      const w0 = this.headerWidth;
+      const move = (e: PointerEvent) => this.setHeaderWidth(w0 + e.clientX - x0);
+      const up = () => {
+        el.classList.remove("mc-dragging");
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+    el.addEventListener("dblclick", () => this.setHeaderWidth(this.initialHeaderWidth));
+  }
+
+  /** Resize the header column without rebuilding rows (clamped to min/maxHeaderWidth). */
+  setHeaderWidth(width: number): void {
+    const min = this.opts.minHeaderWidth ?? 120;
+    const max = Math.max(min, this.opts.maxHeaderWidth ?? 480);
+    const w = Math.round(Math.max(min, Math.min(max, width)));
+    if (w === this.headerWidth) return;
+    this.opts.headerWidth = w;
+    this.cornerEl.style.width = w + "px";
+    for (const r of this.rows) r.header.style.width = w + "px";
+    this.playheadClip.style.left = w + "px";
+    this.syncResizer();
+    this.relayout();
+    this.opts.onHeaderResize?.(w);
   }
 
   private renderCorner() {
@@ -200,6 +262,8 @@ export class ArrangementView extends BaseView {
     Object.assign(this.opts, patch);
     this.cornerEl.style.width = this.headerWidth + "px";
     this.playheadClip.style.left = this.headerWidth + "px";
+    if (patch.headerWidth !== undefined) this.initialHeaderWidth = this.headerWidth;
+    this.syncResizer();
     this.rebuild();
     this.relayout();
   }

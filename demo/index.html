@@ -83,14 +83,14 @@
       <section id="layout-4">
         <div class="sec-head">
           <h2><span class="num">+</span> Tracks + detail piano roll</h2>
-          <p>The reference layout: click a track to inspect it below; switch to “All tracks” for the stacked view. Both panes share zoom &amp; scroll.</p>
+          <p>The reference layout: click a track to inspect it below; switch to “All tracks” for the stacked view. Both panes share zoom &amp; scroll. Drag the right edge of the track headers to resize them.</p>
         </div>
         <div class="demo" id="demo-4"></div>
         <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-4", {
   midi: "media/band.mid",
   audio: [{ src: "media/vocal-take.wav", name: "Vocal take", offset: 4.29 }],
   layout: "tracks+pianoroll",
-  tracks: { laneHeight: 58, maxHeight: 300 },
+  tracks: { laneHeight: 58, maxHeight: 300, resizableHeader: true }, // drag the header edge
 });</code></pre></details>
       </section>
 
