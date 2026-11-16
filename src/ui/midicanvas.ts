@@ -212,6 +212,11 @@ export class MidiCanvas {
     this.updateViews({ showGrid: show });
   }
 
+  /** Show / hide the time ruler (the time row above lanes / piano roll) in all views. */
+  setShowRuler(show: boolean): void {
+    this.updateViews({ showRuler: show });
+  }
+
   /**
    * Update options shared by all views at runtime, e.g.
    * `mc.updateViews({ timeUnit: "seconds", gridDetail: "beat", trackColors: [...] })`.

@@ -50,7 +50,7 @@ Layout and behaviour:
 | `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll. |
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
-| `showRuler` | `boolean` | `true` | |
+| `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. |
 | `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
 | `followAnchor` | `number` | `0.25` | Playhead x for `follow: "anchor"`, as a fraction of the view width. |
 | `followCatchUp` | `number` | `1` | Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
@@ -86,7 +86,8 @@ Layout and behaviour:
 | `setTrackColor(id, color \| undefined)` | Change a track color (`undefined` = back to `trackColors` / palette). |
 | `setBeatGrid(input \| null)` | Set / clear explicit beat & downbeat times. |
 | `setShowGrid(bool)` | Toggle the grid in all views. |
-| `updateViews(patch)` | Update shared view options at runtime, e.g. `{ timeUnit, gridDetail, trackColors, showGrid }`. |
+| `setShowRuler(bool)` | Toggle the time ruler in all views. |
+| `updateViews(patch)` | Update shared view options at runtime, e.g. `{ timeUnit, gridDetail, trackColors, showGrid, showRuler }`. |
 | `setTheme(theme)` | Switch theme at runtime. |
 | `destroy()` | Remove DOM and listeners. |
 
@@ -302,7 +303,7 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 | `gridDetail` | `"sub"` | `"bar" \| "beat" \| "sub"`: finest level drawn. |
 | `trackColors` | – | Static colors: array by index or map by id / name. |
 | `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). Opens an in-page popover at the click; `"native"` for the browser picker. |
-| `showRuler` | `true` | |
+| `showRuler` | `true` | Show the time ruler (toggle at runtime with `update({ showRuler })`). |
 | `rulerHeight` | `34` | |
 | `clickToSeek` | `true` | Click/drag the ruler; click lanes. |
 | `wheelZoom` | `"modifier"` | |

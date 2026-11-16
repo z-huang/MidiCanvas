@@ -103,6 +103,7 @@ showGrid: false                 // no grid lines (ruler stays)
 showRuler: false                // no ruler
 gridDetail: "bar"               // bar lines only ("beat" = bars + beats)
 mc.setShowGrid(false);          // at runtime
+mc.setShowRuler(false);         // at runtime
 mc.updateViews({ gridDetail: "beat", timeUnit: "seconds" });
 ```
 

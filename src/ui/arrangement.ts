@@ -361,9 +361,11 @@ export class ArrangementView extends BaseView {
   }
 
   protected layout(): void {
+    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    this.top.style.height = rh + "px";
+    this.top.style.display = rh ? "" : "none";
     const width = this.rulerWrap.clientWidth || this.root.clientWidth - this.headerWidth;
     this.viewport.reportWidth(this, width);
-    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
     this.ruler.resize(width, rh);
     for (const r of this.rows) r.canvas.resize(r.lane.clientWidth, r.height - 1);
   }

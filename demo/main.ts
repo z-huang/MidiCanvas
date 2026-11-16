@@ -83,6 +83,7 @@ function segment(id: string, attr: string, fn: (v: string) => void) {
     };
   });
 }
+(document.getElementById("gc-ruler") as HTMLInputElement).onchange = (e) => gridDemo.setShowRuler((e.target as HTMLInputElement).checked);
 (document.getElementById("gc-grid") as HTMLInputElement).onchange = (e) => gridDemo.setShowGrid((e.target as HTMLInputElement).checked);
 segment("gc-unit", "unit", (v) => gridDemo.updateViews({ timeUnit: v as "beats" | "bars" | "seconds" }));
 segment("gc-detail", "detail", (v) => gridDemo.updateViews({ gridDetail: v as "bar" | "beat" | "sub" }));

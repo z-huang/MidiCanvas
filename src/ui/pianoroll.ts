@@ -82,6 +82,7 @@ export class PianoRollView extends BaseView {
   declare protected opts: PianoRollViewOptions;
   private corner!: HTMLElement;
   private rulerWrap!: HTMLElement;
+  private top!: HTMLElement;
   private ruler = new HiDPICanvas();
   private keysWrap!: HTMLElement;
   private keys = new HiDPICanvas();
@@ -127,7 +128,7 @@ export class PianoRollView extends BaseView {
     if (this.opts.topBar) this.root.append(this.opts.topBar);
     this.corner = h("div", { class: "mc-corner", text: this.opts.cornerText ?? "", style: { width: this.kw + "px", color: "var(--mc-text-dim)", display: this.kw ? "" : "none" } });
     this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
-    const top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.corner, this.rulerWrap]);
+    const top = (this.top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.corner, this.rulerWrap]));
     this.keysWrap = h("div", { class: "mc-pr-keys", style: { width: this.kw + "px", display: this.kw ? "" : "none" } }, [this.keys.el, this.keysOverlay.el]);
     this.gridWrap = h("div", { class: "mc-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
     this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.keysWrap, this.gridWrap]);
@@ -354,6 +355,8 @@ export class PianoRollView extends BaseView {
     const w = this.root.clientWidth - this.kw;
     this.viewport.reportWidth(this, w);
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    this.top.style.height = rh + "px";
+    this.top.style.display = rh ? "" : "none";
     this.ruler.resize(w, rh);
     this.bodyH = this.body.clientHeight;
     const keys = this.hi - this.lo + 1;
