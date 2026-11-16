@@ -1,0 +1,33 @@
+/**
+ * midicanvas — realtime MIDI playback (SpessaSynth) with arrangement, piano-roll and
+ * waveform views. See README.md and docs/ for the full guide.
+ */
+
+// High-level widget
+export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type LayoutName } from "./ui/midicanvas";
+
+// Views
+export { ArrangementView, type ArrangementViewOptions, type ClipMode, type Clip, type LaneDrawContext, type HeaderRenderContext } from "./ui/arrangement";
+export { PianoRollView, type PianoRollViewOptions } from "./ui/pianoroll";
+export { TransportBar, DEFAULT_TRANSPORT_ITEMS, type TransportOptions, type TransportItem } from "./ui/transport";
+export { BaseView, trackColorOf, type BaseViewOptions, type TrackColorMap } from "./ui/view";
+export { Viewport, type ViewportOptions, type FollowMode } from "./ui/viewport";
+export { computeGrid, drawGrid, drawRuler, type TimeUnit, type GridDetail, type GridSpec } from "./ui/grid";
+
+// Theming
+export {
+  darkTheme, lightTheme, themes, DEFAULT_PALETTE, resolveTheme, applyThemeVars, mix, alpha, toTrackColor,
+  type Theme, type ThemeInput, type TrackColor,
+} from "./ui/theme";
+export { injectStyles, STYLESHEET } from "./ui/styles";
+export { HiDPICanvas, roundRect, formatTime } from "./ui/canvas";
+
+// Headless core
+export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState } from "./core/player";
+export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus } from "./core/engine";
+export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";
+export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
+export { TempoMap, type TempoEvent, type TimeSignatureEvent, type GridLine } from "./core/tempo";
+export { Peaks, loadBinary, decodeAudio, type BinarySource } from "./core/audio";
+export { GM_PROGRAM_NAMES, GM_DRUM_NAMES, noteName, isBlackKey } from "./core/gm";
+export { Emitter, type Unsubscribe } from "./core/emitter";

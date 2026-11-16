@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MidiCanvas Demo</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23232323%22/%3E%3Crect x=%225%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23a9c1f5%22/%3E%3Crect x=%2212%22 y=%2214%22 width=%2214%22 height=%223%22 fill=%22%23c7a9f2%22/%3E%3Crect x=%224%22 y=%2221%22 width=%229%22 height=%223%22 fill=%22%23a6dc92%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div class="wrap">
+        <div class="brand">
+          <span class="logo" aria-hidden="true"></span>
+          <h1>MidiCanvas</h1>
+        </div>
+        <p class="lede">
+          Realtime in-browser MIDI playback (SpessaSynth) with arrangement, piano-roll and waveform views —
+          built for showing model-generated MIDI without fiddling with UI.
+        </p>
+        <div class="toolbar">
+          <div class="seg" id="theme-seg">
+            <button data-theme="dark" class="on">Dark</button>
+            <button data-theme="light">Light</button>
+          </div>
+          <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
+        </div>
+        <nav class="toc">
+          <a href="#layout-1">1 · Multi-track</a>
+          <a href="#layout-2">2 · MIDI + audio</a>
+          <a href="#layout-3">3 · Combined piano roll</a>
+          <a href="#layout-4">Tracks + detail</a>
+          <a href="#grid-colors">Beat grid &amp; colors</a>
+          <a href="#results">Results grid</a>
+          <a href="#playground">Playground</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="layout-1">
+        <div class="sec-head">
+          <h2><span class="num">1</span> Multi-track MIDI — one row per track</h2>
+          <p>Each SMF track becomes a lane with a mini piano roll inside clips. Drums render as dots. Mute / solo / volume / pan work live. ⌘/ctrl + wheel to zoom, shift + wheel to scroll, click ruler to seek.</p>
+        </div>
+        <div class="demo" id="demo-1"></div>
+        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-1", {
+  midi: "media/band.mid",
+  layout: "tracks",
+});</code></pre></details>
+      </section>
+
+      <section id="layout-2">
+        <div class="sec-head">
+          <h2><span class="num">2</span> Multi-track MIDI + audio tracks</h2>
+          <p>Audio files get their own rows with waveforms and play in sync with the synth. Offsets let you place a stem anywhere on the timeline.</p>
+        </div>
+        <div class="demo" id="demo-2"></div>
+        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-2", {
+  midi: "media/band.mid",
+  audio: [
+    { src: "media/vocal-take.wav", name: "Vocal take", offset: 4.2857 }, // bar 3 @ 112 BPM
+    { src: "media/room-mic.wav", name: "Room mic", gainDb: -6 },
+  ],
+  layout: "tracks",
+  tracks: { waveform: { style: "mirror" } },
+});</code></pre></details>
+      </section>
+
+      <section id="layout-3">
+        <div class="sec-head">
+          <h2><span class="num">3</span> All tracks on one piano roll</h2>
+          <p>Tracks are colored individually. Click a legend chip to mute, ⌥/alt-click to solo. Hover notes for pitch / velocity / timing; click keys to audition. ⌥/alt + wheel to change key height.</p>
+        </div>
+        <div class="demo" id="demo-3"></div>
+        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-3", {
+  midi: "media/piano-generated.mid",
+  layout: "pianoroll",
+  pianoRoll: { height: 360, velocityOpacity: true },
+});</code></pre></details>
+      </section>
+
+      <section id="layout-4">
+        <div class="sec-head">
+          <h2><span class="num">+</span> Tracks + detail piano roll</h2>
+          <p>The reference layout: click a track to inspect it below; switch to “All tracks” for the stacked view. Both panes share zoom &amp; scroll.</p>
+        </div>
+        <div class="demo" id="demo-4"></div>
+        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-4", {
+  midi: "media/band.mid",
+  audio: [{ src: "media/vocal-take.wav", name: "Vocal take", offset: 4.29 }],
+  layout: "tracks+pianoroll",
+  tracks: { laneHeight: 58, maxHeight: 300 },
+});</code></pre></details>
+      </section>
+
+      <section id="grid-colors">
+        <div class="sec-head">
+          <h2><span class="num">#</span> Custom beat grid &amp; track colors</h2>
+          <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
+        </div>
+        <div class="controls">
+          <label class="opt"><input type="checkbox" id="gc-grid" checked /> grid</label>
+          <div class="seg" id="gc-unit">
+            <button data-unit="beats" class="on">Given beats</button>
+            <button data-unit="bars">MIDI tempo</button>
+            <button data-unit="seconds">Seconds</button>
+          </div>
+          <div class="seg" id="gc-detail">
+            <button data-detail="bar">Bars</button>
+            <button data-detail="beat">Beats</button>
+            <button data-detail="sub" class="on">Subdiv.</button>
+          </div>
+          <div class="seg" id="gc-palette">
+            <button data-pal="0" class="on">Warm</button>
+            <button data-pal="1">Mono</button>
+            <button data-pal="2">Palette</button>
+          </div>
+        </div>
+        <div class="demo" id="demo-grid"></div>
+        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#demo-grid", {
+  midi: "media/piano-generated.mid",
+  layout: "tracks+pianoroll",
+  beatGrid: { beats, downbeats },          // seconds, e.g. from madmom / beat_this
+  trackColors: { "Right hand": "#f2a65a", "Inner voice": "#e5c07b", "Left hand": "#c2675a" },
+});
+mc.setShowGrid(false);
+mc.updateViews({ timeUnit: "seconds", gridDetail: "beat" });
+mc.setTrackColor("midi-0", "#4fb6c9");
+mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
+      </section>
+
+      <section id="results">
+        <div class="sec-head">
+          <h2><span class="num">◎</span> Experiment results grid</h2>
+          <p>Many compact widgets on one page share a single audio engine and soundfont. Starting one pauses the others. Light customisation: no mixer, short lanes, velocity coloring.</p>
+        </div>
+        <div class="results" id="results-grid"></div>
+        <details class="code"><summary>Code</summary><pre><code>for (const s of samples) {
+  createMidiCanvas(cell, {
+    midi: s.url,
+    title: s.label,
+    layout: "pianoroll",
+    transport: ["play", "time", "title"],
+    pianoRoll: { height: 150, colorBy: "velocity", showLegend: false, keyboardWidth: 36, keyLabels: "none" },
+  });
+}</code></pre></details>
+      </section>
+
+      <section id="playground">
+        <div class="sec-head">
+          <h2><span class="num">⇣</span> Playground — drop your own files</h2>
+          <p>Drop a <code>.mid</code> and any number of audio files (wav / mp3 / ogg / flac) here, then pick a layout.</p>
+        </div>
+        <div class="drop" id="drop">
+          <input type="file" id="file-input" multiple accept=".mid,.midi,.kar,.rmi,audio/*" hidden />
+          <div class="drop-inner">
+            <strong>Drop files</strong> or <button id="browse" class="linkish">browse</button>
+            <div class="seg" id="layout-seg">
+              <button data-layout="tracks" class="on">Tracks</button>
+              <button data-layout="pianoroll">Piano roll</button>
+              <button data-layout="tracks+pianoroll">Tracks + detail</button>
+            </div>
+            <label class="opt"><input type="checkbox" id="split-channel" /> split by channel</label>
+          </div>
+        </div>
+        <div class="demo" id="demo-play"></div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      Rendering by <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a>. Default soundfont: GeneralUser GS by S. Christian Collins.
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

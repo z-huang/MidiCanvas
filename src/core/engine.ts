@@ -1,0 +1,220 @@
+import { Sequencer, WorkletSynthesizer, type SynthConfig } from "spessasynth_lib";
+import { Emitter } from "./emitter";
+import { loadBinary, type BinarySource } from "./audio";
+
+/** Default General MIDI soundfont (GeneralUser GS by S. Christian Collins, via the SpessaSynth repo). */
+export const DEFAULT_SOUNDFONT_URL =
+  "https://cdn.jsdelivr.net/gh/spessasus/SpessaSynth@master/soundfonts/GeneralUserGS.sf3";
+
+/** Options for {@link AudioEngine}. */
+export interface EngineOptions {
+  /** SF2 / SF3 / DLS soundfont. URL or bytes. Default {@link DEFAULT_SOUNDFONT_URL}. */
+  soundFont?: BinarySource;
+  /**
+   * URL of `spessasynth_processor.min.js` (from `spessasynth_lib/dist`).
+   * If omitted, a bundled copy is loaded lazily as a blob URL (zero config, +800 kB chunk).
+   */
+  workletUrl?: string;
+  /** Use an existing AudioContext. */
+  audioContext?: AudioContext;
+  /** Passed to SpessaSynth's `WorkletSynthesizer`. */
+  synthConfig?: Partial<SynthConfig>;
+  /** Master output gain (linear). Default 1. */
+  masterGain?: number;
+  /** Start downloading the soundfont immediately instead of on first play. Default false. */
+  preload?: boolean;
+}
+
+/** Status reported via the `status` event. */
+export type EngineStatus = "idle" | "loading" | "ready" | "error";
+
+interface EngineEvents {
+  status: { status: EngineStatus; message?: string; error?: unknown };
+}
+
+/** Anything that can "own" the engine (a {@link Player}). */
+export interface EngineClient {
+  /** Called when another client takes over the engine. Must stop playback. */
+  releaseEngine(): void;
+}
+
+/**
+ * Owns the AudioContext, the SpessaSynth synthesizer, the soundfont and the sequencer.
+ *
+ * One engine can serve many {@link Player}s (e.g. 20 examples on a results page);
+ * only one player plays at a time — starting one pauses the previous. This keeps a
+ * single soundfont in memory. Use {@link AudioEngine.shared} for the global default.
+ */
+export class AudioEngine extends Emitter<EngineEvents> {
+  private static sharedInstance: AudioEngine | null = null;
+
+  /** The global default engine. Call `AudioEngine.configureShared(...)` before first use to customise. */
+  static shared(): AudioEngine {
+    return (AudioEngine.sharedInstance ??= new AudioEngine());
+  }
+
+  /** Configure the global engine (must be called before it initialises). */
+  static configureShared(options: EngineOptions): AudioEngine {
+    const cur = AudioEngine.sharedInstance;
+    if (cur && cur.status !== "idle") {
+      console.warn("[midicanvas] configureShared() called after the shared engine started; options ignored.");
+      return cur;
+    }
+    AudioEngine.sharedInstance = new AudioEngine(options);
+    return AudioEngine.sharedInstance;
+  }
+
+  readonly options: EngineOptions;
+  status: EngineStatus = "idle";
+  context: AudioContext | null = null;
+  synth: WorkletSynthesizer | null = null;
+  sequencer: Sequencer | null = null;
+  /** Node everything is mixed into before the destination. Connect analysers here. */
+  output: GainNode | null = null;
+
+  private initPromise: Promise<void> | null = null;
+  private owner: EngineClient | null = null;
+  private loadedBytes: ArrayBuffer | null = null;
+  private soundFontBytes: Promise<ArrayBuffer> | null = null;
+
+  constructor(options: EngineOptions = {}) {
+    super();
+    this.options = options;
+    if (options.preload) this.prefetchSoundFont();
+  }
+
+  /** Begin downloading the soundfont (no AudioContext needed). */
+  prefetchSoundFont(): Promise<ArrayBuffer> {
+    return (this.soundFontBytes ??= loadBinary(this.options.soundFont ?? DEFAULT_SOUNDFONT_URL));
+  }
+
+  /** Initialise lazily. Safe to call many times. Should be triggered by a user gesture (autoplay policy). */
+  init(): Promise<void> {
+    return (this.initPromise ??= this.doInit().catch((error) => {
+      this.initPromise = null;
+      this.setStatus("error", String(error?.message ?? error), error);
+      throw error;
+    }));
+  }
+
+  private async doInit(): Promise<void> {
+    this.setStatus("loading", "Starting audio…");
+    const ctx = this.options.audioContext ?? new AudioContext({ latencyHint: "interactive" });
+    this.context = ctx;
+    // resume synchronously within the gesture where possible
+    if (ctx.state === "suspended") void ctx.resume();
+    const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
+    const sfPromise = this.prefetchSoundFont();
+    await ctx.audioWorklet.addModule(url);
+    this.output = ctx.createGain();
+    this.output.gain.value = this.options.masterGain ?? 1;
+    this.output.connect(ctx.destination);
+    const synth = new WorkletSynthesizer(ctx, this.options.synthConfig);
+    synth.connect(this.output);
+    this.setStatus("loading", "Loading soundfont…");
+    const sf = await sfPromise;
+    await synth.soundBankManager.addSoundBank(sf.slice(0), "main");
+    await synth.isReady;
+    this.synth = synth;
+    const seq = new Sequencer(synth, { skipToFirstNoteOn: false });
+    seq.loopCount = 0;
+    this.sequencer = seq;
+    this.setStatus("ready");
+  }
+
+  private setStatus(status: EngineStatus, message?: string, error?: unknown) {
+    this.status = status;
+    this.emit("status", { status, message, error });
+  }
+
+  /** Make `client` the active player; the previous owner is told to stop. */
+  acquire(client: EngineClient): void {
+    if (this.owner && this.owner !== client) {
+      const prev = this.owner;
+      this.owner = client;
+      prev.releaseEngine();
+      this.resetChannels();
+    }
+    this.owner = client;
+  }
+
+  /** True if `client` currently owns the engine. */
+  isOwner(client: EngineClient): boolean {
+    return this.owner === client;
+  }
+
+  /** Release ownership (e.g. on player destroy). */
+  release(client: EngineClient): void {
+    if (this.owner === client) {
+      this.sequencer?.pause();
+      this.owner = null;
+    }
+  }
+
+  /** Load MIDI bytes into the sequencer (no-op if already loaded). Resolves once the song is active. */
+  async loadMidi(bytes: ArrayBuffer): Promise<void> {
+    const maybeSeq = this.sequencer;
+    if (!maybeSeq) throw new Error("[midicanvas] engine not initialised");
+    const seq: Sequencer = maybeSeq;
+    if (this.loadedBytes === bytes) return;
+    seq.pause();
+    await new Promise<void>((resolve) => {
+      const id = `midicanvas-load-${Math.random().toString(36).slice(2)}`;
+      const timer = setTimeout(done, 5000);
+      function done() {
+        clearTimeout(timer);
+        seq.eventHandler.removeEvent("songChange", id);
+        resolve();
+      }
+      seq.eventHandler.addEvent("songChange", id, done);
+      seq.loadNewSongList([{ binary: bytes.slice(0) }]);
+    });
+    seq.pause();
+    this.loadedBytes = bytes;
+  }
+
+  /** Unmute and reset gain/pan on every synth channel. */
+  resetChannels(): void {
+    const synth = this.synth;
+    if (!synth) return;
+    for (const ch of synth.midiChannels) {
+      ch.setSystemParameter("isMuted", false);
+      ch.setSystemParameter("gain", 1);
+      ch.setSystemParameter("pan", 0);
+    }
+  }
+
+  /** Play a single note on the synth (for keyboard previews). */
+  previewNote(channel: number, pitch: number, velocity = 100, durationSec = 0.4): void {
+    const synth = this.synth;
+    if (!synth) return;
+    synth.noteOn(channel, pitch, velocity);
+    setTimeout(() => synth.noteOff(channel, pitch), durationSec * 1000);
+  }
+
+  /** Smoothed "now" on the audio clock, aligned with what is currently audible. */
+  now(): number {
+    const ctx = this.context;
+    if (!ctx) return 0;
+    const ts = ctx.getOutputTimestamp?.();
+    if (ts && ts.contextTime !== undefined && ts.performanceTime !== undefined && ts.contextTime > 0) {
+      return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+    }
+    return ctx.currentTime;
+  }
+
+  /** Tear everything down. */
+  destroy(): void {
+    this.sequencer?.pause();
+    this.synth?.destroy();
+    if (!this.options.audioContext) void this.context?.close();
+    this.context = null;
+    this.synth = null;
+    this.sequencer = null;
+    this.initPromise = null;
+    this.loadedBytes = null;
+    this.status = "idle";
+    if (AudioEngine.sharedInstance === this) AudioEngine.sharedInstance = null;
+    this.removeAllListeners();
+  }
+}

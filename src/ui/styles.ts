@@ -1,0 +1,101 @@
+const CSS = /* css */ `
+.mc-root{position:relative;box-sizing:border-box;background:var(--mc-background);color:var(--mc-text);font-family:var(--mc-font);font-size:var(--mc-font-size);border-radius:calc(var(--mc-radius) * 2);overflow:hidden;border:1px solid var(--mc-border);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;outline:none}
+.mc-root *,.mc-root *::before,.mc-root *::after{box-sizing:border-box}
+.mc-root button{font:inherit;color:inherit}
+.mc-section+.mc-section{border-top:1px solid var(--mc-border)}
+
+/* ---------- transport ---------- */
+.mc-transport{display:flex;align-items:center;gap:6px;padding:0 10px;height:44px;background:var(--mc-panel);min-width:0}
+.mc-transport .mc-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;padding-left:6px}
+.mc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;padding:0 8px;border:0;border-radius:var(--mc-radius);background:transparent;color:var(--mc-text);cursor:pointer;opacity:.85;transition:background .12s,opacity .12s}
+.mc-btn:hover{background:rgba(127,127,127,.16);opacity:1}
+.mc-btn.mc-on{color:var(--mc-accent);opacity:1}
+.mc-btn-play{background:rgba(127,127,127,.14)}
+.mc-btn svg{display:block}
+.mc-time{font-variant-numeric:tabular-nums;color:var(--mc-text-dim);white-space:nowrap;padding:0 6px}
+.mc-time b{color:var(--mc-text);font-weight:500}
+.mc-status{color:var(--mc-text-dim);font-size:.9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-status.mc-error{color:#ff8a80}
+.mc-spacer{flex:1}
+
+/* ---------- arrangement ---------- */
+.mc-arr{position:relative;display:flex;flex-direction:column;background:var(--mc-lane)}
+.mc-arr-top{display:flex;flex:none;background:var(--mc-panel);border-bottom:1px solid var(--mc-border)}
+.mc-corner{flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;border-right:1px solid var(--mc-border);overflow:hidden;min-width:0}
+.mc-corner .mc-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px;min-width:0;flex:1}
+.mc-ruler-wrap{position:relative;flex:1;min-width:0;cursor:pointer}
+.mc-ruler-wrap canvas{display:block}
+.mc-arr-body{position:relative;overflow-y:auto;overflow-x:hidden;flex:1;scrollbar-width:thin}
+.mc-row{display:flex;position:relative;border-bottom:1px solid var(--mc-border)}
+.mc-row:last-child{border-bottom:0}
+.mc-header{flex:none;position:relative;display:flex;gap:8px;padding:6px 10px 6px 8px;background:var(--mc-panel);border-right:1px solid var(--mc-border);cursor:pointer;min-width:0;overflow:hidden}
+.mc-row.mc-selected .mc-header{background:var(--mc-selected)}
+.mc-strip{flex:none;width:4px;border-radius:2px;align-self:stretch;margin:2px 0}
+.mc-pickable{cursor:pointer}
+.mc-strip.mc-pickable{position:relative}
+.mc-strip.mc-pickable::after{content:"";position:absolute;inset:0 -5px}
+.mc-strip.mc-pickable:hover{box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.mc-chip i.mc-pickable:hover{box-shadow:0 0 0 2px rgba(127,127,127,.5)}
+.mc-h-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-around;gap:4px}
+.mc-h-row{display:flex;align-items:center;gap:6px;min-width:0}
+.mc-h-name{flex:1;min-width:0;font-weight:600;font-size:1.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-h-sub{flex:1;min-width:0;color:var(--mc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-tog{border:0;background:transparent;color:var(--mc-text-dim);font-weight:600;width:24px;height:22px;border-radius:4px;cursor:pointer;padding:0;font-size:.95em}
+.mc-tog:hover{background:rgba(127,127,127,.18);color:var(--mc-text)}
+.mc-tog.mc-mute.mc-on{background:var(--mc-mute);color:#1a1a1a}
+.mc-tog.mc-solo.mc-on{background:var(--mc-solo);color:#1a1a1a}
+.mc-fader{position:relative;flex:none;width:82px;height:24px;border-radius:5px;background:rgba(127,127,127,.12);overflow:hidden;cursor:ew-resize;font-variant-numeric:tabular-nums}
+.mc-fader-fill{position:absolute;inset:0 auto 0 0;opacity:.55}
+.mc-fader-label{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font-size:.92em;gap:3px}
+.mc-fader-label i{font-style:normal;color:var(--mc-text-dim)}
+.mc-pan{position:relative;flex:none;width:42px;height:24px;border-radius:5px;background:rgba(127,127,127,.12);display:flex;align-items:center;justify-content:center;cursor:ew-resize;font-size:.92em;font-variant-numeric:tabular-nums;overflow:hidden}
+.mc-pan-mark{position:absolute;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--mc-text-dim);opacity:.6}
+.mc-compact .mc-h-row.mc-h-ctrl{display:none}
+.mc-compact .mc-h-main{justify-content:center}
+.mc-lane{position:relative;flex:1;min-width:0;cursor:default}
+.mc-lane canvas{position:absolute;inset:0;display:block}
+.mc-playhead-clip{position:absolute;top:0;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:5}
+.mc-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--mc-playhead);will-change:transform;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
+.mc-playhead::before{content:"";position:absolute;top:0;left:-5px;border:5.5px solid transparent;border-top:7px solid var(--mc-playhead)}
+.mc-empty{padding:28px;text-align:center;color:var(--mc-text-dim)}
+
+/* ---------- piano roll ---------- */
+.mc-pr{position:relative;display:flex;flex-direction:column;background:var(--mc-lane)}
+.mc-pr-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--mc-background);border-bottom:1px solid var(--mc-border);min-height:44px;flex-wrap:wrap}
+.mc-crumb{display:flex;gap:8px;align-items:center;font-size:1.08em;white-space:nowrap}
+.mc-crumb span{color:var(--mc-text-dim)}
+.mc-seg{display:inline-flex;background:var(--mc-panel);border-radius:calc(var(--mc-radius) + 2px);padding:3px;gap:2px}
+.mc-seg button{border:0;background:transparent;padding:5px 12px;border-radius:var(--mc-radius);color:var(--mc-text-dim);cursor:pointer;font-size:1.02em}
+.mc-seg button.mc-on{background:var(--mc-selected);color:var(--mc-text)}
+.mc-pr-top{display:flex;flex:none;border-bottom:1px solid var(--mc-border);background:var(--mc-panel)}
+.mc-pr-body{position:relative;display:flex;flex:none;overflow:hidden}
+.mc-pr-keys{flex:none;position:relative;cursor:pointer;border-right:1px solid var(--mc-border)}
+.mc-pr-grid{position:relative;flex:1;min-width:0}
+.mc-pr-grid canvas,.mc-pr-keys canvas{position:absolute;left:0;top:0;display:block}
+.mc-legend{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--mc-border);background:var(--mc-panel)}
+.mc-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 7px;border-radius:999px;background:rgba(127,127,127,.12);cursor:pointer;border:1px solid transparent;font-size:.95em;transition:opacity .12s}
+.mc-chip i{width:10px;height:10px;border-radius:3px;display:block}
+.mc-chip.mc-off{opacity:.4}
+.mc-chip.mc-soloed{border-color:var(--mc-solo)}
+.mc-tooltip{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;box-sizing:border-box;background:rgba(10,10,10,.92);color:#eee;padding:6px 8px;border-radius:6px;font-size:12px;line-height:1.45;white-space:nowrap;border:1px solid rgba(255,255,255,.08);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.mc-tooltip b{font-weight:600}
+`;
+
+let injected = false;
+let disabled = false;
+/**
+ * Inject the stylesheet once (idempotent). Call `injectStyles(false)` before creating any view to opt out
+ * globally and ship your own CSS (see {@link STYLESHEET}).
+ */
+export function injectStyles(enabled = true): void {
+  if (!enabled) disabled = true;
+  if (disabled || injected || typeof document === "undefined") return;
+  injected = true;
+  const style = document.createElement("style");
+  style.setAttribute("data-midicanvas", "");
+  style.textContent = CSS;
+  document.head.prepend(style);
+}
+
+/** The raw stylesheet, if you prefer to bundle it yourself. */
+export const STYLESHEET = CSS;

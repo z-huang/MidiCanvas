@@ -1,0 +1,64 @@
+# MidiCanvas: requirements & status
+
+Tracks what the library is supposed to do, why, and where each item stands.
+Status: ✅ done · 🚧 in progress · ⬜ planned / idea.
+
+## Goal
+
+A TypeScript JS library that **renders MIDI to audio in realtime in the browser** and shows it in
+**ready-made, highly configurable views** (piano roll, waveform, multi-track…), so that presenting
+experiment results (model-generated MIDI) takes no UI work. Others should be able to tell an agent
+"make it look like X" and get it quickly, so **every visual/behavioural aspect is an option**, and
+**docs are complete**.
+
+- Renderer: **SpessaSynth** (`spessasynth_lib` + `spessasynth_core`).
+- Visual style: the reference screenshot: dark DAW look, rounded clips with colored title bars,
+  track headers with color strip / name / instrument / M S / dB fader / pan, bar ruler,
+  piano roll with keyboard below.
+
+## Layouts
+
+| # | Layout | Status | How |
+|---|---|---|---|
+| 1 | Multi-track MIDI, one row per track (top half of the screenshot) | ✅ | `layout: "tracks"` |
+| 2 | Multi-track MIDI + n audio tracks; each audio track is a row with a waveform | ✅ | `layout: "tracks"`, `audio: [...]` |
+| 3 | Multi-track MIDI on one piano roll, tracks distinguished by color | ✅ | `layout: "pianoroll"` |
+| + | Tracks on top + piano roll of the selected track below (whole screenshot) | ✅ | `layout: "tracks+pianoroll"` |
+
+## Features
+
+### Playback
+- ✅ Realtime MIDI → audio with SpessaSynth (SF2/SF3/DLS), default GM soundfont, custom soundfont
+- ✅ Audio tracks played in sync with the synth (offset, gain, pan)
+- ✅ Play / pause / stop / seek / loop / playback rate
+- ✅ One shared engine for many widgets on a page; starting one pauses the others
+- ✅ Mute / solo (exclusive solo with alt) / gain (dB) / pan per track
+- ✅ Click piano keys to audition
+- ⬜ Offline render to WAV download
+- ⬜ A/B compare two MIDIs (e.g. reference vs generated) in one widget
+
+### Display
+- ✅ Arrangement: clips (segments / single / full / none), mini piano roll inside clips, drum dots
+- ✅ Waveforms (mirror / bars / line), normalised
+- ✅ Piano roll: auto key range, keyboard, C labels / GM drum names, active-note highlight, tooltips, legend
+- ✅ Note coloring by track / velocity / pitch / custom function
+- ✅ Ruler in bars (tempo & time-signature aware) or seconds
+- ✅ **Time grid on/off** (`showGrid`, `showRuler`)
+- ✅ **Time grid from given beat / downbeat times** (`beats`, `downbeats`; e.g. from a beat tracker or model output)
+- ✅ **Custom track colors**: `trackColors` (array / map by id or name), `trackOverrides`, `trackColor` function, palette, in-UI color picker, `setTrackColor()` at runtime
+- ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (page / center / off)
+- ✅ Dark / light theme, all tokens overridable, CSS variables
+- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0)
+
+### Customisation & docs
+- ✅ ~90 options with defaults; custom header renderer; custom lane drawer
+- ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`
+- ✅ docs: README, API.md, CUSTOMIZATION.md (recipes), THEMING.md, AGENTS.md, this file
+- ✅ Demo page showing every layout + results grid + drag-and-drop playground
+
+## Change log
+
+| Date | Change |
+|---|---|
+| 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
+| 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |

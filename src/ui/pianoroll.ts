@@ -1,0 +1,518 @@
+import type { Track } from "../core/player";
+import { firstVisibleNote, type MidiTrackData, type Note } from "../core/midi";
+import { GM_DRUM_NAMES, isBlackKey, noteName } from "../core/gm";
+import { BaseView, type BaseViewOptions } from "./view";
+import { HiDPICanvas, formatTime, h, roundRect } from "./canvas";
+import { drawGrid, drawRuler } from "./grid";
+import { alpha, mix, type TrackColor } from "./theme";
+
+export interface PianoRollViewOptions extends BaseViewOptions {
+  /**
+   * Which MIDI tracks to show: ids, or a predicate. Default: all MIDI tracks.
+   * Change later with {@link PianoRollView.setTracks}.
+   */
+  tracks?: string[] | ((track: MidiTrackData) => boolean);
+  /** Note coloring. Default "track". A function gets the note and its track. */
+  colorBy?: "track" | "velocity" | "pitch" | ((note: Note, track: MidiTrackData) => string);
+  /** Opacity follows velocity (works with any colorBy). Default false. */
+  velocityOpacity?: boolean;
+  /** Height of the note area in px. Default 380. */
+  height?: number;
+  /** Fixed key row height. Default: fit the key range into `height` (clamped to [minNoteHeight, maxNoteHeight]). */
+  noteHeight?: number;
+  /** Default 5. */
+  minNoteHeight?: number;
+  /** Default 18. */
+  maxNoteHeight?: number;
+  /** Visible pitch range. "auto" = notes ± `keyPadding` (min 2 octaves). Default "auto". */
+  keyRange?: "auto" | "full" | [number, number];
+  /** Extra keys above/below in auto range. Default 3. */
+  keyPadding?: number;
+  /** Show the keyboard. Default true. */
+  showKeyboard?: boolean;
+  /** Keyboard width. Default 64. */
+  keyboardWidth?: number;
+  /** Which keys get labels. Default "c". */
+  keyLabels?: "c" | "all" | "none";
+  /** Octave number of middle C (60). Default 4 → C4. Use 3 for Yamaha/Ableton naming. */
+  middleCOctave?: number;
+  /** Click a key to hear it. Default true. */
+  previewOnKeyClick?: boolean;
+  /** Highlight sounding notes and keys during playback. Default true. */
+  highlightActive?: boolean;
+  /** Hover tooltip with note details. Default true. */
+  tooltip?: boolean | ((note: Note, track: MidiTrackData) => string);
+  /** Show the track legend (with mute/solo by click / alt-click). Default: auto (≥2 tracks). */
+  showLegend?: boolean | "auto";
+  /** Fade notes of muted tracks. Default true. */
+  dimInaudible?: boolean;
+  /** Drum note style. Default "bars". */
+  drumStyle?: "bars" | "diamonds";
+  /** Note corner radius. Default 2. */
+  noteRadius?: number;
+  /** Outline notes (helps overlapping tracks). Default true. */
+  noteOutline?: boolean;
+  /** Track drawn on top (e.g. the selected one). */
+  focusTrackId?: string | null;
+  /** Element placed above the ruler (e.g. tabs). */
+  topBar?: HTMLElement | null;
+  /** Text in the keyboard corner. Default "". */
+  cornerText?: string;
+}
+
+/**
+ * Piano roll. Shows one or many MIDI tracks on a shared pitch grid, colored per track
+ * (layout 3), or the selected track only (detail panel).
+ */
+export class PianoRollView extends BaseView {
+  declare protected opts: PianoRollViewOptions;
+  private corner!: HTMLElement;
+  private rulerWrap!: HTMLElement;
+  private ruler = new HiDPICanvas();
+  private keysWrap!: HTMLElement;
+  private keys = new HiDPICanvas();
+  private keysOverlay = new HiDPICanvas();
+  private gridWrap!: HTMLElement;
+  private notesCanvas = new HiDPICanvas();
+  private overlay = new HiDPICanvas();
+  private legend!: HTMLElement;
+  private playheadClip!: HTMLElement;
+  private playhead!: HTMLElement;
+  private tooltipEl!: HTMLElement;
+  private body!: HTMLElement;
+  private shown: MidiTrackData[] = [];
+  private lo = 21;
+  private hi = 108;
+  private rowH = 10;
+  private scrollY = 0;
+  private bodyH = 0;
+
+  constructor(container: HTMLElement, options: PianoRollViewOptions) {
+    super(container, options);
+    this.root.classList.add("mc-pr");
+    this.buildChrome();
+    this.subs.push(this.player.on("mixer", () => this.renderLegend()));
+    if (this.player.tracks.length) this.onLoad();
+  }
+
+  private get kw() {
+    if (this.opts.showKeyboard === false) return 0;
+    if (this.opts.keyboardWidth !== undefined) return this.opts.keyboardWidth;
+    // drum names need more room
+    return this.opts.keyLabels === "all" && this.shown.length === 1 && this.shown[0].isDrum ? 118 : 64;
+  }
+
+  private buildChrome() {
+    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    if (this.opts.topBar) this.root.append(this.opts.topBar);
+    this.corner = h("div", { class: "mc-corner", text: this.opts.cornerText ?? "", style: { width: this.kw + "px", color: "var(--mc-text-dim)", display: this.kw ? "" : "none" } });
+    this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
+    const top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.corner, this.rulerWrap]);
+    this.keysWrap = h("div", { class: "mc-pr-keys", style: { width: this.kw + "px", display: this.kw ? "" : "none" } }, [this.keys.el, this.keysOverlay.el]);
+    this.gridWrap = h("div", { class: "mc-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
+    this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.keysWrap, this.gridWrap]);
+    this.legend = h("div", { class: "mc-legend" });
+    this.playhead = h("div", { class: "mc-playhead" });
+    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.kw + "px" } }, [this.playhead]);
+    if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
+    // The tooltip lives in <body> (position: fixed) so it is never clipped by the widget's overflow:hidden.
+    this.tooltipEl = h("div", { class: "mc-tooltip", style: { display: "none", fontFamily: this.theme.font } });
+    document.body.append(this.tooltipEl);
+    this.root.append(top, this.body, this.legend, this.playheadClip);
+
+    this.bindTimeline(this.rulerWrap, { scrub: true });
+    this.bindTimeline(this.gridWrap);
+    // vertical scroll / zoom
+    const onWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      if (ev.altKey) {
+        ev.preventDefault();
+        this.opts.noteHeight = Math.max(3, Math.min(40, this.rowH * Math.exp(-ev.deltaY * 0.003)));
+        this.relayout();
+        return;
+      }
+      if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+      const maxScroll = Math.max(0, (this.hi - this.lo + 1) * this.rowH - this.bodyH);
+      if (maxScroll <= 0) return;
+      const next = Math.max(0, Math.min(maxScroll, this.scrollY + ev.deltaY));
+      if (next === this.scrollY) return; // let the page scroll at the edges
+      ev.preventDefault();
+      this.scrollY = next;
+      this.invalidate();
+    };
+    this.gridWrap.addEventListener("wheel", onWheel, { passive: false });
+    this.keysWrap.addEventListener("wheel", onWheel, { passive: false });
+    this.keysWrap.addEventListener("pointerdown", (ev) => {
+      if (this.opts.previewOnKeyClick === false) return;
+      const y = ev.clientY - this.keysWrap.getBoundingClientRect().top;
+      const pitch = this.yToPitch(y);
+      if (pitch < 0 || pitch > 127) return;
+      const target = this.opts.focusTrackId ?? this.shown[0]?.id;
+      void this.player.previewNote(pitch, target);
+      this.flashKey = { pitch, until: performance.now() + 250 };
+      this.drawFrame(this.player.currentTime);
+      setTimeout(() => this.drawFrame(this.player.currentTime), 260);
+    });
+    if (this.opts.tooltip !== false) {
+      this.gridWrap.addEventListener("pointermove", (ev) => this.hover(ev));
+      this.gridWrap.addEventListener("pointerleave", () => (this.tooltipEl.style.display = "none"));
+      // fixed positioning would leave it floating if the page scrolls under a stationary cursor
+      window.addEventListener("scroll", this.hideTooltip, { passive: true, capture: true });
+      this.subs.push(() => window.removeEventListener("scroll", this.hideTooltip, true));
+    }
+  }
+
+  private flashKey: { pitch: number; until: number } | null = null;
+  private hideTooltip = () => {
+    if (this.tooltipEl) this.tooltipEl.style.display = "none";
+  };
+
+  /** Change which tracks are shown (ids or predicate). */
+  setTracks(tracks: PianoRollViewOptions["tracks"]): void {
+    this.opts.tracks = tracks;
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** Update options at runtime (shallow merge) and redraw. */
+  update(patch: Partial<PianoRollViewOptions>): void {
+    Object.assign(this.opts, patch);
+    if (patch.height !== undefined) this.body.style.height = patch.height + "px";
+    if (patch.cornerText !== undefined) this.corner.textContent = patch.cornerText;
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** Scroll vertically so `pitch` is centred. */
+  centerPitch(pitch: number): void {
+    const y = (this.hi - pitch) * this.rowH;
+    const maxScroll = Math.max(0, (this.hi - this.lo + 1) * this.rowH - this.bodyH);
+    this.scrollY = Math.max(0, Math.min(maxScroll, y - this.bodyH / 2));
+    this.invalidate();
+  }
+
+  protected rebuild(): void {
+    const sel = this.opts.tracks;
+    const midi = this.player.tracks.filter((t): t is MidiTrackData & Track => t.kind === "midi");
+    this.shown = !sel ? midi : Array.isArray(sel) ? midi.filter((t) => sel.includes(t.id)) : midi.filter(sel);
+    // focus track drawn last (on top)
+    const f = this.opts.focusTrackId;
+    if (f) this.shown = [...this.shown.filter((t) => t.id !== f), ...this.shown.filter((t) => t.id === f)];
+    this.computeRange();
+    this.renderLegend();
+  }
+
+  private computeRange() {
+    const kr = this.opts.keyRange ?? "auto";
+    if (kr === "full") [this.lo, this.hi] = [0, 127];
+    else if (Array.isArray(kr)) [this.lo, this.hi] = kr;
+    else {
+      let lo = 127, hi = 0;
+      for (const t of this.shown) {
+        if (!t.notes.length) continue;
+        lo = Math.min(lo, t.pitchRange[0]);
+        hi = Math.max(hi, t.pitchRange[1]);
+      }
+      if (lo > hi) [lo, hi] = [48, 72];
+      const pad = this.opts.keyPadding ?? 3;
+      lo -= pad;
+      hi += pad;
+      if (hi - lo < 24) {
+        const mid = Math.round((lo + hi) / 2);
+        lo = mid - 12;
+        hi = mid + 12;
+      }
+      this.lo = Math.max(0, lo);
+      this.hi = Math.min(127, hi);
+    }
+    this.scrollY = 0;
+  }
+
+  private renderLegend() {
+    const show = this.opts.showLegend ?? "auto";
+    const visible = show === true || (show === "auto" && this.shown.length > 1);
+    this.legend.style.display = visible ? "" : "none";
+    if (!visible) return;
+    this.legend.replaceChildren(
+      ...this.shown
+        .slice()
+        .sort((a, b) => a.index - b.index)
+        .map((t) => {
+          const c = this.colorOf(t);
+          const m = this.player.getMixer(t.id);
+          const chip = h("div", {
+            class: "mc-chip" + (this.player.isAudible(t.id) ? "" : " mc-off") + (m.solo ? " mc-soloed" : ""),
+            title: "Click: mute · Alt/⌥-click: solo",
+          }, [h("i", { style: { background: c.light } }), t.name]);
+          const dot = chip.firstElementChild as HTMLElement;
+          if (this.opts.colorPicker !== false) {
+            dot.classList.add("mc-pickable");
+            dot.title = "Change color";
+            dot.onclick = (ev) => {
+              ev.stopPropagation();
+              this.pickColor(t, dot);
+            };
+          }
+          chip.onclick = (ev) => {
+            if (ev.altKey) this.player.setSolo(t.id, !m.solo);
+            else this.player.setMuted(t.id, !m.muted);
+          };
+          return chip;
+        }),
+    );
+  }
+
+  protected layout(): void {
+    const w = this.root.clientWidth - this.kw;
+    this.viewport.reportWidth(this, w);
+    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    this.ruler.resize(w, rh);
+    this.bodyH = this.body.clientHeight;
+    const keys = this.hi - this.lo + 1;
+    const fit = this.bodyH / keys;
+    this.rowH = this.opts.noteHeight ?? Math.max(this.opts.minNoteHeight ?? 5, Math.min(this.opts.maxNoteHeight ?? 18, fit));
+    if (this.opts.noteHeight === undefined && this.rowH > fit && fit >= (this.opts.minNoteHeight ?? 5)) this.rowH = fit;
+    const maxScroll = Math.max(0, keys * this.rowH - this.bodyH);
+    if (this.scrollY > maxScroll) this.scrollY = maxScroll;
+    this.notesCanvas.resize(w, this.bodyH);
+    this.overlay.resize(w, this.bodyH);
+    this.keys.resize(this.kw, this.bodyH);
+    this.keysOverlay.resize(this.kw, this.bodyH);
+    const kw = this.kw;
+    this.corner.style.width = kw + "px";
+    this.corner.style.display = kw ? "" : "none";
+    this.keysWrap.style.width = kw + "px";
+    this.keysWrap.style.display = kw ? "" : "none";
+    // playhead spans ruler + note area only (not the top bar / legend)
+    this.playheadClip.style.left = kw + "px";
+    this.playheadClip.style.top = (this.opts.topBar?.offsetHeight ?? 0) + "px";
+    this.playheadClip.style.bottom = "auto";
+    this.playheadClip.style.height = rh + this.bodyH + "px";
+  }
+
+  private pitchToY(p: number): number {
+    return (this.hi - p) * this.rowH - this.scrollY;
+  }
+
+  private yToPitch(y: number): number {
+    return this.hi - Math.floor((y + this.scrollY) / this.rowH);
+  }
+
+  protected draw(): void {
+    const theme = this.theme;
+    if (this.opts.showRuler !== false) drawRuler(this.ruler.ctx, this.grid, theme, this.ruler.width, this.ruler.height);
+    this.drawKeys();
+    const { ctx, width, height } = this.notesCanvas;
+    ctx.clearRect(0, 0, width, height);
+    // rows
+    for (let p = this.lo; p <= this.hi; p++) {
+      const y = this.pitchToY(p);
+      if (y > height || y + this.rowH < 0) continue;
+      ctx.fillStyle = isBlackKey(p) ? theme.laneAlt : theme.lane;
+      ctx.fillRect(0, y, width, this.rowH);
+      if (p % 12 === 0 || p % 12 === 5) {
+        ctx.fillStyle = p % 12 === 0 ? theme.gridBar : theme.gridBeat;
+        ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
+      }
+    }
+    if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height, this.opts.gridDetail);
+    for (const t of this.shown) this.drawTrackNotes(ctx, t, false, 0);
+  }
+
+  private noteColor(n: Note, t: MidiTrackData, c: TrackColor): string {
+    const cb = this.opts.colorBy ?? "track";
+    if (typeof cb === "function") return cb(n, t);
+    if (cb === "velocity") return `hsl(${220 - (n.velocity / 127) * 200}, 75%, ${45 + (n.velocity / 127) * 20}%)`;
+    if (cb === "pitch") return `hsl(${(n.pitch % 12) * 30}, 65%, 65%)`;
+    return c.light;
+  }
+
+  private drawTrackNotes(ctx: CanvasRenderingContext2D, t: MidiTrackData, activeOnly: boolean, time: number) {
+    const vp = this.viewport;
+    const theme = this.theme;
+    const c = this.colorOf(t);
+    const inaudible = !this.player.isAudible(t.id);
+    const dim = (this.opts.dimInaudible ?? true) && inaudible;
+    if (activeOnly && inaudible) return;
+    const t0 = activeOnly ? time : vp.scrollTime;
+    const t1 = activeOnly ? time : vp.endTime;
+    const notes = t.notes;
+    const rowH = this.rowH;
+    const nh = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
+    const rad = Math.min(this.opts.noteRadius ?? 2, nh / 2);
+    const outline = this.opts.noteOutline ?? true;
+    const velOp = this.opts.velocityOpacity ?? false;
+    const diamonds = t.isDrum && this.opts.drumStyle === "diamonds";
+    const baseAlpha = dim ? theme.mutedOpacity : 1;
+    const focus = this.opts.focusTrackId;
+    const unfocused = !!focus && focus !== t.id && this.shown.length > 1;
+    for (let i = firstVisibleNote(notes, t0, t.maxNoteLength); i < notes.length; i++) {
+      const n = notes[i];
+      if (n.start > t1) break;
+      if (n.end < t0 || (activeOnly && !(n.start <= time && n.end > time))) continue;
+      if (n.pitch < this.lo || n.pitch > this.hi) continue;
+      const y = this.pitchToY(n.pitch) + (rowH - nh) / 2;
+      if (y > this.bodyH || y + nh < 0) continue;
+      const x = vp.timeToX(n.start);
+      const w = Math.max(2, vp.timeToX(n.end) - x);
+      const color = this.noteColor(n, t, c);
+      ctx.globalAlpha = baseAlpha * (velOp ? 0.3 + 0.7 * (n.velocity / 127) : 1) * (unfocused ? 0.45 : 1);
+      if (activeOnly) {
+        ctx.globalAlpha = 1;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = mix(color, "#ffffff", 0.55);
+      } else ctx.fillStyle = color;
+      if (diamonds) {
+        const s = nh / 2 + 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y + nh / 2 - s);
+        ctx.lineTo(x + s, y + nh / 2);
+        ctx.lineTo(x, y + nh / 2 + s);
+        ctx.lineTo(x - s, y + nh / 2);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const ww = t.isDrum ? Math.min(w, Math.max(4, rowH * 0.6)) : w - 0.5;
+        roundRect(ctx, x, y, ww, nh, rad);
+        ctx.fill();
+        if (outline && !activeOnly && nh >= 5) {
+          ctx.strokeStyle = alpha("#000000", 0.35);
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+      ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawKeys(active?: Map<number, string>) {
+    if (!this.kw) return;
+    const target = active ? this.keysOverlay : this.keys;
+    const { ctx, width, height } = target;
+    const theme = this.theme;
+    ctx.clearRect(0, 0, width, height);
+    const blackW = Math.round(Math.min(width * 0.62, 40));
+    const labels = this.opts.keyLabels ?? "c";
+    const mc = this.opts.middleCOctave ?? 4;
+    if (!active) {
+      ctx.fillStyle = theme.keyWhite;
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${theme.font}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    for (let p = this.lo; p <= this.hi; p++) {
+      const y = this.pitchToY(p);
+      if (y > height || y + this.rowH < 0) continue;
+      const black = isBlackKey(p);
+      const act = active?.get(p);
+      if (active) {
+        if (!act) continue;
+        ctx.fillStyle = alpha(act, 0.85);
+        if (black) ctx.fillRect(0, y + 1, blackW, this.rowH - 2);
+        else ctx.fillRect(black ? 0 : 0, y, width, this.rowH);
+        continue;
+      }
+      if (black) {
+        ctx.fillStyle = theme.keyBlack;
+        roundRect(ctx, 0, y + 1, blackW, this.rowH - 2, [0, 2, 2, 0]);
+        ctx.fill();
+      } else {
+        // white key separators at B/C and E/F (and between whites)
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
+      }
+      const isC = p % 12 === 0;
+      if ((labels === "all" || (labels === "c" && isC)) && this.rowH >= 7) {
+        // on wide keyboards the label sits on the white area even for black-key rows
+        ctx.fillStyle = black ? (width - blackW > 50 ? "#7a7a7a" : "#ddd") : "#333";
+        const label = this.shown.length === 1 && this.shown[0].isDrum && labels === "all" ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
+        ctx.fillText(label, width - 5, y + this.rowH / 2 + 0.5);
+      }
+    }
+    if (!active) {
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(width - 1, 0, 1, height);
+    }
+  }
+
+  protected drawFrame(time: number): void {
+    const x = this.viewport.timeToX(time);
+    this.playhead.style.transform = `translateX(${Math.round(x)}px)`;
+    this.playhead.style.visibility = x < -1 || x > this.viewport.width + 1 ? "hidden" : "visible";
+    const { ctx, width, height } = this.overlay;
+    ctx.clearRect(0, 0, width, height);
+    const activeKeys = new Map<number, string>();
+    const highlight = (this.opts.highlightActive ?? true) && (this.player.playing || this.player.currentTime > 0);
+    if (highlight && this.player.playing) {
+      for (const t of this.shown) {
+        this.drawTrackNotes(ctx, t, true, time);
+        if (!this.player.isAudible(t.id)) continue;
+        const c = this.colorOf(t);
+        const notes = t.notes;
+        for (let i = firstVisibleNote(notes, time, t.maxNoteLength); i < notes.length && notes[i].start <= time; i++) {
+          const n = notes[i];
+          if (n.end > time) activeKeys.set(n.pitch, this.noteColor(n, t, c));
+        }
+      }
+    }
+    if (this.flashKey && performance.now() < this.flashKey.until) activeKeys.set(this.flashKey.pitch, this.theme.keyActive);
+    this.drawKeys(activeKeys);
+  }
+
+  private hover(ev: PointerEvent) {
+    const rect = this.gridWrap.getBoundingClientRect();
+    const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+    const time = this.viewport.xToTime(x);
+    const pitch = this.yToPitch(y);
+    let hit: { n: Note; t: MidiTrackData } | null = null;
+    const slop = 3 / this.viewport.pxPerSecond;
+    for (let k = this.shown.length - 1; k >= 0 && !hit; k--) {
+      const t = this.shown[k];
+      const notes = t.notes;
+      for (let i = firstVisibleNote(notes, time - slop, t.maxNoteLength); i < notes.length && notes[i].start <= time + slop; i++) {
+        const n = notes[i];
+        if (n.pitch === pitch && n.end + slop >= time) { hit = { n, t }; break; }
+      }
+    }
+    if (!hit) {
+      this.tooltipEl.style.display = "none";
+      return;
+    }
+    const { n, t } = hit;
+    const tip = this.opts.tooltip;
+    if (typeof tip === "function") this.tooltipEl.innerHTML = tip(n, t);
+    else {
+      const pos = this.player.positionAt(n.start);
+      const pname = t.isDrum ? GM_DRUM_NAMES[n.pitch] ?? noteName(n.pitch, this.opts.middleCOctave ?? 4) : noteName(n.pitch, this.opts.middleCOctave ?? 4);
+      this.tooltipEl.innerHTML =
+        `<b>${escapeHtml(pname)}</b> · ${n.pitch} &nbsp;<span style="opacity:.6">${escapeHtml(t.name)}</span><br>` +
+        `vel ${n.velocity} · ${formatTime(n.start)}${this.player.hasBars && pos.bar > 0 ? ` (bar ${pos.bar}.${pos.beat})` : ""} · ${((n.end - n.start) * 1000).toFixed(0)} ms`;
+    }
+    const tipEl = this.tooltipEl;
+    tipEl.style.fontFamily = this.theme.font;
+    tipEl.style.display = "";
+    // Place bottom-right of the cursor; flip to the other side when it would leave the window.
+    const gap = 12, margin = 4;
+    const tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    let tx = ev.clientX + gap, ty = ev.clientY + gap;
+    if (tx + tw > vw - margin) tx = ev.clientX - gap - tw;
+    if (ty + th > vh - margin) ty = ev.clientY - gap - th;
+    tx = Math.max(margin, Math.min(tx, vw - tw - margin));
+    ty = Math.max(margin, Math.min(ty, vh - th - margin));
+    tipEl.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px)`;
+  }
+
+  destroy(): void {
+    this.tooltipEl.remove();
+    super.destroy();
+  }
+
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}

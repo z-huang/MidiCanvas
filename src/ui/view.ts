@@ -1,0 +1,262 @@
+import type { Player, Track } from "../core/player";
+import type { Unsubscribe } from "../core/emitter";
+import { applyThemeVars, parseColor, resolveTheme, toTrackColor, type Theme, type ThemeInput, type TrackColor } from "./theme";
+import { injectStyles } from "./styles";
+import { Viewport, type FollowMode } from "./viewport";
+import { computeGrid, type GridDetail, type GridSpec, type TimeUnit } from "./grid";
+import { h } from "./canvas";
+
+/** Options shared by every view. */
+export interface BaseViewOptions {
+  /** The player to visualise. Required. */
+  player: Player;
+  /** Share zoom/scroll with other views by passing the same instance. Default: a new one. */
+  viewport?: Viewport;
+  /** Theme preset or overrides. Default "dark". */
+  theme?: ThemeInput;
+  /** Ruler/grid unit. Default "auto". */
+  timeUnit?: TimeUnit;
+  /** Max grid lines per beat. Default 4. */
+  gridSubdivision?: number;
+  /** Draw the time grid in lanes / piano roll. Default true. */
+  showGrid?: boolean;
+  /** Finest grid level drawn: "bar" | "beat" | "sub". Default "sub" (density still adapts to zoom). */
+  gridDetail?: GridDetail;
+  /** Show the ruler. Default true. */
+  showRuler?: boolean;
+  /** Ruler height in px. Default 34. */
+  rulerHeight?: number;
+  /** Click/drag on the ruler or empty lane area to seek. Default true. */
+  clickToSeek?: boolean;
+  /**
+   * Mouse-wheel behaviour: `"modifier"` (default) = ctrl/⌘+wheel zooms, shift+wheel / trackpad
+   * horizontal swipe scrolls; `"always"` = plain wheel zooms; `"off"` = no wheel handling.
+   */
+  wheelZoom?: "modifier" | "always" | "off";
+  /** Playhead follow mode while playing. Default "page". Ignored if `viewport` is passed. */
+  follow?: FollowMode;
+  /** Show the playhead line. Default true. */
+  showPlayhead?: boolean;
+  /**
+   * Track color: return a CSS color or a `{base, light}` pair. Default: theme palette by index
+   * (or the track's own `color`).
+   */
+  trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
+  /**
+   * Static track colors: an array (by track index; MIDI lanes first, then audio) or a map keyed by
+   * track id (`"midi-0"`, `"audio-1"`) or track name. Entries are CSS colors or `{ base, light }`.
+   */
+  trackColors?: TrackColorMap;
+  /** Click a track's color strip / legend dot to pick a color. Default true. */
+  colorPicker?: boolean;
+  /** Don't wrap in a themed `.mc-root` (used when embedding in a composite). */
+  embedded?: boolean;
+  /** Inject the default stylesheet. Default true. */
+  injectCSS?: boolean;
+  /** Extra class on the root element. */
+  className?: string;
+}
+
+/** Static color assignment: array by track index, or map by id / name. */
+export type TrackColorMap = (string | TrackColor | null | undefined)[] | Record<string, string | TrackColor>;
+
+/**
+ * Resolve a track's colors. Precedence: `trackColor()` function → `track.color`
+ * (overrides / `setTrackColor`) → `trackColors` (id, then name, then index) → theme palette.
+ */
+export function trackColorOf(track: Track, index: number, theme: Theme, fn?: BaseViewOptions["trackColor"], colors?: TrackColorMap): TrackColor {
+  let fromMap: string | TrackColor | null | undefined;
+  if (Array.isArray(colors)) fromMap = colors[index];
+  else if (colors) fromMap = colors[track.id] ?? colors[track.name];
+  const c = fn?.(track, index, theme) ?? track.color ?? fromMap ?? theme.palette[index % theme.palette.length];
+  return toTrackColor(c, theme);
+}
+
+/**
+ * Base class: handles theme, viewport, player subscriptions, wheel/seek interaction,
+ * resize observation and a frame-coalesced redraw loop. Subclasses implement `layout()`,
+ * `draw()` and optionally `drawFrame(time)` (called every frame while playing).
+ */
+export abstract class BaseView {
+  readonly root: HTMLElement;
+  readonly player: Player;
+  readonly viewport: Viewport;
+  theme: Theme;
+  protected opts: BaseViewOptions;
+  protected subs: Unsubscribe[] = [];
+  protected grid: GridSpec = { lines: [] };
+  private rafId = 0;
+  private dirty = false;
+  private ro: ResizeObserver;
+  protected destroyed = false;
+  private ownsViewport: boolean;
+
+  constructor(protected container: HTMLElement, opts: BaseViewOptions) {
+    injectStyles(opts.injectCSS ?? true);
+    this.opts = opts;
+    this.player = opts.player;
+    this.theme = resolveTheme(opts.theme);
+    this.ownsViewport = !opts.viewport;
+    this.viewport = opts.viewport ?? new Viewport({ follow: opts.follow });
+    this.root = h("div", { class: (opts.embedded ? "" : "mc-root ") + (opts.className ?? "") });
+    if (!opts.embedded) {
+      applyThemeVars(this.root, this.theme);
+      this.root.tabIndex = 0;
+    }
+    container.append(this.root);
+
+    this.subs.push(
+      this.viewport.on("change", () => this.invalidate()),
+      this.player.on("load", () => this.onLoad()),
+      this.player.on("mixer", () => this.invalidate()),
+      this.player.on("trackchange", () => { this.rebuild(); this.relayout(); }),
+      this.player.on("grid", () => { this.rebuild(); this.relayout(); }),
+      this.player.on("timeupdate", ({ time }) => this.onTime(time)),
+    );
+    this.ro = new ResizeObserver(() => this.relayout());
+    queueMicrotask(() => !this.destroyed && this.ro.observe(this.root));
+  }
+
+  /** Effective time unit. */
+  protected get unit(): "bars" | "beats" | "seconds" {
+    const u = this.opts.timeUnit ?? "auto";
+    if (u === "beats" && !this.player.beatGrid) return this.player.song ? "bars" : "seconds";
+    return u === "auto" ? (this.player.beatGrid ? "beats" : this.player.song ? "bars" : "seconds") : u;
+  }
+
+  protected colorOf(track: Track): TrackColor {
+    return trackColorOf(track, this.player.tracks.indexOf(track), this.theme, this.opts.trackColor, this.opts.trackColors);
+  }
+
+  protected onLoad(): void {
+    if (this.ownsViewport || this.viewport.duration !== this.player.duration) this.viewport.setDuration(this.player.duration);
+    this.rebuild();
+    this.relayout();
+  }
+
+  private lastTime = -1;
+  protected onTime(time: number): void {
+    this.lastTime = time;
+    if (this.player.playing) this.viewport.followTime(time);
+    this.drawFrame(time);
+  }
+
+  /** Re-measure and redraw. */
+  relayout(): void {
+    if (this.destroyed) return;
+    this.layout();
+    this.invalidate();
+  }
+
+  /** Schedule a redraw on the next frame. */
+  invalidate(): void {
+    if (this.dirty || this.destroyed) return;
+    this.dirty = true;
+    this.rafId = requestAnimationFrame(() => {
+      this.dirty = false;
+      this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid);
+      this.draw();
+      this.drawFrame(this.lastTime >= 0 ? this.lastTime : this.player.currentTime);
+    });
+  }
+
+  /** Change theme at runtime. */
+  setTheme(theme: ThemeInput): void {
+    this.theme = resolveTheme(theme);
+    if (!this.opts.embedded) applyThemeVars(this.root, this.theme);
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** Rebuild DOM (tracks changed). */
+  protected abstract rebuild(): void;
+  /** Measure DOM, resize canvases, report widths. */
+  protected abstract layout(): void;
+  /** Full static redraw. */
+  protected abstract draw(): void;
+  /** Per-frame overlay (playhead etc.). */
+  protected drawFrame(_time: number): void {}
+
+  /** Open a native color picker for a track (used by color strips / legend dots). */
+  protected pickColor(track: Track, anchor: HTMLElement): void {
+    const input = document.createElement("input");
+    input.type = "color";
+    input.value = toHex(this.colorOf(track).base);
+    input.style.cssText = "position:fixed;opacity:0;pointer-events:none;width:0;height:0";
+    const r = anchor.getBoundingClientRect();
+    input.style.left = r.left + "px";
+    input.style.top = r.bottom + "px";
+    document.body.append(input);
+    input.addEventListener("input", () => this.player.setTrackColor(track.id, input.value));
+    input.addEventListener("change", () => input.remove());
+    input.addEventListener("blur", () => setTimeout(() => input.remove(), 0));
+    input.click();
+  }
+
+  /**
+   * Attach wheel zoom/scroll + click-to-seek to an element whose left edge is time `scrollTime`.
+   * `onClickEmpty` receives the time (return true to suppress seeking).
+   */
+  protected bindTimeline(el: HTMLElement, options: { seek?: boolean; scrub?: boolean; onClick?: (time: number, ev: PointerEvent) => boolean | void } = {}): void {
+    const mode = this.opts.wheelZoom ?? "modifier";
+    if (mode !== "off") {
+      el.addEventListener(
+        "wheel",
+        (ev) => {
+          const rect = el.getBoundingClientRect();
+          const x = ev.clientX - rect.left;
+          const zoom = mode === "always" ? !ev.shiftKey : ev.ctrlKey || ev.metaKey;
+          if (zoom) {
+            ev.preventDefault();
+            const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+            this.viewport.zoom(Math.exp(-dy * 0.0025), this.viewport.xToTime(x));
+            return;
+          }
+          const dx = ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX;
+          if (Math.abs(dx) > Math.abs(ev.shiftKey ? 0 : ev.deltaY) * 0.5 && dx !== 0) {
+            ev.preventDefault();
+            this.viewport.scrollBy(dx);
+          }
+        },
+        { passive: false },
+      );
+    }
+    if (options.seek === false || this.opts.clickToSeek === false) {
+      if (options.onClick) el.addEventListener("pointerdown", (ev) => {
+        const rect = el.getBoundingClientRect();
+        options.onClick!(this.viewport.xToTime(ev.clientX - rect.left), ev);
+      });
+      return;
+    }
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      const rect = el.getBoundingClientRect();
+      const t = this.viewport.xToTime(ev.clientX - rect.left);
+      if (options.onClick?.(t, ev) === true) return;
+      this.player.seek(t);
+      if (!options.scrub) return;
+      el.setPointerCapture(ev.pointerId);
+      const move = (e: PointerEvent) => this.player.seek(this.viewport.xToTime(e.clientX - rect.left));
+      const up = () => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    });
+  }
+
+  /** Remove DOM and listeners. */
+  destroy(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.rafId);
+    this.ro.disconnect();
+    this.subs.forEach((u) => u());
+    this.viewport.detach(this);
+    this.root.remove();
+  }
+}
+
+function toHex(c: string): string {
+  return "#" + parseColor(c).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+}

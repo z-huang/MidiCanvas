@@ -1,0 +1,62 @@
+# Theming
+
+A theme is a flat object of tokens (`Theme` in `src/ui/theme.ts`). Pass a preset name, or a partial object that
+extends a preset:
+
+```ts
+theme: "dark"                                   // default
+theme: "light"
+theme: { extends: "light", accent: "#d9480f" }
+theme: { radius: 2, font: "IBM Plex Sans, sans-serif", fontSize: 12 }
+```
+
+Change it at runtime with `mc.setTheme(...)` (or `view.setTheme(...)`).
+
+## Tokens
+
+| token | used for |
+|---|---|
+| `background` | Outer background, detail bar. |
+| `panel` | Headers column, ruler, transport, legend. |
+| `lane` | Timeline background, piano-roll white-key rows. |
+| `laneAlt` | Piano-roll black-key rows. |
+| `selected` | Selected header, active segmented button. |
+| `border` | Separators. |
+| `text`, `textDim` | Primary / secondary text. |
+| `accent` | Active toggles (follow, loop), key click flash. |
+| `gridBar`, `gridBeat`, `gridSub` | Grid line colors (use alpha). |
+| `playhead` | Playhead line + marker. |
+| `rulerText` | Ruler numbers. |
+| `keyWhite`, `keyBlack`, `keyActive` | Piano keyboard. |
+| `mute`, `solo` | M / S "on" colors. |
+| `font`, `fontSize` | Typography (px). |
+| `radius` | Clip/button corner radius (px). |
+| `clipTint` | How much track color tints the clip body (0–1). |
+| `mutedOpacity` | Opacity for inaudible tracks' content. |
+| `palette` | `TrackColor[]` cycled across tracks. |
+
+## Track colors
+
+Per-track colors don't need a theme change: use `trackColors` (array or map by id / name), `trackColor` (function),
+`trackOverrides[...].color`, `setTrackColor()` or the click-to-pick color strip. Precedence is described in
+[API.md → Track colors](API.md#track-colors). `palette` is the fallback.
+
+`TrackColor = { base, light }`: `base` paints the clip title bar and header strip, `light` paints notes and waveforms.
+A plain string (from `trackColor`, `AudioSource.color` or `trackOverrides`) is expanded automatically: on dark
+themes `light` is a 45 % mix toward white.
+
+```ts
+trackColor: (track, index, theme) => (track.kind === "midi" && track.isDrum ? "#6f8fd0" : undefined)
+```
+
+## CSS variables
+
+Each token (except `palette`) is written to the root element as `--mc-<kebab-name>`, e.g. `--mc-panel`,
+`--mc-text-dim`, `--mc-radius`. The DOM parts (headers, transport, legend, tooltips) read these variables,
+so you can also restyle them with CSS:
+
+```css
+#my-widget .mc-root { --mc-panel: #101418; --mc-radius: 3px; }
+```
+
+Canvas-drawn parts (lanes, notes, ruler, keyboard) read the JS theme, so change those through `theme`.

@@ -1,0 +1,34 @@
+{
+  "name": "midicanvas",
+  "version": "0.1.0",
+  "description": "Realtime in-browser MIDI playback (SpessaSynth) with configurable arrangement, piano-roll and waveform views. Built for presenting generated-MIDI experiment results.",
+  "type": "module",
+  "main": "./dist/midicanvas.js",
+  "module": "./dist/midicanvas.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/midicanvas.js"
+    }
+  },
+  "files": ["dist", "docs", "README.md", "AGENTS.md"],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite --config vite.demo.config.ts",
+    "build": "npm run typecheck && vite build && tsc -p tsconfig.build.json",
+    "build:demo": "vite build --config vite.demo.config.ts",
+    "typecheck": "tsc --noEmit",
+    "gen:demo-media": "node scripts/gen-demo-media.mjs"
+  },
+  "keywords": ["midi", "piano-roll", "waveform", "spessasynth", "soundfont", "visualization", "music-generation"],
+  "license": "MIT",
+  "dependencies": {
+    "spessasynth_core": "^4.4.10",
+    "spessasynth_lib": "^4.4.8"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8"
+  }
+}

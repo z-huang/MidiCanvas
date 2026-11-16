@@ -1,0 +1,94 @@
+/**
+ * HiDPI canvas that tracks its CSS size. Call `resize()` when the box changes;
+ * draw in CSS pixels via `ctx`.
+ */
+export class HiDPICanvas {
+  readonly el: HTMLCanvasElement;
+  readonly ctx: CanvasRenderingContext2D;
+  width = 0;
+  height = 0;
+
+  constructor(className?: string) {
+    this.el = document.createElement("canvas");
+    if (className) this.el.className = className;
+    this.ctx = this.el.getContext("2d")!;
+  }
+
+  /** Set the CSS size; returns true if it changed. */
+  resize(width: number, height: number): boolean {
+    const dpr = window.devicePixelRatio || 1;
+    width = Math.max(0, Math.round(width));
+    height = Math.max(0, Math.round(height));
+    const pw = Math.round(width * dpr), ph = Math.round(height * dpr);
+    const changed = this.el.width !== pw || this.el.height !== ph;
+    if (changed) {
+      this.el.width = pw;
+      this.el.height = ph;
+      this.el.style.width = width + "px";
+      this.el.style.height = height + "px";
+    }
+    this.width = width;
+    this.height = height;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return changed;
+  }
+
+  clear(): void {
+    this.ctx.clearRect(0, 0, this.width, this.height);
+  }
+}
+
+/** Path a rounded rectangle (radius clamped to the box). */
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | [number, number, number, number]): void {
+  const rr = typeof r === "number" ? [r, r, r, r] : r;
+  const m = Math.min(w, h) / 2;
+  const [tl, tr, br, bl] = rr.map((v) => Math.max(0, Math.min(v, m)));
+  ctx.beginPath();
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y);
+  ctx.arcTo(x + w, y, x + w, y + tr, tr);
+  ctx.lineTo(x + w, y + h - br);
+  ctx.arcTo(x + w, y + h, x + w - br, y + h, br);
+  ctx.lineTo(x + bl, y + h);
+  ctx.arcTo(x, y + h, x, y + h - bl, bl);
+  ctx.lineTo(x, y + tl);
+  ctx.arcTo(x, y, x + tl, y, tl);
+  ctx.closePath();
+}
+
+/** Small DOM helper. */
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: { class?: string; text?: string; title?: string; attrs?: Record<string, string>; style?: Partial<CSSStyleDeclaration> } = {},
+  children: (Node | string | null | undefined | false)[] = [],
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (props.class) el.className = props.class;
+  if (props.text !== undefined) el.textContent = props.text;
+  if (props.title) el.title = props.title;
+  if (props.attrs) for (const [k, v] of Object.entries(props.attrs)) el.setAttribute(k, v);
+  if (props.style) Object.assign(el.style, props.style);
+  for (const c of children) if (c) el.append(c);
+  return el;
+}
+
+/** Format seconds as m:ss.mmm (or m:ss). */
+export function formatTime(t: number, ms = true): string {
+  t = Math.max(0, t);
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return ms ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${Math.floor(s).toString().padStart(2, "0")}`;
+}
+
+/** Inline SVG icons (stroke = currentColor). */
+export const icons = {
+  play: '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/></svg>',
+  rewind: '<svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 5v14M19 5.5v13L9 12z" stroke="currentColor" stroke-width="2" fill="currentColor" stroke-linejoin="round"/></svg>',
+  loop: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+  zoomIn: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>',
+  zoomOut: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg>',
+  fit: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V5a2 2 0 0 1 2-2h4M21 9V5a2 2 0 0 0-2-2h-4M3 15v4a2 2 0 0 0 2 2h4M21 15v4a2 2 0 0 1-2 2h-4"/></svg>',
+  follow: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>',
+};

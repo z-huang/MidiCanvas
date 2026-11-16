@@ -1,0 +1,584 @@
+import type { Track, MixerState } from "../core/player";
+import type { MidiTrackData } from "../core/midi";
+import { firstVisibleNote } from "../core/midi";
+import { BaseView, type BaseViewOptions } from "./view";
+import { HiDPICanvas, h, roundRect } from "./canvas";
+import { drawGrid, drawRuler } from "./grid";
+import { alpha, mix, type Theme, type TrackColor } from "./theme";
+import type { Viewport } from "./viewport";
+
+/** How MIDI notes are grouped into clip boxes. */
+export type ClipMode =
+  /** Split where there is a silence of at least `clipGapBars` bars (default). */
+  | "segments"
+  /** One clip from first to last note. */
+  | "single"
+  /** One clip spanning the entire song. */
+  | "full"
+  /** No clip boxes: notes drawn directly on the lane. */
+  | "none";
+
+/** A clip box on a lane. */
+export interface Clip {
+  start: number;
+  end: number;
+  label: string;
+}
+
+/** Arguments passed to a custom {@link ArrangementViewOptions.drawLane}. */
+export interface LaneDrawContext {
+  ctx: CanvasRenderingContext2D;
+  track: Track;
+  color: TrackColor;
+  theme: Theme;
+  viewport: Viewport;
+  width: number;
+  height: number;
+  clips: Clip[];
+  /** True when the track is muted / not soloed. */
+  inaudible: boolean;
+  selected: boolean;
+}
+
+/** Arguments passed to {@link ArrangementViewOptions.renderHeader}. */
+export interface HeaderRenderContext {
+  track: Track;
+  color: TrackColor;
+  mixer: MixerState;
+  view: ArrangementView;
+}
+
+export interface ArrangementViewOptions extends BaseViewOptions {
+  /** Width of the track header column. Default 260. 0 hides headers. */
+  headerWidth?: number;
+  /** Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio). */
+  laneHeight?: number | ((track: Track) => number);
+  /** Max height of the scrollable track area (px). Default: unlimited (grows with tracks). */
+  maxHeight?: number;
+  /** Show the dB fader + pan controls in headers. Default true. */
+  showMixer?: boolean;
+  /** Show M / S buttons. Default true. */
+  showMuteSolo?: boolean;
+  /** Header subtitle. Default: GM instrument name / "Audio". */
+  subtitle?: (track: Track) => string;
+  /** Replace the default header contents. Return an element (or mutate `el`). */
+  renderHeader?: (el: HTMLElement, ctx: HeaderRenderContext) => HTMLElement | void;
+  /** Content of the top-left corner cell (above headers). Default: song title. */
+  corner?: HTMLElement | ((el: HTMLElement) => void) | null;
+  /** Clip grouping for MIDI tracks. Default "segments". */
+  clipMode?: ClipMode;
+  /** Silence (in bars) that splits clips in `"segments"` mode. Default 2. */
+  clipGapBars?: number;
+  /** Snap clip edges to bar lines. Default true. */
+  snapClipsToBars?: boolean;
+  /** Clip label. Default: track name. */
+  clipLabel?: (track: Track, clipIndex: number, clipCount: number) => string;
+  /** Clip title bar height. 0 hides it. Default 22. */
+  clipHeaderHeight?: number;
+  /** Drum lane style. Default "dots". */
+  drumStyle?: "dots" | "bars";
+  /** Vertical pitch range inside clips: per-track fit or a fixed [lo, hi]. Default "fit". */
+  pitchRange?: "fit" | [number, number];
+  /** Minimum pitch span used by "fit" (keeps 1-note tracks from looking huge). Default 12. */
+  minPitchSpan?: number;
+  /** Max note bar thickness inside clips (px). Default 5. */
+  maxNoteHeight?: number;
+  /** Modulate note opacity by velocity. Default false. */
+  velocityOpacity?: boolean;
+  /** Waveform rendering. */
+  waveform?: {
+    /** Default "mirror". */
+    style?: "mirror" | "bars" | "line";
+    /** Scale to the file's peak. Default true. */
+    normalize?: boolean;
+    /** Extra vertical gain. Default 0.9. */
+    gain?: number;
+  };
+  /** Allow selecting tracks by clicking. Default true. */
+  selectable?: boolean;
+  /** Initially selected track id. */
+  selectedTrackId?: string | null;
+  /** Called when the selection changes. */
+  onTrackSelect?: (track: Track | null) => void;
+  /** Only show tracks for which this returns true. */
+  trackFilter?: (track: Track) => boolean;
+  /** Custom track order. */
+  trackSort?: (a: Track, b: Track) => number;
+  /** Custom lane renderer. Return `true` to skip the default drawing (grid is already drawn). */
+  drawLane?: (lane: LaneDrawContext) => boolean | void;
+  /** Text when nothing is loaded. */
+  emptyText?: string;
+}
+
+interface Row {
+  track: Track;
+  el: HTMLElement;
+  header: HTMLElement;
+  lane: HTMLElement;
+  canvas: HiDPICanvas;
+  clips: Clip[];
+  refresh: () => void;
+  height: number;
+}
+
+/**
+ * Multi-track arrangement: one row per track. MIDI tracks render as clips with mini
+ * piano rolls; audio tracks render as waveforms. Covers layouts 1 and 2.
+ */
+export class ArrangementView extends BaseView {
+  declare protected opts: ArrangementViewOptions;
+  private top!: HTMLElement;
+  private cornerEl!: HTMLElement;
+  private rulerWrap!: HTMLElement;
+  private ruler = new HiDPICanvas();
+  private body!: HTMLElement;
+  private playheadClip!: HTMLElement;
+  private playhead!: HTMLElement;
+  private rows: Row[] = [];
+  private selectedId: string | null;
+
+  constructor(container: HTMLElement, options: ArrangementViewOptions) {
+    super(container, options);
+    this.selectedId = options.selectedTrackId ?? null;
+    this.root.classList.add("mc-arr");
+    this.buildChrome();
+    this.subs.push(this.player.on("mixer", () => this.rows.forEach((r) => r.refresh())));
+    if (this.player.tracks.length) this.onLoad();
+  }
+
+  private get headerWidth() {
+    return this.opts.headerWidth ?? 260;
+  }
+
+  private buildChrome() {
+    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    this.cornerEl = h("div", { class: "mc-corner", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
+    this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
+    this.top = h("div", { class: "mc-arr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.cornerEl, this.rulerWrap]);
+    this.body = h("div", { class: "mc-arr-body" });
+    if (this.opts.maxHeight) this.body.style.maxHeight = this.opts.maxHeight + "px";
+    this.playhead = h("div", { class: "mc-playhead" });
+    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.headerWidth + "px" } }, [this.playhead]);
+    if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
+    this.root.append(this.top, this.body, this.playheadClip);
+    this.bindTimeline(this.rulerWrap, { scrub: true });
+    this.renderCorner();
+  }
+
+  private renderCorner() {
+    const c = this.opts.corner;
+    this.cornerEl.replaceChildren();
+    if (c === null) return;
+    if (c instanceof HTMLElement) this.cornerEl.append(c);
+    else if (typeof c === "function") c(this.cornerEl);
+    else this.cornerEl.append(h("div", { class: "mc-title", text: this.player.title || "" }));
+  }
+
+  /** Visible tracks in display order. */
+  get visibleTracks(): Track[] {
+    let t = this.player.tracks.filter((tr) => this.opts.trackFilter?.(tr) ?? true);
+    if (this.opts.trackSort) t = [...t].sort(this.opts.trackSort);
+    return t;
+  }
+
+  /** Currently selected track. */
+  get selectedTrack(): Track | null {
+    return this.player.tracks.find((t) => t.id === this.selectedId) ?? null;
+  }
+
+  /** Select a track by id (or `null`). */
+  select(trackId: string | null, notify = true): void {
+    if (this.selectedId === trackId) return;
+    this.selectedId = trackId;
+    for (const r of this.rows) r.el.classList.toggle("mc-selected", r.track.id === trackId);
+    this.invalidate();
+    if (notify) this.opts.onTrackSelect?.(this.selectedTrack);
+  }
+
+  /** Update options at runtime (shallow merge) and redraw. */
+  update(patch: Partial<ArrangementViewOptions>): void {
+    Object.assign(this.opts, patch);
+    this.cornerEl.style.width = this.headerWidth + "px";
+    this.playheadClip.style.left = this.headerWidth + "px";
+    this.rebuild();
+    this.relayout();
+  }
+
+  protected rebuild(): void {
+    this.renderCorner();
+    const scrollTop = this.body.scrollTop;
+    this.body.replaceChildren();
+    this.rows = [];
+    const tracks = this.visibleTracks;
+    if (!tracks.length) {
+      this.body.append(h("div", { class: "mc-empty", text: this.opts.emptyText ?? "Nothing loaded" }));
+      return;
+    }
+    for (const track of tracks) this.rows.push(this.buildRow(track));
+    this.body.append(...this.rows.map((r) => r.el));
+    this.body.scrollTop = scrollTop;
+  }
+
+  private laneHeightOf(track: Track): number {
+    const lh = this.opts.laneHeight;
+    if (typeof lh === "function") return lh(track);
+    return lh ?? 72;
+  }
+
+  private buildRow(track: Track): Row {
+    const color = this.colorOf(track);
+    const height = this.laneHeightOf(track);
+    const header = h("div", { class: "mc-header", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
+    const canvas = new HiDPICanvas();
+    const lane = h("div", { class: "mc-lane" }, [canvas.el]);
+    const el = h("div", { class: "mc-row" + (track.id === this.selectedId ? " mc-selected" : "") + (height < 48 ? " mc-compact" : ""), style: { height: height + "px" } }, [header, lane]);
+    el.dataset.trackId = track.id;
+    const row: Row = { track, el, header, lane, canvas, clips: this.computeClips(track), refresh: () => {}, height };
+    row.refresh = this.buildHeader(row, color);
+
+    if (this.opts.selectable !== false) header.addEventListener("pointerdown", (ev) => {
+      if ((ev.target as HTMLElement).closest(".mc-tog,.mc-fader,.mc-pan,.mc-pickable")) return;
+      this.select(track.id);
+    });
+    this.bindTimeline(lane, {
+      onClick: (time) => {
+        if (this.opts.selectable === false) return;
+        const onClip = row.clips.some((c) => time >= c.start && time <= c.end);
+        if (onClip) this.select(track.id);
+      },
+    });
+    return row;
+  }
+
+  private buildHeader(row: Row, color: TrackColor): () => void {
+    const { track, header } = row;
+    const p = this.player;
+    if (this.opts.renderHeader) {
+      const render = () => {
+        header.replaceChildren();
+        const out = this.opts.renderHeader!(header, { track, color, mixer: p.getMixer(track.id), view: this });
+        if (out) header.append(out);
+      };
+      render();
+      return render;
+    }
+    const strip = h("div", { class: "mc-strip", style: { background: color.base } });
+    if (this.opts.colorPicker !== false) {
+      strip.classList.add("mc-pickable");
+      strip.title = "Change color";
+      strip.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      strip.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this.pickColor(track, strip);
+      });
+    }
+    const name = h("div", { class: "mc-h-name", text: track.name, title: track.name });
+    const sub = this.opts.subtitle?.(track) ?? (track.kind === "midi" ? track.instrumentName : track.subtitle);
+    const subEl = h("div", { class: "mc-h-sub", text: sub, title: sub });
+    const mute = h("button", { class: "mc-tog mc-mute", text: "M", title: "Mute" });
+    const solo = h("button", { class: "mc-tog mc-solo", text: "S", title: "Solo (alt-click: exclusive)" });
+    mute.onclick = () => p.setMuted(track.id, !p.getMixer(track.id).muted);
+    solo.onclick = (ev) => {
+      const on = !p.getMixer(track.id).solo;
+      if (ev.altKey) p.soloOnly(on ? track.id : null);
+      else p.setSolo(track.id, on);
+    };
+    const showMS = this.opts.showMuteSolo !== false;
+    const row1 = h("div", { class: "mc-h-row" }, [name, showMS && mute, showMS && solo]);
+    const fader = h("div", { class: "mc-fader", title: "Volume (drag, double-click to reset)" });
+    const fill = h("div", { class: "mc-fader-fill", style: { background: color.base } });
+    const flabel = h("div", { class: "mc-fader-label" });
+    fader.append(fill, flabel);
+    const pan = h("div", { class: "mc-pan", title: "Pan (drag, double-click to center)" });
+    const panMark = h("div", { class: "mc-pan-mark" });
+    const panLabel = h("span");
+    pan.append(panMark, panLabel);
+    const showMixer = this.opts.showMixer !== false;
+    const row2 = h("div", { class: "mc-h-row mc-h-ctrl" }, [subEl, showMixer && fader, showMixer && pan]);
+    header.append(strip, h("div", { class: "mc-h-main" }, [row1, row2]));
+
+    dragValue(fader, () => dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, posToDb(v)), 120, () => p.setGainDb(track.id, 0));
+    dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0));
+
+    const refresh = () => {
+      const m = p.getMixer(track.id);
+      mute.classList.toggle("mc-on", m.muted);
+      solo.classList.toggle("mc-on", m.solo);
+      fill.style.width = dbToPos(m.gainDb) * 100 + "%";
+      flabel.innerHTML = `${m.gainDb <= -60 ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1)} <i>dB</i>`;
+      const pv = Math.round(m.pan * 64);
+      panLabel.textContent = pv === 0 ? "C" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
+      panMark.style.left = `calc(${(m.pan + 1) * 50}% - 1px)`;
+      panMark.style.display = pv === 0 ? "none" : "";
+      header.style.opacity = p.isAudible(track.id) ? "1" : "0.7";
+    };
+    refresh();
+    return refresh;
+  }
+
+  /** Compute clip boxes for a track. */
+  computeClips(track: Track): Clip[] {
+    const p = this.player;
+    const label = (i: number, n: number) => this.opts.clipLabel?.(track, i, n) ?? track.name;
+    if (track.kind === "audio") return [{ start: track.offset, end: track.offset + track.duration, label: label(0, 1) }];
+    const mode = this.opts.clipMode ?? "segments";
+    if (mode === "none" || !track.notes.length) return [];
+    let spans: [number, number][];
+    if (mode === "full") spans = [[0, this.player.duration]];
+    else {
+      let first = Infinity, last = 0;
+      for (const n of track.notes) {
+        first = Math.min(first, n.start);
+        last = Math.max(last, n.end);
+      }
+      if (mode === "single") spans = [[first, last]];
+      else {
+        spans = [];
+        const gapBars = this.opts.clipGapBars ?? 2;
+        let cur: [number, number] | null = null;
+        for (const n of track.notes) {
+          if (cur && n.start - cur[1] < p.secondsPerBarAt(cur[1]) * gapBars) cur[1] = Math.max(cur[1], n.end);
+          else {
+            if (cur) spans.push(cur);
+            cur = [n.start, n.end];
+          }
+        }
+        if (cur) spans.push(cur);
+      }
+    }
+    if (this.opts.snapClipsToBars !== false && p.hasBars) {
+      spans = spans.map(([s, e]) => [p.barStart(s), p.barEnd(Math.max(s, e - 1e-4))]);
+      // merge touching spans after snapping
+      const merged: [number, number][] = [];
+      for (const sp of spans) {
+        const prev = merged[merged.length - 1];
+        if (prev && sp[0] <= prev[1] + 1e-6) prev[1] = Math.max(prev[1], sp[1]);
+        else merged.push([...sp]);
+      }
+      spans = merged;
+    }
+    return spans.map(([start, end], i) => ({ start, end, label: label(i, spans.length) }));
+  }
+
+  protected layout(): void {
+    const width = this.rulerWrap.clientWidth || this.root.clientWidth - this.headerWidth;
+    this.viewport.reportWidth(this, width);
+    const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
+    this.ruler.resize(width, rh);
+    for (const r of this.rows) r.canvas.resize(r.lane.clientWidth, r.height - 1);
+  }
+
+  protected draw(): void {
+    const theme = this.theme;
+    if (this.opts.showRuler !== false) drawRuler(this.ruler.ctx, this.grid, theme, this.ruler.width, this.ruler.height);
+    for (const r of this.rows) this.drawRow(r);
+  }
+
+  private drawRow(row: Row): void {
+    const { ctx, width, height } = row.canvas;
+    const theme = this.theme;
+    const track = row.track;
+    const color = this.colorOf(track);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = theme.lane;
+    ctx.fillRect(0, 0, width, height);
+    if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height, this.opts.gridDetail);
+    const inaudible = !this.player.isAudible(track.id);
+    const selected = track.id === this.selectedId;
+    const custom = this.opts.drawLane?.({ ctx, track, color, theme, viewport: this.viewport, width, height, clips: row.clips, inaudible, selected });
+    if (custom === true) return;
+    ctx.save();
+    if (inaudible) ctx.globalAlpha = theme.mutedOpacity;
+    const vp = this.viewport;
+    const pad = 3;
+    const headerH = this.opts.clipHeaderHeight ?? 22;
+    const r = theme.radius;
+    const clips = row.clips.length || track.kind === "audio" ? row.clips : null;
+
+    if (!clips) {
+      // clipMode "none": draw notes directly
+      if (track.kind === "midi") this.drawNotes(ctx, track, color, 0, width, pad, height - pad * 2);
+    } else {
+      for (const clip of clips) {
+        const x0 = vp.timeToX(clip.start), x1 = vp.timeToX(clip.end);
+        if (x1 < -2 || x0 > width + 2) continue;
+        const cx = Math.max(x0, -r - 2) + 1, cw = Math.min(x1, width + r + 2) - cx - 1;
+        if (cw <= 0) continue;
+        const y = pad, ch = height - pad * 2;
+        roundRect(ctx, cx, y, cw, ch, r);
+        ctx.fillStyle = mix(theme.lane, color.base, theme.clipTint);
+        ctx.fill();
+        const hh = headerH > 0 && ch > headerH + 10 ? headerH : 0;
+        if (hh) {
+          roundRect(ctx, cx, y, cw, hh, [r, r, 0, 0]);
+          ctx.fillStyle = color.base;
+          ctx.fill();
+          if (cw > 24) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(cx, y, cw - 4, hh);
+            ctx.clip();
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            ctx.font = `500 ${Math.round(theme.fontSize * 1.08)}px ${theme.font}`;
+            ctx.textBaseline = "middle";
+            ctx.fillText(clip.label, Math.max(cx, 0) + 8, y + hh / 2 + 0.5);
+            ctx.restore();
+          }
+        }
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx, y + hh, cw, ch - hh);
+        ctx.clip();
+        const by = y + hh + 3, bh = ch - hh - 6;
+        if (track.kind === "midi") this.drawNotes(ctx, track, color, Math.max(0, x0), Math.min(width, x1), by, bh);
+        else this.drawWave(ctx, track, color, Math.max(0, x0), Math.min(width, x1), by, bh);
+        ctx.restore();
+        if (selected) {
+          roundRect(ctx, cx + 0.75, y + 0.75, cw - 1.5, ch - 1.5, r);
+          ctx.strokeStyle = color.light;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawNotes(ctx: CanvasRenderingContext2D, track: MidiTrackData, color: TrackColor, x0: number, x1: number, y: number, h: number) {
+    const vp = this.viewport;
+    let lo: number, hi: number;
+    const pr = this.opts.pitchRange ?? "fit";
+    if (pr === "fit") {
+      [lo, hi] = track.pitchRange;
+      const span = this.opts.minPitchSpan ?? 12;
+      if (hi - lo < span) {
+        const mid = (lo + hi) / 2;
+        lo = Math.floor(mid - span / 2);
+        hi = lo + span;
+      }
+    } else [lo, hi] = pr;
+    const rows = hi - lo + 1;
+    const noteH = Math.max(1.5, Math.min(this.opts.maxNoteHeight ?? 5, (h / rows) * 0.8));
+    const step = h / rows;
+    const t0 = vp.xToTime(x0), t1 = vp.xToTime(x1);
+    const notes = track.notes;
+    const dots = track.isDrum && (this.opts.drumStyle ?? "dots") === "dots";
+    const velOp = this.opts.velocityOpacity ?? false;
+    ctx.fillStyle = color.light;
+    for (let i = firstVisibleNote(notes, t0, track.maxNoteLength); i < notes.length; i++) {
+      const n = notes[i];
+      if (n.start > t1) break;
+      if (n.end < t0) continue;
+      const ny = y + (hi - n.pitch) * step + (step - noteH) / 2;
+      if (velOp) ctx.globalAlpha = 0.35 + 0.65 * (n.velocity / 127);
+      const nx = vp.timeToX(n.start);
+      if (dots) {
+        const rad = Math.max(1.4, Math.min(2.6, noteH * 0.55, step * 0.5));
+        ctx.beginPath();
+        ctx.arc(nx + rad, ny + noteH / 2, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const w = Math.max(2, vp.timeToX(n.end) - nx - 1);
+        roundRect(ctx, nx, ny, w, noteH, Math.min(2, noteH / 2));
+        ctx.fill();
+      }
+    }
+    if (velOp) ctx.globalAlpha = 1;
+  }
+
+  private drawWave(ctx: CanvasRenderingContext2D, track: Extract<Track, { kind: "audio" }>, color: TrackColor, x0: number, x1: number, y: number, h: number) {
+    const vp = this.viewport;
+    const cfg = this.opts.waveform ?? {};
+    const style = cfg.style ?? "mirror";
+    const cols = Math.max(1, Math.ceil(x1 - x0));
+    const t0 = vp.xToTime(x0) - track.offset, t1 = vp.xToTime(x0 + cols) - track.offset;
+    const { min, max } = track.peaks.range(t0, t1, cols);
+    const scale = (cfg.normalize === false ? 1 : 1 / track.peaks.absMax) * (cfg.gain ?? 0.9) * (h / 2);
+    const mid = y + h / 2;
+    ctx.fillStyle = color.light;
+    ctx.strokeStyle = color.light;
+    if (style === "line") {
+      ctx.beginPath();
+      for (let i = 0; i < cols; i++) {
+        if (isNaN(max[i])) continue;
+        ctx.moveTo(x0 + i + 0.5, mid - max[i] * scale);
+        ctx.lineTo(x0 + i + 0.5, mid - min[i] * scale + 0.5);
+      }
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      return;
+    }
+    if (style === "bars") {
+      const bw = 2, gap = 1;
+      for (let i = 0; i < cols; i += bw + gap) {
+        let a = 0;
+        for (let k = i; k < Math.min(cols, i + bw + gap); k++) if (!isNaN(max[k])) a = Math.max(a, max[k], -min[k]);
+        if (!a) continue;
+        const bh = Math.max(1, a * scale);
+        roundRect(ctx, x0 + i, mid - bh, bw, bh * 2, 1);
+        ctx.fill();
+      }
+      return;
+    }
+    // mirror: filled envelope
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < cols; i++) {
+      if (isNaN(max[i])) continue;
+      const yy = mid - Math.max(0.5, max[i] * scale);
+      if (!started) { ctx.moveTo(x0 + i, yy); started = true; }
+      else ctx.lineTo(x0 + i, yy);
+    }
+    for (let i = cols - 1; i >= 0; i--) {
+      if (isNaN(min[i])) continue;
+      ctx.lineTo(x0 + i, mid - Math.min(-0.5, min[i] * scale));
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha *= 0.5;
+    ctx.fillStyle = alpha(color.light, 0.6);
+    ctx.fillRect(x0, mid - 0.5, cols, 1);
+  }
+
+  protected drawFrame(time: number): void {
+    const x = this.viewport.timeToX(time);
+    this.playhead.style.transform = `translateX(${Math.round(x)}px)`;
+    this.playhead.style.visibility = x < -1 || x > this.viewport.width + 1 ? "hidden" : "visible";
+  }
+
+  /** The DOM row for a track (for custom decoration). */
+  rowElement(trackId: string): HTMLElement | undefined {
+    return this.rows.find((r) => r.track.id === trackId)?.el;
+  }
+}
+
+// --- fader helpers: map dB [-60, +6] to [0, 1] with more resolution near 0 dB.
+const DB_MIN = -60, DB_MAX = 6;
+function dbToPos(db: number): number {
+  if (db <= DB_MIN) return 0;
+  return Math.pow((db - DB_MIN) / (DB_MAX - DB_MIN), 2.2);
+}
+function posToDb(p: number): number {
+  if (p <= 0.001) return -Infinity;
+  const db = DB_MIN + Math.pow(p, 1 / 2.2) * (DB_MAX - DB_MIN);
+  return Math.round(db * 2) / 2;
+}
+
+/** Horizontal drag on an element mapping to a 0..1 value. */
+function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void) {
+  el.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    el.setPointerCapture(ev.pointerId);
+    const startX = ev.clientX, startV = get();
+    const move = (e: PointerEvent) => set(Math.max(0, Math.min(1, startV + (e.clientX - startX) / (e.shiftKey ? pxRange * 5 : pxRange))));
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  });
+  el.addEventListener("dblclick", reset);
+}

@@ -1,0 +1,409 @@
+# API reference
+
+Everything is exported from `midicanvas` (`src/index.ts`). All options are optional unless marked **required**.
+Types are fully declared in TypeScript; your editor shows the same docs on hover.
+
+- [createMidiCanvas / MidiCanvas](#createmidicanvas--midicanvas)
+- [Player](#player) (headless playback)
+- [AudioEngine](#audioengine) (synth, soundfont, AudioContext)
+- [ArrangementView](#arrangementview) (layouts 1 & 2)
+- [PianoRollView](#pianorollview) (layout 3 / detail)
+- [Shared view options](#shared-view-options-baseviewoptions)
+- [TransportBar](#transportbar)
+- [Viewport](#viewport)
+- [BeatGrid](#beatgrid) (custom beat / downbeat grids)
+- [Track colors](#track-colors)
+- [Data types](#data-types)
+- [Utilities](#utilities)
+
+---
+
+## createMidiCanvas / MidiCanvas
+
+```ts
+const mc = createMidiCanvas(container: HTMLElement | string, options?: MidiCanvasOptions): MidiCanvas
+```
+
+The batteries-included widget: creates a `Player`, a `Viewport`, a `TransportBar` and the views for the layout.
+
+### MidiCanvasOptions
+
+Content (same fields as [`PlayerSource`](#playersource)):
+
+| option | type | default | description |
+|---|---|---|---|
+| `midi` | `BinarySource` | – | MIDI file: URL, `ArrayBuffer`, typed array, `Blob`/`File`. |
+| `audio` | `(AudioSource \| BinarySource)[]` | `[]` | Audio tracks (rows with waveforms). |
+| `title` | `string` | file name | Title shown in the transport / breadcrumb. |
+| `parse` | `ParseMidiOptions` | – | How MIDI becomes lanes (`splitBy`, `skipEmptyTracks`, `trackName`). |
+| `trackOverrides` | `Record<id \| index, {name,color,meta,muted,solo,gainDb,pan}>` | – | Per-track overrides, keyed by id (`"midi-2"`, `"audio-0"`) or MIDI lane index. |
+| `beatGrid` | `BeatGridInput` | – | Explicit `{ beats?, downbeats?, beatsPerBar?, firstBar? }` in seconds. The ruler and grid follow it. See [BeatGrid](#beatgrid). |
+
+Layout and behaviour:
+
+| option | type | default | description |
+|---|---|---|---|
+| `layout` | `"tracks" \| "pianoroll" \| "tracks+pianoroll"` | `"tracks"` | Layout preset. |
+| `theme` | `"dark" \| "light" \| Partial<Theme> & {extends?}` | `"dark"` | See [THEMING.md](THEMING.md). |
+| `transport` | `boolean \| (TransportItem \| HTMLElement)[]` | `true` | `false` hides it; an array picks items. |
+| `timeUnit` | `"auto" \| "bars" \| "beats" \| "seconds"` | `"auto"` | Ruler/grid unit. `auto` = `beats` if `beatGrid` was given, else `bars` if MIDI is present, else `seconds`. |
+| `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll. |
+| `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
+| `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
+| `showRuler` | `boolean` | `true` | |
+| `follow` | `"page" \| "center" \| "off"` | `"page"` | Playhead follow mode. |
+| `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
+| `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
+| `colorPicker` | `boolean` | `true` | Click a header color strip / legend dot to pick a color. |
+| `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. |
+| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). |
+| `loop` | `boolean` | `false` | Loop playback. |
+| `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. |
+| `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. |
+| `detailMode` | `"selected" \| "all"` | `"selected"` | `tracks+pianoroll`: what the bottom roll shows. |
+| `player` | `Player` | new | Bring your own player (not destroyed with the widget). |
+| `engine` | `AudioEngine` | shared | Engine for the created player. |
+| `className` | `string` | – | Extra class on the root. |
+| `onLoad` | `(mc) => void` | – | After content loads. |
+| `onError` | `(error) => void` | `console.error` | Load / playback errors. |
+
+### MidiCanvas members
+
+| member | description |
+|---|---|
+| `root: HTMLElement` | The `.mc-root` element. |
+| `player: Player` | The player. Subscribe to events here. |
+| `viewport: Viewport` | Shared zoom/scroll. |
+| `arrangement: ArrangementView \| null` | Present for `tracks*` layouts. |
+| `pianoRoll: PianoRollView \| null` | Present for `pianoroll` and `tracks+pianoroll`. |
+| `transport: TransportBar \| null` | |
+| `ready: Promise<void>` | Resolves when the initial content has loaded. |
+| `load(source)` | Replace content. |
+| `play() / pause() / toggle() / seek(t)` | Shortcuts to the player. |
+| `setDetailMode("selected" \| "all")` | `tracks+pianoroll` only. |
+| `setTrackColor(id, color \| undefined)` | Change a track color (`undefined` = back to `trackColors` / palette). |
+| `setBeatGrid(input \| null)` | Set / clear explicit beat & downbeat times. |
+| `setShowGrid(bool)` | Toggle the grid in all views. |
+| `updateViews(patch)` | Update shared view options at runtime, e.g. `{ timeUnit, gridDetail, trackColors, showGrid }`. |
+| `setTheme(theme)` | Switch theme at runtime. |
+| `destroy()` | Remove DOM and listeners. |
+
+---
+
+## Player
+
+Headless: loads content, owns the clock and the mixer state, and drives the engine. Use it with no UI or with custom views.
+
+```ts
+const player = new Player({ engine?, loop?, playbackRate? });
+await player.load({ midi: "a.mid", audio: ["a.wav"] });
+await player.play();          // must be called from a user gesture the first time
+player.on("timeupdate", ({ time }) => …);
+```
+
+| member | description |
+|---|---|
+| `load(source: PlayerSource): Promise<void>` | Load/replace content. |
+| `play(): Promise<void>` | Start (initialises the engine on first call). |
+| `pause()`, `stop()`, `toggle()`, `seek(seconds)` | Transport. |
+| `currentTime: number` | Position in seconds (smoothed, latency-compensated). |
+| `duration: number` | Max of MIDI end and audio ends. |
+| `playing: boolean` | True while playing or starting. |
+| `playbackRate` | Speed. Audio tracks are resampled, so their pitch shifts. |
+| `loop: boolean` | |
+| `song: MidiSong \| null` | Parsed MIDI. |
+| `tracks: Track[]` | MIDI lanes first, then audio tracks. |
+| `tempoMap: TempoMap` | Ticks ↔ seconds ↔ bars. |
+| `beatGrid: BeatGrid \| null` | User-supplied grid (from `source.beatGrid` / `setBeatGrid`). |
+| `setBeatGrid(input \| null)` | Set or clear it (emits `grid`). |
+| `positionAt(t) → { bar, beat }` | From the beat grid if set, else the tempo map. `bar` is 0 before the first downbeat. |
+| `hasBars`, `barStart(t)`, `barEnd(t)`, `secondsPerBarAt(t)` | Bar helpers (used for clip snapping). |
+| `setTrackColor(id, color \| undefined)` | Emits `trackchange`; views redraw. |
+| `title: string` | |
+| `getMixer(id)`, `setMixer(id, patch)` | Mixer state `{ muted, solo, gainDb, pan }`. |
+| `setMuted / setSolo / setGainDb / setPan(id, v)` | Shortcuts. |
+| `soloOnly(id \| null)` | Exclusive solo (or clear). |
+| `isAudible(id)` | After mute/solo resolution. |
+| `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
+| `destroy()` | |
+
+**Events** (`player.on(name, fn)` returns an unsubscribe function):
+
+| event | payload |
+|---|---|
+| `load` | `{ song, tracks }` |
+| `play`, `pause`, `ended` | – |
+| `seek` | `{ time }` |
+| `timeupdate` | `{ time }` (every animation frame while playing, and on seek) |
+| `mixer` | `{ trackId, state }` |
+| `trackchange` | `{ trackId }` (color changed) |
+| `grid` | `{ beatGrid }` |
+| `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
+| `error` | `{ error }` |
+
+### PlayerSource
+
+```ts
+interface PlayerSource {
+  midi?: BinarySource;
+  audio?: (AudioSource | BinarySource)[];
+  title?: string;
+  parse?: ParseMidiOptions;
+  trackOverrides?: Record<string | number, { name?, color?, meta?, muted?, solo?, gainDb?, pan? }>;
+  beatGrid?: { beats?: number[]; downbeats?: number[]; beatsPerBar?: number; firstBar?: number };
+}
+interface AudioSource {
+  src: BinarySource | AudioBuffer;
+  name?: string;        // default: file name
+  subtitle?: string;    // default "Audio"
+  color?: string | TrackColor;
+  offset?: number;      // timeline start, seconds
+  gainDb?: number;
+  muted?: boolean;
+  meta?: Record<string, unknown>;
+}
+```
+
+### ParseMidiOptions
+
+| option | default | description |
+|---|---|---|
+| `splitBy` | `"auto"` | `"track"` (one lane per SMF track), `"channel"`, `"track+channel"`, or `"auto"` (track if ≥2 tracks have notes, else channel). |
+| `skipEmptyTracks` | `true` | Drop lanes without notes (conductor tracks). |
+| `name` | file name | Fallback song name. |
+| `trackName` | SMF name, else instrument | `(info) => string` |
+
+---
+
+## AudioEngine
+
+One AudioContext + SpessaSynth `WorkletSynthesizer` + soundfont + `Sequencer`. It is shared by every `Player` unless you pass your own.
+
+```ts
+AudioEngine.configureShared({
+  soundFont: "/sf/MyBank.sf2",  // URL or bytes. Default: GeneralUser GS from jsDelivr
+  workletUrl: "/spessasynth_processor.min.js", // default: bundled, lazy blob URL
+  masterGain: 0.8,
+  preload: true,                 // start downloading the soundfont immediately
+  synthConfig: { /* spessasynth SynthConfig */ },
+  audioContext: myCtx,
+});
+```
+
+| member | description |
+|---|---|
+| `AudioEngine.shared()` | The global engine. |
+| `AudioEngine.configureShared(opts)` | Replace the global engine's options (before first use). |
+| `init(): Promise<void>` | Initialise (done automatically by `play()`). |
+| `status` | `"idle" \| "loading" \| "ready" \| "error"`; plus a `status` event. |
+| `context`, `synth`, `sequencer`, `output` | Raw SpessaSynth / Web Audio objects after init (`output` is a GainNode before the destination, good for analysers). |
+| `prefetchSoundFont()` | Start downloading early. |
+| `destroy()` | |
+
+`DEFAULT_SOUNDFONT_URL` is exported.
+
+---
+
+## ArrangementView
+
+`new ArrangementView(container, options: ArrangementViewOptions)`. One row per track.
+
+| option | type | default | description |
+|---|---|---|---|
+| `player` | `Player` | **required** | |
+| `headerWidth` | `number` | `260` | `0` hides headers. |
+| `laneHeight` | `number \| (track) => number` | `72` | Rows under 48 px switch to compact headers (no fader row). |
+| `maxHeight` | `number` | – | Scroll the track area beyond this height. |
+| `showMixer` | `boolean` | `true` | dB fader + pan. |
+| `showMuteSolo` | `boolean` | `true` | M / S buttons. |
+| `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
+| `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
+| `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. |
+| `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
+| `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
+| `snapClipsToBars` | `boolean` | `true` | |
+| `clipLabel` | `(track, i, n) => string` | track name | |
+| `clipHeaderHeight` | `number` | `22` | `0` = no title bar. |
+| `drumStyle` | `"dots" \| "bars"` | `"dots"` | |
+| `pitchRange` | `"fit" \| [lo, hi]` | `"fit"` | Vertical mapping inside clips. |
+| `minPitchSpan` | `number` | `12` | Min span for "fit". |
+| `maxNoteHeight` | `number` | `5` | px. |
+| `velocityOpacity` | `boolean` | `false` | |
+| `waveform` | `{ style?: "mirror"\|"bars"\|"line", normalize?: boolean, gain?: number }` | `mirror, true, 0.9` | |
+| `selectable` | `boolean` | `true` | Click headers/clips to select. |
+| `selectedTrackId` | `string \| null` | – | Initial selection. |
+| `onTrackSelect` | `(track \| null) => void` | – | |
+| `trackFilter` | `(track) => boolean` | – | Hide tracks. |
+| `trackSort` | `(a, b) => number` | – | Reorder. |
+| `drawLane` | `(lane: LaneDrawContext) => boolean \| void` | – | Custom canvas drawing; return `true` to skip the default. |
+| `emptyText` | `string` | "Nothing loaded" | |
+| …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
+
+Methods: `select(id | null)`, `selectedTrack`, `visibleTracks`, `update(partialOptions)`, `computeClips(track)`, `rowElement(id)`, `setTheme(theme)`, `invalidate()`, `destroy()`.
+
+`LaneDrawContext = { ctx, track, color, theme, viewport, width, height, clips, inaudible, selected }`. Use `viewport.timeToX(t)` to map time to pixels.
+
+---
+
+## PianoRollView
+
+`new PianoRollView(container, options: PianoRollViewOptions)`.
+
+| option | type | default | description |
+|---|---|---|---|
+| `player` | `Player` | **required** | |
+| `tracks` | `string[] \| (track) => boolean` | all MIDI | Which tracks to show. |
+| `colorBy` | `"track" \| "velocity" \| "pitch" \| (note, track) => string` | `"track"` | |
+| `velocityOpacity` | `boolean` | `false` | |
+| `height` | `number` | `380` | Note area height (px). |
+| `noteHeight` | `number` | auto-fit | Fixed key row height. |
+| `minNoteHeight` / `maxNoteHeight` | `number` | `5` / `18` | Bounds for auto-fit (if the range does not fit at the min, it scrolls). |
+| `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = notes ± `keyPadding`, at least 2 octaves. |
+| `keyPadding` | `number` | `3` | |
+| `showKeyboard` | `boolean` | `true` | |
+| `keyboardWidth` | `number` | 64 (118 for drum names) | |
+| `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |
+| `middleCOctave` | `number` | `4` | 60 = C4. Use 3 for Yamaha/Ableton naming. |
+| `previewOnKeyClick` | `boolean` | `true` | |
+| `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
+| `tooltip` | `boolean \| (note, track) => string(HTML)` | `true` | |
+| `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
+| `dimInaudible` | `boolean` | `true` | |
+| `drumStyle` | `"bars" \| "diamonds"` | `"bars"` | |
+| `noteRadius` | `number` | `2` | |
+| `noteOutline` | `boolean` | `true` | |
+| `focusTrackId` | `string \| null` | – | Drawn on top; others dimmed. |
+| `topBar` | `HTMLElement` | – | Element placed above the ruler. |
+| `cornerText` | `string` | `""` | |
+| …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
+
+Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `setTheme`, `invalidate`, `destroy`.
+
+Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘/ctrl + wheel zooms time.
+
+---
+
+## Shared view options (`BaseViewOptions`)
+
+| option | default | description |
+|---|---|---|
+| `player` | **required** | |
+| `viewport` | new | Pass one `Viewport` to several views to sync zoom/scroll. |
+| `theme` | `"dark"` | |
+| `timeUnit` | `"auto"` | `"bars" \| "beats" \| "seconds" \| "auto"`. |
+| `gridSubdivision` | `4` | Max grid lines per beat (density adapts to zoom). |
+| `showGrid` | `true` | Draw the time grid. |
+| `gridDetail` | `"sub"` | `"bar" \| "beat" \| "sub"`: finest level drawn. |
+| `trackColors` | – | Static colors: array by index or map by id / name. |
+| `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). |
+| `showRuler` | `true` | |
+| `rulerHeight` | `34` | |
+| `clickToSeek` | `true` | Click/drag the ruler; click lanes. |
+| `wheelZoom` | `"modifier"` | |
+| `follow` | `"page"` | Used only when the view creates its own viewport. |
+| `showPlayhead` | `true` | |
+| `trackColor` | palette | |
+| `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
+| `injectCSS` | `true` | `false` = ship your own CSS (see `STYLESHEET`). |
+| `className` | – | |
+
+---
+
+## TransportBar
+
+```ts
+const tb = new TransportBar({ player, viewport?, items?, title?, className? });
+someEl.append(tb.el);
+```
+
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "follow" | "zoomIn" | "zoomOut" | "fit"` or any `HTMLElement`.
+Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
+
+---
+
+## Viewport
+
+Time window shared by views.
+
+| member | description |
+|---|---|
+| `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "page" })` | |
+| `pxPerSecond`, `scrollTime`, `endTime`, `width`, `duration` | State. |
+| `timeToX(t)`, `xToTime(x)` | Mapping in content pixels. |
+| `zoom(factor, anchorTime?)`, `fit()`, `setView(scrollTime, pxPerSecond?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. |
+| `follow` | `"page" \| "center" \| "off"` (mutable). |
+| `on("change", fn)` | |
+
+---
+
+## BeatGrid
+
+Use explicit beat / downbeat times (seconds) instead of the MIDI tempo map, e.g. the output of a beat
+tracker on the reference audio, or beats predicted by your model.
+
+```ts
+createMidiCanvas(el, { midi, audio: ["ref.wav"], beatGrid: { beats, downbeats } });
+mc.setBeatGrid({ downbeats, beatsPerBar: 4 });  // later / only downbeats
+mc.setBeatGrid(null);                           // back to the tempo map
+```
+
+| field | description |
+|---|---|
+| `beats` | Beat times (may include downbeats). |
+| `downbeats` | Bar start times. Labeled as bar numbers. |
+| `beatsPerBar` | Only `downbeats` given: interpolate this many beats per bar. |
+| `firstBar` | Number of the first downbeat's bar (default 1). |
+
+Behaviour:
+- **Both** given: downbeats = bar lines with numbers, the other beats = beat lines, `gridSubdivision` lines are interpolated between beats.
+- **Only downbeats**: bar lines (+ interpolated beats with `beatsPerBar`).
+- **Only beats**: every beat is a line; labels are beat numbers (thinned by zoom). There is no bar.beat display.
+- Applies to rulers, grids, transport position, tooltips and clip snapping.
+- `timeUnit: "bars"` still shows the tempo-map grid; `"seconds"` shows clock time.
+
+`BeatGrid` class: `lines(t0, t1, pxPerSecond, subdivision)`, `positionAt(t)`, `barStart(t)`, `barEnd(t)`, `spacingAt(t, "bar" | "beat")`, `downbeats`, `beats`, `allBeats`, `hasBars`, `isEmpty`.
+
+## Track colors
+
+Resolution order, first match wins:
+
+1. `trackColor(track, index, theme)` function, if it returns a value.
+2. `track.color`: set by `trackOverrides`, `AudioSource.color`, `setTrackColor()` or the UI color picker.
+3. `trackColors`: map key = track id, then track name; or array index (MIDI lanes first, then audio).
+4. `theme.palette[index % length]`.
+
+Every color is a CSS string or `{ base, light }` (`base` = clip header / strip, `light` = notes / waveform).
+A string is expanded automatically (lighter variant on dark themes).
+
+```ts
+trackColors: ["#e06c75", "#61afef", "#98c379"]                // by index
+trackColors: { Drums: "#6f8fd0", "audio-0": "#f2b892" }       // by name / id
+trackColors: { Lead: { base: "#7a3b5e", light: "#ffb3d9" } }  // explicit pair
+mc.setTrackColor("midi-2", "#ffcc00");
+```
+
+---
+
+## Data types
+
+```ts
+interface Note { pitch; start; end; startTick; endTick; velocity; channel }   // seconds
+interface MidiTrackData {
+  kind: "midi"; id: "midi-N"; index; name; smfTrackName; smfTracks: number[];
+  channels: number[]; program; isDrum; instrumentName; notes: Note[];
+  pitchRange: [lo, hi]; maxNoteLength;
+}
+interface AudioTrackData { kind: "audio"; id: "audio-N"; index; name; subtitle; buffer: AudioBuffer; peaks: Peaks; offset; duration }
+type Track = (MidiTrackData | AudioTrackData) & { color?: string; meta?: Record<string, unknown> };
+interface MidiSong { name; duration; tempoMap: TempoMap; tracks: MidiTrackData[]; bytes: ArrayBuffer; basicMIDI }
+interface MixerState { muted; solo; gainDb; pan }
+interface TrackColor { base: string; light: string }  // base = clip header/strip, light = notes/waveform
+```
+
+### TempoMap
+
+`tickToTime(tick)`, `timeToTick(sec)`, `bpmAt(sec)`, `positionAt(sec) → {bar, beat, tickInBeat, beatsPerBar}`, `barToTime(bar)`, `gridLines(t0, t1, subdivision, barStep, includeBeats)`, `secondsPerBarAt(sec)`, `timeSignatureAtTick(tick)`.
+
+## Utilities
+
+`parseMidi(bytes, opts)`, `loadBinary(src)`, `decodeAudio(bytes)`, `Peaks`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.
