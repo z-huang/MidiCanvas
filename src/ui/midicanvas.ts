@@ -169,14 +169,17 @@ export class MidiCanvas {
     }
 
     if (options.keyboardShortcuts !== false) this.bindKeys();
+    const onLoaded = () => {
+      if (this.arrangement && !this.arrangement.selectedTrack) {
+        const first = this.player.tracks.find((t) => t.kind === "midi");
+        if (first && layout === "tracks+pianoroll") this.arrangement.select(first.id, false);
+      }
+      this.syncDetail();
+    };
+    // Bring-your-own player that is already loaded: sync after the views render it.
+    if (this.player.tracks.length) queueMicrotask(onLoaded);
     this.unsubs.push(
-      this.player.on("load", () => {
-        if (this.arrangement && !this.arrangement.selectedTrack) {
-          const first = this.player.tracks.find((t) => t.kind === "midi");
-          if (first && layout === "tracks+pianoroll") this.arrangement.select(first.id, false);
-        }
-        this.syncDetail();
-      }),
+      this.player.on("load", onLoaded),
       this.player.on("error", ({ error }) => (options.onError ?? ((e) => console.error("[midicanvas]", e)))(error)),
     );
 

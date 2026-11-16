@@ -122,6 +122,8 @@ export abstract class BaseView {
     );
     this.ro = new ResizeObserver(() => this.relayout());
     queueMicrotask(() => !this.destroyed && this.ro.observe(this.root));
+    // Mounted on a player that already has content: render it once subclasses finish constructing.
+    if (this.player.tracks.length) queueMicrotask(() => !this.destroyed && this.onLoad());
   }
 
   /** Effective time unit. */

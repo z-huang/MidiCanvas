@@ -226,7 +226,7 @@ AudioEngine.configureShared({
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
 | `snapClipsToBars` | `boolean` | `true` | |
 | `clipLabel` | `(track, i, n) => string` | track name | |
-| `clipHeaderHeight` | `number` | `22` | `0` = no title bar. |
+| `clipHeaderHeight` | `number` | `22` | `0` = no title bar; shorter than the label font (e.g. `6`) = plain color strip without text. |
 | `drumStyle` | `"dots" \| "bars"` | `"dots"` | |
 | `pitchRange` | `"fit" \| [lo, hi]` | `"fit"` | Vertical mapping inside clips. |
 | `minPitchSpan` | `number` | `12` | Min span for "fit". |

@@ -1,0 +1,345 @@
+// Interactive options explorer: every control maps to a MidiCanvas option. Most changes are applied
+// live via update APIs; layout / transport changes remount the widget on the same Player (no reload).
+import { createMidiCanvas, Player, type LayoutName, type MidiCanvas, type ThemeInput, type Track } from "../src/index";
+import { highlight } from "./highlight";
+
+type Scope = "root" | "tracks" | "pianoRoll" | "waveform";
+type Value = string | number | boolean;
+interface Ctl {
+  key: string;
+  label: string;
+  scope: Scope;
+  def: Value;
+  /** select options (value → label) */
+  options?: Record<string, string>;
+  range?: [min: number, max: number, step: number];
+  hint?: string;
+  /** structural: needs a remount */
+  remount?: boolean;
+}
+
+const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[]; ctls: Ctl[] }[] = [
+  {
+    title: "General",
+    scope: "general",
+    ctls: [
+      { key: "layout", label: "layout", scope: "root", def: "tracks", remount: true, options: { tracks: "tracks", pianoroll: "pianoroll", "tracks+pianoroll": "tracks+pianoroll" } },
+      { key: "transport", label: "transport", scope: "root", def: true, remount: true },
+      { key: "timeUnit", label: "timeUnit", scope: "root", def: "auto", options: { auto: "auto", bars: "bars", seconds: "seconds" } },
+      { key: "showRuler", label: "showRuler", scope: "root", def: true },
+      { key: "showGrid", label: "showGrid", scope: "root", def: true },
+      { key: "gridDetail", label: "gridDetail", scope: "root", def: "sub", options: { bar: "bar", beat: "beat", sub: "sub" } },
+      { key: "gridSubdivision", label: "gridSubdivision", scope: "root", def: 4, range: [1, 8, 1], hint: "max grid lines per beat" },
+      { key: "follow", label: "follow", scope: "root", def: "anchor", options: { anchor: "anchor", page: "page", center: "center", off: "off" } },
+      { key: "followAnchor", label: "followAnchor", scope: "root", def: 0.25, range: [0, 1, 0.05], hint: "follow: anchor" },
+      { key: "followCatchUp", label: "followCatchUp", scope: "root", def: 1, range: [0.05, 3, 0.05], hint: "follow: anchor" },
+      { key: "loop", label: "loop", scope: "root", def: false },
+      { key: "wheelZoom", label: "wheelZoom", scope: "root", def: "modifier", options: { modifier: "modifier", always: "always", off: "off" } },
+      { key: "colorPicker", label: "colorPicker", scope: "root", def: true },
+    ],
+  },
+  {
+    title: "Tracks view",
+    scope: "tracks",
+    layouts: ["tracks", "tracks+pianoroll"],
+    ctls: [
+      { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 360, 10], hint: "0 hides headers" },
+      { key: "laneHeight", label: "laneHeight", scope: "tracks", def: 72, range: [32, 160, 2] },
+      { key: "showMixer", label: "showMixer", scope: "tracks", def: true },
+      { key: "showMuteSolo", label: "showMuteSolo", scope: "tracks", def: true },
+      { key: "clipMode", label: "clipMode", scope: "tracks", def: "segments", options: { segments: "segments", single: "single", full: "full", none: "none" } },
+      { key: "clipGapBars", label: "clipGapBars", scope: "tracks", def: 2, range: [0.5, 8, 0.5], hint: "clipMode: segments" },
+      { key: "snapClipsToBars", label: "snapClipsToBars", scope: "tracks", def: true },
+      { key: "clipHeaderHeight", label: "clipHeaderHeight", scope: "tracks", def: 22, range: [0, 32, 1], hint: "0 hides the title bar" },
+      { key: "clipLabel", label: "clipLabel", scope: "tracks", def: "name", options: { name: "track name", none: "(empty)", index: "i / n" } },
+      { key: "pitchRange", label: "pitchRange", scope: "tracks", def: "fit", options: { fit: "fit", piano: "[21, 108]" } },
+      { key: "minPitchSpan", label: "minPitchSpan", scope: "tracks", def: 12, range: [1, 48, 1], hint: "pitchRange: fit" },
+      { key: "maxNoteHeight", label: "maxNoteHeight", scope: "tracks", def: 5, range: [1, 16, 1] },
+      { key: "velocityOpacity", label: "velocityOpacity", scope: "tracks", def: false },
+      { key: "drumStyle", label: "drumStyle", scope: "tracks", def: "dots", options: { dots: "dots", bars: "bars" } },
+      { key: "style", label: "waveform.style", scope: "waveform", def: "mirror", options: { mirror: "mirror", bars: "bars", line: "line" }, hint: "audio tracks" },
+      { key: "normalize", label: "waveform.normalize", scope: "waveform", def: true },
+      { key: "gain", label: "waveform.gain", scope: "waveform", def: 0.9, range: [0.1, 3, 0.1] },
+    ],
+  },
+  {
+    title: "Piano roll",
+    scope: "pianoRoll",
+    layouts: ["pianoroll", "tracks+pianoroll"],
+    ctls: [
+      { key: "height", label: "height", scope: "pianoRoll", def: 320, range: [120, 640, 10] },
+      { key: "colorBy", label: "colorBy", scope: "pianoRoll", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
+      { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
+      { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
+      { key: "keyPadding", label: "keyPadding", scope: "pianoRoll", def: 3, range: [0, 24, 1], hint: "keyRange: auto" },
+      { key: "minNoteHeight", label: "minNoteHeight", scope: "pianoRoll", def: 5, range: [2, 20, 1] },
+      { key: "maxNoteHeight", label: "maxNoteHeight", scope: "pianoRoll", def: 18, range: [4, 40, 1] },
+      { key: "showKeyboard", label: "showKeyboard", scope: "pianoRoll", def: true },
+      { key: "keyboardWidth", label: "keyboardWidth", scope: "pianoRoll", def: 64, range: [24, 140, 2] },
+      { key: "keyStyle", label: "keyStyle", scope: "pianoRoll", def: "piano", options: { piano: "piano", rows: "rows" } },
+      { key: "keyLabels", label: "keyLabels", scope: "pianoRoll", def: "c", options: { c: "c", all: "all", none: "none" } },
+      { key: "middleCOctave", label: "middleCOctave", scope: "pianoRoll", def: 4, range: [3, 5, 1] },
+      { key: "noteRadius", label: "noteRadius", scope: "pianoRoll", def: 2, range: [0, 8, 0.5] },
+      { key: "noteOutline", label: "noteOutline", scope: "pianoRoll", def: true },
+      { key: "drumStyle", label: "drumStyle", scope: "pianoRoll", def: "bars", options: { bars: "bars", diamonds: "diamonds" } },
+      { key: "highlightActive", label: "highlightActive", scope: "pianoRoll", def: true },
+      { key: "tooltip", label: "tooltip", scope: "pianoRoll", def: true },
+      { key: "dimInaudible", label: "dimInaudible", scope: "pianoRoll", def: true },
+      { key: "showLegend", label: "showLegend", scope: "pianoRoll", def: "auto", options: { auto: "auto", true: "true", false: "false" } },
+      { key: "legendHoverHighlight", label: "legendHoverHighlight", scope: "pianoRoll", def: false },
+      { key: "legendHoverDim", label: "legendHoverDim", scope: "pianoRoll", def: 0.2, range: [0, 1, 0.05], hint: "legendHoverHighlight" },
+      { key: "legendHoverDuration", label: "legendHoverDuration", scope: "pianoRoll", def: 200, range: [0, 1000, 50], hint: "ms" },
+      { key: "rulerHeight", label: "rulerHeight", scope: "pianoRoll", def: 34, range: [16, 48, 1] },
+    ],
+  },
+];
+
+const ALL = GROUPS.flatMap((g) => g.ctls);
+const id = (c: Ctl) => `${c.scope}.${c.key}`;
+const values = new Map<string, Value>(ALL.map((c) => [id(c), c.def]));
+const v = (scope: Scope, key: string) => values.get(`${scope}.${key}`)!;
+
+// Values whose runtime form differs from the control value.
+const CLIP_LABELS: Record<string, { fn: (t: Track, i: number, n: number) => string; src: string }> = {
+  name: { fn: (t) => t.name, src: "(track) => track.name" },
+  none: { fn: () => "", src: '() => ""' },
+  index: { fn: (_t, i, n) => (n > 1 ? `${i + 1}/${n}` : ""), src: '(track, i, n) => (n > 1 ? `${i + 1}/${n}` : "")' },
+};
+function runtime(c: Ctl, val: Value): unknown {
+  if (c.key === "clipLabel") return CLIP_LABELS[val as string].fn;
+  if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
+  if (c.key === "showLegend") return val === "auto" ? "auto" : val === "true";
+  return val;
+}
+function source(c: Ctl, val: Value): string {
+  if (c.key === "clipLabel") return CLIP_LABELS[val as string].src;
+  if (c.key === "pitchRange") return val === "piano" ? "[21, 108]" : '"fit"';
+  if (c.key === "showLegend") return String(val === "auto" ? '"auto"' : val);
+  return typeof val === "string" ? JSON.stringify(val) : String(val);
+}
+
+function scopeObject(scope: Scope): Record<string, unknown> {
+  const o: Record<string, unknown> = {};
+  for (const c of ALL) if (c.scope === scope) o[c.key] = runtime(c, values.get(id(c))!);
+  return o;
+}
+
+export interface Playground {
+  load(files: File[], splitByChannel: boolean): Promise<void>;
+  setTheme(theme: ThemeInput): void;
+  readonly widget: MidiCanvas | null;
+}
+
+export function createPlayground(opts: {
+  panel: HTMLElement;
+  host: HTMLElement;
+  code: HTMLElement;
+  theme: () => ThemeInput;
+  onMount: (mc: MidiCanvas, prev: MidiCanvas | null) => void;
+}): Playground {
+  const player = new Player();
+  let mc: MidiCanvas | null = null;
+  let sourceDesc = { midi: '"media/band.mid"', audio: [] as string[] };
+
+  const layout = () => v("root", "layout") as LayoutName;
+
+  function mount() {
+    const prev = mc;
+    prev?.destroy();
+    const root = scopeObject("root");
+    mc = createMidiCanvas(opts.host, {
+      player,
+      theme: opts.theme(),
+      layout: root.layout as LayoutName,
+      transport: root.transport as boolean,
+      timeUnit: root.timeUnit as "auto",
+      showRuler: root.showRuler as boolean,
+      showGrid: root.showGrid as boolean,
+      gridDetail: root.gridDetail as "sub",
+      gridSubdivision: root.gridSubdivision as number,
+      follow: root.follow as "anchor",
+      followAnchor: root.followAnchor as number,
+      followCatchUp: root.followCatchUp as number,
+      wheelZoom: root.wheelZoom as "modifier",
+      colorPicker: root.colorPicker as boolean,
+      tracks: { maxHeight: 420, ...scopeObject("tracks"), waveform: scopeObject("waveform") },
+      pianoRoll: scopeObject("pianoRoll"),
+    });
+    player.loop = root.loop as boolean;
+    opts.onMount(mc, prev);
+    syncPanel();
+  }
+
+  function applyLive(c: Ctl) {
+    if (!mc) return;
+    const val = runtime(c, values.get(id(c))!);
+    switch (c.scope) {
+      case "root":
+        if (c.key === "loop") player.loop = val as boolean;
+        else if (c.key.startsWith("follow")) (mc.viewport as unknown as Record<string, unknown>)[c.key] = val;
+        else mc.updateViews({ [c.key]: val });
+        break;
+      case "tracks":
+        mc.arrangement?.update({ [c.key]: val });
+        break;
+      case "waveform":
+        mc.arrangement?.update({ waveform: scopeObject("waveform") });
+        break;
+      case "pianoRoll":
+        mc.pianoRoll?.update({ [c.key]: val });
+        break;
+    }
+  }
+
+  // ----- panel -----
+  const inputs = new Map<string, { set: (val: Value) => void; row: HTMLElement }>();
+  const groupEls: { el: HTMLElement; layouts?: LayoutName[] }[] = [];
+
+  function onChange(c: Ctl, val: Value) {
+    values.set(id(c), val);
+    if (c.remount) mount();
+    else applyLive(c);
+    renderCode();
+    markModified(c);
+  }
+
+  function markModified(c: Ctl) {
+    inputs.get(id(c))!.row.classList.toggle("mod", values.get(id(c)) !== c.def);
+  }
+
+  for (const g of GROUPS) {
+    const box = document.createElement("details");
+    box.className = "pg-group";
+    box.open = true;
+    const sum = document.createElement("summary");
+    sum.innerHTML = `<span>${g.title}</span>${g.scope === "general" ? "" : `<code>${g.scope === "tracks" ? "tracks" : "pianoRoll"}: { … }</code>`}`;
+    box.append(sum);
+    for (const c of g.ctls) box.append(buildRow(c));
+    opts.panel.append(box);
+    groupEls.push({ el: box, layouts: g.layouts });
+  }
+  const reset = document.createElement("button");
+  reset.className = "pg-reset";
+  reset.textContent = "Reset all";
+  reset.onclick = () => {
+    for (const c of ALL) {
+      values.set(id(c), c.def);
+      inputs.get(id(c))!.set(c.def);
+      markModified(c);
+    }
+    mount();
+    renderCode();
+  };
+  opts.panel.prepend(reset);
+
+  function buildRow(c: Ctl): HTMLElement {
+    const row = document.createElement("label");
+    row.className = "pg-row";
+    const name = document.createElement("span");
+    name.className = "pg-name";
+    name.textContent = c.label;
+    if (c.hint) name.title = c.hint;
+    const ctl = document.createElement("span");
+    ctl.className = "pg-ctl";
+    let set: (val: Value) => void;
+    if (typeof c.def === "boolean") {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "pg-switch";
+      cb.onchange = () => onChange(c, cb.checked);
+      set = (val) => (cb.checked = val as boolean);
+      ctl.append(cb);
+    } else if (c.options) {
+      const sel = document.createElement("select");
+      for (const [val, label] of Object.entries(c.options)) sel.add(new Option(label, val));
+      sel.onchange = () => onChange(c, sel.value);
+      set = (val) => (sel.value = String(val));
+      ctl.append(sel);
+    } else {
+      const [min, max, step] = c.range!;
+      const r = document.createElement("input");
+      r.type = "range";
+      Object.assign(r, { min, max, step });
+      const out = document.createElement("output");
+      r.oninput = () => {
+        out.textContent = r.value;
+        onChange(c, +r.value);
+      };
+      set = (val) => {
+        r.value = String(val);
+        out.textContent = String(val);
+      };
+      ctl.append(r, out);
+    }
+    set(c.def);
+    row.append(name, ctl);
+    if (c.hint) {
+      const hint = document.createElement("span");
+      hint.className = "pg-hint";
+      hint.textContent = c.hint;
+      row.append(hint);
+    }
+    inputs.set(id(c), { set, row });
+    return row;
+  }
+
+  function syncPanel() {
+    for (const g of groupEls) g.el.classList.toggle("inactive", !!g.layouts && !g.layouts.includes(layout()));
+  }
+
+  // ----- code -----
+  function renderCode() {
+    const lay = layout();
+    const changed = (scope: Scope) =>
+      ALL.filter((c) => c.scope === scope && c.key !== "layout" && values.get(id(c)) !== c.def);
+    const lines = ["createMidiCanvas(el, {", `  midi: ${sourceDesc.midi},`];
+    if (sourceDesc.audio.length) lines.push(`  audio: [${sourceDesc.audio.join(", ")}],`);
+    lines.push(`  layout: ${JSON.stringify(lay)},`);
+    for (const c of changed("root")) lines.push(`  ${c.key}: ${source(c, values.get(id(c))!)},`);
+    const sub = (name: string, scope: Scope, extra: string[] = []) => {
+      const body = [...changed(scope).map((c) => `${c.key}: ${source(c, values.get(id(c))!)}`), ...extra];
+      if (!body.length) return;
+      if (body.join(", ").length < 60) lines.push(`  ${name}: { ${body.join(", ")} },`);
+      else lines.push(`  ${name}: {`, ...body.map((b) => `    ${b},`), "  },");
+    };
+    if (lay !== "pianoroll") {
+      const wf = changed("waveform").map((c) => `${c.key}: ${source(c, values.get(id(c))!)}`);
+      sub("tracks", "tracks", wf.length ? [`waveform: { ${wf.join(", ")} }`] : []);
+    }
+    if (lay !== "tracks") {
+      // our playground passes height 320 everywhere; the library default differs for "pianoroll"
+      const extra = lay === "pianoroll" && v("pianoRoll", "height") === 320 ? ["height: 320"] : [];
+      sub("pianoRoll", "pianoRoll", extra);
+    }
+    lines.push("});");
+    opts.code.innerHTML = highlight(lines.join("\n"));
+  }
+
+  mount();
+  renderCode();
+
+  return {
+    get widget() {
+      return mc;
+    },
+    async load(files, splitByChannel) {
+      const isMidi = (f: File) => /\.(mid|midi|kar|rmi)$/i.test(f.name);
+      const midi = files.find(isMidi);
+      const audio = files.filter((f) => !isMidi(f)).map((f) => ({ src: f, name: f.name.replace(/\.[^.]+$/, "") }));
+      sourceDesc = {
+        midi: midi ? JSON.stringify(midi.name) : audio.length ? "undefined" : '"media/band.mid"',
+        audio: audio.map((a) => `{ src: ${JSON.stringify(a.name)} }`),
+      };
+      renderCode();
+      await player.load({
+        midi: midi ?? (audio.length ? undefined : "./media/band.mid"),
+        audio,
+        title: midi?.name.replace(/\.[^.]+$/, "") ?? (audio.length ? "Audio" : "Band demo"),
+        parse: { splitBy: splitByChannel ? "channel" : "auto" },
+      });
+    },
+    setTheme(theme) {
+      mc?.setTheme(theme);
+    },
+  };
+}

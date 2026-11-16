@@ -1,4 +1,6 @@
-import { AudioEngine, createMidiCanvas, type LayoutName, type MidiCanvas, type ThemeInput } from "../src/index";
+import { AudioEngine, createMidiCanvas, type MidiCanvas, type ThemeInput } from "../src/index";
+import { createPlayground } from "./playground";
+import { highlightAll } from "./highlight";
 
 // One engine for the whole page, using the locally served soundfont.
 const engine = AudioEngine.configureShared({ soundFont: "./soundfonts/GeneralUserGS.sf3" });
@@ -8,6 +10,7 @@ engine.on("status", ({ status, message }) => {
 });
 
 const all: MidiCanvas[] = [];
+let currentTheme: ThemeInput = "dark";
 const BAR3 = (2 * 4 * 60) / 112; // 2 bars at 112 BPM
 
 // 1 — multi-track MIDI
@@ -118,54 +121,40 @@ for (const s of samples) {
   );
 }
 
-// Playground — drop your own files.
-let playground: MidiCanvas | null = null;
-let layout: LayoutName = "tracks";
+// Playground — interactive options explorer + drop your own files.
 let lastFiles: File[] = [];
-const isMidi = (f: File) => /\.(mid|midi|kar|rmi)$/i.test(f.name);
-
-function mountPlayground(files: File[]) {
+const splitEl = document.getElementById("split-channel") as HTMLInputElement;
+const playground = createPlayground({
+  panel: document.getElementById("pg-panel")!,
+  host: document.getElementById("demo-play")!,
+  code: document.getElementById("pg-code")!,
+  theme: () => currentTheme,
+  onMount: (mc, prev) => {
+    const i = prev ? all.indexOf(prev) : -1;
+    if (i >= 0) all.splice(i, 1);
+    all.push(mc);
+  },
+});
+const loadPlayground = (files: File[]) => {
   lastFiles = files;
-  playground?.destroy();
-  const idx = all.indexOf(playground!);
-  if (idx >= 0) all.splice(idx, 1);
-  const midi = files.find(isMidi);
-  const audio = files.filter((f) => !isMidi(f)).map((f) => ({ src: f, name: f.name.replace(/\.[^.]+$/, "") }));
-  playground = createMidiCanvas("#demo-play", {
-    midi: midi ?? (audio.length ? undefined : "./media/band.mid"),
-    audio,
-    title: midi?.name.replace(/\.[^.]+$/, "") ?? (audio.length ? "Audio" : "Band demo"),
-    layout,
-    theme: currentTheme,
-    parse: { splitBy: (document.getElementById("split-channel") as HTMLInputElement).checked ? "channel" : "auto" },
-    tracks: { maxHeight: 420 },
-  });
-  all.push(playground);
-}
+  void playground.load(files, splitEl.checked);
+};
 
 const drop = document.getElementById("drop")!;
 const input = document.getElementById("file-input") as HTMLInputElement;
 document.getElementById("browse")!.onclick = () => input.click();
-input.onchange = () => input.files?.length && mountPlayground([...input.files]);
+input.onchange = () => input.files?.length && loadPlayground([...input.files]);
 drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", (e) => {
   e.preventDefault();
   drop.classList.remove("over");
   const files = [...(e.dataTransfer?.files ?? [])];
-  if (files.length) mountPlayground(files);
+  if (files.length) loadPlayground(files);
 });
-document.querySelectorAll<HTMLButtonElement>("#layout-seg button").forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll("#layout-seg button").forEach((x) => x.classList.toggle("on", x === b));
-    layout = b.dataset.layout as LayoutName;
-    mountPlayground(lastFiles);
-  };
-});
-document.getElementById("split-channel")!.addEventListener("change", () => mountPlayground(lastFiles));
+splitEl.addEventListener("change", () => loadPlayground(lastFiles));
 
 // Theme switch.
-let currentTheme: ThemeInput = "dark";
 document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll("#theme-seg button").forEach((x) => x.classList.toggle("on", x === b));
@@ -175,7 +164,8 @@ document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((b) =>
   };
 });
 
-mountPlayground([]);
+loadPlayground([]);
+highlightAll();
 
 // Expose for console tinkering.
 Object.assign(window, { midicanvas: { all, engine } });

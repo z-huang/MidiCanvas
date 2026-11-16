@@ -73,7 +73,7 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   snapClipsToBars?: boolean;
   /** Clip label. Default: track name. */
   clipLabel?: (track: Track, clipIndex: number, clipCount: number) => string;
-  /** Clip title bar height. 0 hides it. Default 22. */
+  /** Clip title bar height. 0 hides it; too short for the text = a plain color strip. Default 22. */
   clipHeaderHeight?: number;
   /** Drum lane style. Default "dots". */
   drumStyle?: "dots" | "bars";
@@ -415,7 +415,7 @@ export class ArrangementView extends BaseView {
           roundRect(ctx, cx, y, cw, hh, [r, r, 0, 0]);
           ctx.fillStyle = color.base;
           ctx.fill();
-          if (cw > 24) {
+          if (cw > 24 && clip.label && hh >= Math.round(theme.fontSize * 1.08) + 2) {
             ctx.save();
             ctx.beginPath();
             ctx.rect(cx, y, cw - 4, hh);
