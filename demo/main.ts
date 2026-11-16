@@ -13,10 +13,7 @@ const all: MidiCanvas[] = [];
 let currentTheme: ThemeInput = "dark";
 const BAR3 = (2 * 4 * 60) / 112; // 2 bars at 112 BPM
 
-// 1 — multi-track MIDI
-all.push(createMidiCanvas("#demo-1", { midi: "./media/band.mid", title: "Band demo", layout: "tracks" }));
-
-// 2 — MIDI + audio
+// 1 — multi-track MIDI + audio
 all.push(
   createMidiCanvas("#demo-2", {
     midi: "./media/band.mid",
@@ -29,7 +26,7 @@ all.push(
   }),
 );
 
-// 3 — combined piano roll
+// 2 — combined piano roll
 all.push(
   createMidiCanvas("#demo-3", {
     midi: "./media/piano-generated.mid",
@@ -39,7 +36,7 @@ all.push(
   }),
 );
 
-// 4 — tracks + detail (reference screenshot layout)
+// 3 — tracks + detail (reference screenshot layout)
 all.push(
   createMidiCanvas("#demo-4", {
     midi: "./media/band.mid",

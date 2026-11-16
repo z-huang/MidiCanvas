@@ -25,13 +25,12 @@
     <div class="topbar">
       <div class="wrap topbar-inner">
         <nav class="toc">
-          <a href="#layout-1">1 · Multi-track</a>
-          <a href="#layout-2">2 · MIDI + audio</a>
-          <a href="#layout-3">3 · Combined piano roll</a>
-          <a href="#layout-4">Tracks + detail</a>
-          <a href="#grid-colors">Beat grid &amp; colors</a>
-          <a href="#results">Results grid</a>
-          <a href="#playground">Playground</a>
+          <a href="#layout-2">1 · Multi-track</a>
+          <a href="#layout-3">2 · Combined piano roll</a>
+          <a href="#layout-4">3 · Tracks + detail</a>
+          <a href="#grid-colors">4 · Beat grid &amp; colors</a>
+          <a href="#results">5 · Results grid</a>
+          <a href="#playground">6 · Playground</a>
         </nav>
         <div class="seg" id="theme-seg">
           <button data-theme="dark" class="on">Dark</button>
@@ -41,22 +40,10 @@
     </div>
 
     <main class="wrap">
-      <section id="layout-1">
-        <div class="sec-head">
-          <h2><span class="num">1</span> Multi-track MIDI — one row per track</h2>
-          <p>Each SMF track becomes a lane with a mini piano roll inside clips. Drums render as dots. Mute / solo / volume / pan work live. ⌘/ctrl + wheel to zoom, shift + wheel to scroll, click ruler to seek.</p>
-        </div>
-        <div class="demo" id="demo-1"></div>
-        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-1", {
-  midi: "media/band.mid",
-  layout: "tracks",
-});</code></pre></details>
-      </section>
-
       <section id="layout-2">
         <div class="sec-head">
-          <h2><span class="num">2</span> Multi-track MIDI + audio tracks</h2>
-          <p>Audio files get their own rows with waveforms and play in sync with the synth. Offsets let you place a stem anywhere on the timeline.</p>
+          <h2><span class="num">1</span> Multi-track MIDI + audio — one row per track</h2>
+          <p>Each SMF track becomes a lane with a mini piano roll inside clips; drums render as dots. Audio files get their own rows with waveforms and play in sync with the synth, and offsets let you place a stem anywhere on the timeline. Mute / solo / volume / pan work live. ⌘/ctrl + wheel to zoom, shift + wheel to scroll, click ruler to seek.</p>
         </div>
         <div class="demo" id="demo-2"></div>
         <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-2", {
@@ -72,7 +59,7 @@
 
       <section id="layout-3">
         <div class="sec-head">
-          <h2><span class="num">3</span> All tracks on one piano roll</h2>
+          <h2><span class="num">2</span> All tracks on one piano roll</h2>
           <p>Tracks are colored individually. Click a legend chip to mute, ⌥/alt-click to solo. Hover notes for pitch / velocity / timing; click keys to audition. ⌥/alt + wheel to change key height.</p>
         </div>
         <div class="demo" id="demo-3"></div>
@@ -85,7 +72,7 @@
 
       <section id="layout-4">
         <div class="sec-head">
-          <h2><span class="num">+</span> Tracks + detail piano roll</h2>
+          <h2><span class="num">3</span> Tracks + detail piano roll</h2>
           <p>The reference layout: click a track to inspect it below; switch to “All tracks” for the stacked view. Both panes share zoom &amp; scroll. Drag the right edge of the track headers to resize them.</p>
         </div>
         <div class="demo" id="demo-4"></div>
@@ -99,7 +86,7 @@
 
       <section id="grid-colors">
         <div class="sec-head">
-          <h2><span class="num">#</span> Custom beat grid &amp; track colors</h2>
+          <h2><span class="num">4</span> Custom beat grid &amp; track colors</h2>
           <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
         </div>
         <div class="controls">
@@ -136,7 +123,7 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
 
       <section id="results">
         <div class="sec-head">
-          <h2><span class="num">◎</span> Experiment results grid</h2>
+          <h2><span class="num">5</span> Experiment results grid</h2>
           <p>Many compact widgets on one page share a single audio engine and soundfont. Starting one pauses the others. Light customisation: no mixer, short lanes, velocity coloring.</p>
         </div>
         <div class="results" id="results-grid"></div>
@@ -153,7 +140,7 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
 
       <section id="playground">
         <div class="sec-head">
-          <h2><span class="num">⚙</span> Playground: try every option</h2>
+          <h2><span class="num">6</span> Playground: try every option</h2>
           <p>Each control on the right is a real option. Changes apply live (layout and transport remount the widget on the same player, so playback keeps going). The code below always shows the options you changed. Drop your own <code>.mid</code> and audio files (wav / mp3 / ogg / flac) to try them on your data.</p>
         </div>
         <div class="drop" id="drop">
