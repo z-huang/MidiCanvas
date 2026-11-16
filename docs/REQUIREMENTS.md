@@ -53,6 +53,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 
 ### Customisation & docs
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
+- ✅ **Export / download**: `"download"` transport item (direct single format or a format menu) and `exportSong` / `player.export` → WAV, MP3, Opus (offline render, mixer applied) or the MIDI file
 - ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`
 - ✅ docs: README, API.md, CUSTOMIZATION.md (recipes), THEMING.md, AGENTS.md, this file
 - ✅ Demo page showing every layout + results grid; separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)

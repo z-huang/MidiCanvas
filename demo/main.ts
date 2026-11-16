@@ -64,7 +64,7 @@ const gridDemo = createMidiCanvas("#demo-grid", {
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },
   transport: {
-    items: ["play", "stop", "time", "position", "tempo", "spacer", "follow", "fit"],
+    items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "follow", "fit", "download"],
     position: "top",
     tempoSource: "beats",
   },

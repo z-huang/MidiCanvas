@@ -10,6 +10,7 @@ Types are fully declared in TypeScript; your editor shows the same docs on hover
 - [PianoRollView](#pianorollview) (layout 3 / detail)
 - [Shared view options](#shared-view-options-baseviewoptions)
 - [TransportBar](#transportbar)
+- [Export](#export) (WAV / MP3 / Opus / MIDI)
 - [Viewport](#viewport)
 - [BeatGrid](#beatgrid) (custom beat / downbeat grids)
 - [Track colors](#track-colors)
@@ -77,6 +78,7 @@ Layout and behaviour:
 | `position` | `"corner" \| "top"` | `"corner"` | `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" layout. |
 | `tempoSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Where the `"tempo"` item reads the BPM. Change later with `mc.transport.tempoSource = …`. |
 | `title` | `string` | player title | Text of the `"title"` item. |
+| `download` | `TransportDownloadOptions` | all formats, menu | The `"download"` item; see [TransportBar](#transportbar). |
 
 ```ts
 createMidiCanvas(el, {
@@ -148,6 +150,7 @@ player.on("timeupdate", ({ time }) => …);
 | `soloOnly(id \| null)` | Exclusive solo (or clear). |
 | `isAudible(id)` | After mute/solo resolution. |
 | `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
+| `export(format, options?) → Promise<Blob>` | `"wav" \| "mp3" \| "opus" \| "midi"`; see [Export](#export). |
 | `destroy()` | |
 
 **Events** (`player.on(name, fn)` returns an unsubscribe function):
@@ -350,12 +353,56 @@ const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, c
 someEl.append(tb.el);
 ```
 
-`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "follow" | "zoomIn" | "zoomOut" | "fit"` or any `HTMLElement`.
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download"` or any `HTMLElement`.
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
 
 `"tempo"` shows the current BPM. `tempoSource` (default `"auto"`; settable later via `tb.tempoSource = …`) picks
 where it comes from: `"midi"` = MIDI tempo map, `"beats"` = spacing of the beat grid around the playhead, `"auto"` = beat grid if set, else MIDI.
 The item hides itself when the chosen source has no data (e.g. `"beats"` without a beat grid).
+
+`"download"` exports the song (see [Export](#export)). Configure it with `download` (`TransportDownloadOptions`):
+
+| field | type | default | description |
+|---|---|---|---|
+| `formats` | `ExportFormat[]` | `["wav","mp3","opus","midi"]` | One format: clicking exports it directly. Several: clicking opens a menu (formats that don't apply, e.g. MIDI with audio only, are disabled). |
+| `fileName` | `string \| (format, player) => string` | player title | Download file name; the format's extension is added (an existing `.wav`/`.mp3`/`.mid`… is replaced), characters invalid in file names become `_`. A function picks it per export. Change later with `tb.downloadFileName = …` (`mc.transport.downloadFileName`). |
+| `exportOptions` | `ExportOptions` (minus `onProgress` / `signal`) | – | Sample rate, bitrates, tail, mixer… |
+| `onExport` | `(blob, fileName, format) => void` | browser download | Receive the file instead (e.g. to upload it). |
+
+Progress shows in the `"status"` item (if present) and the button tooltip. `tb.download(format)` runs an export programmatically.
+
+```ts
+createMidiCanvas(el, { midi, transport: { items: ["play", "stop", "time", "spacer", "download"], download: { formats: ["mp3"] } } }); // one click → .mp3
+createMidiCanvas(el, { midi, transport: { items: [..., "download"], download: { fileName: "sample-042" } } });        // sample-042.wav / .mp3 / …
+createMidiCanvas(el, { midi, transport: { items: [..., "download"], download: { fileName: (fmt, p) => `${p.title}-${fmt}` } } });
+```
+
+---
+
+## Export
+
+`exportSong(player, format, options?) → Promise<Blob>` (also `player.export(format, options?)`).
+
+- `"midi"`: the loaded MIDI file, unchanged.
+- `"wav"` (16-bit PCM), `"mp3"` (lamejs, loaded lazily), `"opus"` (Ogg Opus via WebCodecs `AudioEncoder`; throws where unsupported):
+  an offline, faster-than-realtime render of the MIDI with the engine's soundfont plus all audio tracks at their offsets.
+  Always at playback rate 1, without loop.
+
+`ExportOptions`, all optional:
+
+| field | default | description |
+|---|---|---|
+| `sampleRate` | `44100` | WAV / MP3 rate. Opus is always 48000. |
+| `tail` | `1` | Seconds rendered after the end (release / reverb). |
+| `useMixer` | `true` | Apply current mute / solo / gain / pan. |
+| `normalize` | `false` | Scale the peak to -0.1 dBFS. The mix is always scaled down if it would clip. |
+| `mp3Bitrate` | `192` | kbps. |
+| `opusBitrate` | `128000` | bits/s. |
+| `onProgress` | – | `(fraction 0…1) => void`. |
+| `signal` | – | `AbortSignal` to cancel. |
+
+Lower level: `renderMix(player, options) → [left, right]` (Float32Array), `encodeWav(left, right, sampleRate)`,
+`downloadBlob(blob, fileName)`, `exportFileName(player, format, base?)`, `EXPORT_FORMATS`, `EXPORT_FORMAT_LABELS`.
 
 ---
 

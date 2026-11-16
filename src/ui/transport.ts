@@ -2,6 +2,7 @@ import type { Player, TempoSource } from "../core/player";
 import type { Unsubscribe } from "../core/emitter";
 import type { FollowMode, Viewport } from "./viewport";
 import { formatTime, h, icons } from "./canvas";
+import { downloadBlob, EXPORT_FORMAT_LABELS, EXPORT_FORMATS, exportFileName, exportSong, type ExportFormat, type ExportOptions } from "../core/export";
 
 /** Built-in transport items. */
 export type TransportItem =
@@ -18,7 +19,27 @@ export type TransportItem =
   | "follow"
   | "zoomIn"
   | "zoomOut"
-  | "fit";
+  | "fit"
+  | "download";
+
+/** Options of the `"download"` transport item. */
+export interface TransportDownloadOptions {
+  /**
+   * Formats offered. One format: the button exports it directly. Several: the button opens a menu.
+   * Default `["wav", "mp3", "opus", "midi"]`.
+   */
+  formats?: ExportFormat[];
+  /**
+   * Download file name. A string is the name without extension (the format's extension is added; a
+   * `.wav`/`.mp3`/`.mid`… already on it is replaced). A function gets the format and player and returns
+   * the name the same way. Default: the player title. Change later with {@link TransportBar.downloadFileName}.
+   */
+  fileName?: string | ((format: ExportFormat, player: Player) => string);
+  /** Render / encoder options (sample rate, bitrates, tail, mixer…). See {@link ExportOptions}. */
+  exportOptions?: Omit<ExportOptions, "onProgress" | "signal">;
+  /** Called with the file instead of downloading it (e.g. to upload it). Default: browser download. */
+  onExport?: (blob: Blob, fileName: string, format: ExportFormat) => void;
+}
 
 export interface TransportOptions {
   player: Player;
@@ -38,6 +59,8 @@ export interface TransportOptions {
    * or `"auto"` (beat grid if set, else MIDI). Hidden when the source has no data. Default "auto".
    */
   tempoSource?: TempoSource;
+  /** Formats and behaviour of the `"download"` item. */
+  download?: TransportDownloadOptions;
 }
 
 /** Default transport layout. */
@@ -56,6 +79,9 @@ export class TransportBar {
   private followBtn?: HTMLButtonElement;
   private lastFollow: FollowMode = "anchor";
   private loopBtn?: HTMLButtonElement;
+  private downloadBtn?: HTMLButtonElement;
+  private exporting = false;
+  private closeMenu?: () => void;
 
   constructor(private opts: TransportOptions) {
     const p = opts.player;
@@ -110,6 +136,15 @@ export class TransportBar {
         case "fit":
           if (vp) this.el.append(btn(icons.fit, "Zoom to fit", () => vp.fit()));
           break;
+        case "download": {
+          const formats = this.downloadFormats;
+          const single = formats.length === 1;
+          const label = single ? `Download ${EXPORT_FORMAT_LABELS[formats[0]]}` : "Download…";
+          this.downloadBtn = btn(icons.download, label, () => (single ? void this.download(formats[0]) : this.toggleMenu()));
+          if (!single) this.downloadBtn.setAttribute("aria-haspopup", "menu");
+          this.el.append(this.downloadBtn);
+          break;
+        }
       }
     }
     this.subs.push(
@@ -156,6 +191,121 @@ export class TransportBar {
     this.refresh();
   }
 
+  private get downloadFormats(): ExportFormat[] {
+    const f = this.opts.download?.formats;
+    return f?.length ? f : EXPORT_FORMATS;
+  }
+
+  /** File name of the `"download"` item (see {@link TransportDownloadOptions.fileName}). `undefined` = player title. */
+  get downloadFileName(): TransportDownloadOptions["fileName"] {
+    return this.opts.download?.fileName;
+  }
+  set downloadFileName(name: TransportDownloadOptions["fileName"]) {
+    this.opts.download = { ...this.opts.download, fileName: name };
+  }
+
+  /** Whether `format` can be exported from what is loaded. */
+  private canExport(format: ExportFormat): boolean {
+    const p = this.opts.player;
+    return format === "midi" ? !!p.song : p.tracks.length > 0;
+  }
+
+  /**
+   * Export the loaded song as `format` and hand it to `download.onExport` (default: a browser download).
+   * This is what the `"download"` item runs; call it to trigger an export programmatically.
+   */
+  async download(format: ExportFormat): Promise<void> {
+    if (this.exporting || !this.canExport(format)) return;
+    const p = this.opts.player;
+    const cfg = this.opts.download ?? {};
+    this.exporting = true;
+    this.downloadBtn?.classList.add("mc-busy");
+    const label = EXPORT_FORMAT_LABELS[format];
+    const btnTitle = this.downloadBtn?.title ?? "";
+    // Progress goes to the "status" item when present, and to the button tooltip either way.
+    const progress = (text: string) => {
+      this.setStatus(text, false);
+      if (this.downloadBtn) this.downloadBtn.title = text;
+    };
+    progress(`Exporting ${label}…`);
+    try {
+      const blob = await exportSong(p, format, {
+        ...cfg.exportOptions,
+        onProgress: (f) => progress(`Exporting ${label}… ${Math.round(f * 100)}%`),
+      });
+      const fn = cfg.fileName;
+      const name = exportFileName(p, format, typeof fn === "function" ? fn(format, p) : fn);
+      (cfg.onExport ?? downloadBlob)(blob, name, format);
+      this.setStatus("", false);
+    } catch (error) {
+      this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midicanvas\] /, ""), true);
+    } finally {
+      this.exporting = false;
+      if (this.downloadBtn) this.downloadBtn.title = btnTitle;
+      this.downloadBtn?.classList.remove("mc-busy");
+    }
+  }
+
+  private toggleMenu(): void {
+    if (this.closeMenu) return this.closeMenu();
+    const anchor = this.downloadBtn;
+    if (!anchor || this.exporting) return;
+    const menu = h("div", { class: "mc-menu", attrs: { role: "menu" } });
+    // The menu lives in <body>; carry over the theme variables from where the button sits.
+    const cs = getComputedStyle(anchor);
+    for (const v of ["--mc-panel", "--mc-text", "--mc-text-dim", "--mc-border", "--mc-radius", "--mc-font", "--mc-font-size", "--mc-accent"]) {
+      const val = cs.getPropertyValue(v);
+      if (val) menu.style.setProperty(v, val);
+    }
+    menu.append(h("div", { class: "mc-menu-label" }, ["Download as"]));
+    for (const f of this.downloadFormats) {
+      const item = h("button", { class: "mc-menu-item", attrs: { type: "button", role: "menuitem" } }, [EXPORT_FORMAT_LABELS[f]]) as HTMLButtonElement;
+      item.disabled = !this.canExport(f);
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        close();
+        void this.download(f);
+      });
+      menu.append(item);
+    }
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect();
+    const pad = 8, mw = menu.offsetWidth, mh = menu.offsetHeight;
+    let top = r.bottom + 4;
+    if (top + mh > window.innerHeight - pad) top = r.top - mh - 4;
+    menu.style.left = Math.max(pad, Math.min(r.right - mw, window.innerWidth - mw - pad)) + "px";
+    menu.style.top = Math.max(pad, top) + "px";
+    anchor.classList.add("mc-on");
+    (menu.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus();
+
+    const onDown = (e: PointerEvent) => {
+      if (!menu.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(); anchor.focus(); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        const i = items.indexOf(document.activeElement as HTMLButtonElement);
+        items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      }
+    };
+    const close = () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+      menu.remove();
+      anchor.classList.remove("mc-on");
+      this.closeMenu = undefined;
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    this.closeMenu = close;
+  }
+
   /** Re-sync button states. */
   refresh(): void {
     const p = this.opts.player;
@@ -171,6 +321,7 @@ export class TransportBar {
   }
 
   destroy(): void {
+    this.closeMenu?.();
     this.subs.forEach((u) => u());
     this.el.remove();
   }

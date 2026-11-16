@@ -23,7 +23,7 @@ interface Ctl {
 }
 
 /** All built-in transport items, in the order the playground lays them out. */
-const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "follow", "zoomIn", "zoomOut", "fit"] as const;
+const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "follow", "zoomIn", "zoomOut", "fit", "download"] as const;
 
 const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[]; ctls: Ctl[] }[] = [
   {

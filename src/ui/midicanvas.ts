@@ -4,7 +4,7 @@ import type { MidiTrackData } from "../core/midi";
 import type { BeatGridInput } from "../core/beatgrid";
 import { ArrangementView, type ArrangementViewOptions } from "./arrangement";
 import { PianoRollView, type PianoRollViewOptions } from "./pianoroll";
-import { TransportBar, type TransportItem } from "./transport";
+import { TransportBar, type TransportDownloadOptions, type TransportItem } from "./transport";
 import { Viewport, type FollowMode } from "./viewport";
 import { applyThemeVars, resolveTheme, type Theme, type ThemeInput, type TrackColor } from "./theme";
 import { injectStyles } from "./styles";
@@ -35,6 +35,8 @@ export interface TransportConfig {
   tempoSource?: TempoSource;
   /** Text of the `"title"` item. Default: player title. */
   title?: string;
+  /** Formats / behaviour of the `"download"` item (one format = direct export, several = a menu). */
+  download?: TransportDownloadOptions;
 }
 
 /** Options for {@link MidiCanvas} / {@link createMidiCanvas}. */
@@ -171,6 +173,7 @@ export class MidiCanvas {
         items: cfg.items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]),
         tempoSource: cfg.tempoSource,
         title: cfg.title,
+        download: cfg.download,
       });
     }
     this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });

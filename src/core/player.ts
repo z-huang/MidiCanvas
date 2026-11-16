@@ -3,6 +3,7 @@ import { Emitter } from "./emitter";
 import { decodeAudio, loadBinary, Peaks, sourceName, type BinarySource } from "./audio";
 import { parseMidi, type MidiSong, type MidiTrackData, type ParseMidiOptions } from "./midi";
 import { TempoMap } from "./tempo";
+import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
 import type { TrackColor } from "../ui/theme";
 
@@ -490,12 +491,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     return anySolo ? m.solo : !m.muted;
   }
 
-  /** Push mixer state to the synth channels and audio nodes. */
-  private applyMixer() {
-    const engine = this.engine;
-    if (!engine.isOwner(this) || !engine.synth) return;
-    const synth = engine.synth;
-    // A channel is muted only if every lane using it is inaudible.
+  /**
+   * Resolved per-synth-channel mixer state (a channel is muted only if every lane using it is inaudible;
+   * gain/pan are averaged over its lanes). Used for playback and offline export.
+   */
+  channelMix(): Map<number, { muted: boolean; gain: number; pan: number }> {
     const chState = new Map<number, { audible: boolean; gain: number; pan: number; n: number }>();
     for (const t of this.tracks) {
       if (t.kind !== "midi") continue;
@@ -510,12 +510,28 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         chState.set(ch, s);
       }
     }
-    for (const [ch, s] of chState) {
+    const out = new Map<number, { muted: boolean; gain: number; pan: number }>();
+    for (const [ch, s] of chState) out.set(ch, { muted: !s.audible, gain: s.gain / s.n, pan: s.pan / s.n });
+    return out;
+  }
+
+  /** Linear gain of an audio track after mute/solo resolution. */
+  audioGain(trackId: string): number {
+    const m = this.mixer.get(trackId);
+    return m && this.isAudible(trackId) ? dbToGain(m.gainDb) : 0;
+  }
+
+  /** Push mixer state to the synth channels and audio nodes. */
+  private applyMixer() {
+    const engine = this.engine;
+    if (!engine.isOwner(this) || !engine.synth) return;
+    const synth = engine.synth;
+    for (const [ch, s] of this.channelMix()) {
       while (synth.midiChannels.length <= ch) synth.addNewChannel();
       const c = synth.midiChannels[ch];
-      c.setSystemParameter("isMuted", !s.audible);
-      c.setSystemParameter("gain", s.gain / s.n);
-      c.setSystemParameter("pan", s.pan / s.n);
+      c.setSystemParameter("isMuted", s.muted);
+      c.setSystemParameter("gain", s.gain);
+      c.setSystemParameter("pan", s.pan);
     }
     for (const t of this.tracks) {
       if (t.kind !== "audio") continue;
@@ -523,7 +539,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       if (!nodes) continue;
       const m = this.mixer.get(t.id)!;
       const ctx = engine.context!;
-      nodes.gain.gain.setTargetAtTime(this.isAudible(t.id) ? dbToGain(m.gainDb) : 0, ctx.currentTime, 0.01);
+      nodes.gain.gain.setTargetAtTime(this.audioGain(t.id), ctx.currentTime, 0.01);
       nodes.pan.pan.setTargetAtTime(m.pan, ctx.currentTime, 0.01);
     }
   }
@@ -543,6 +559,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     } else {
       this.engine.previewNote(t?.channels[0] ?? 0, pitch, velocity);
     }
+  }
+
+  /** Export as WAV / MP3 / Opus (offline render of MIDI + audio tracks) or the MIDI file. See {@link exportSong}. */
+  export(format: ExportFormat, options?: ExportOptions): Promise<Blob> {
+    return exportSong(this, format, options);
   }
 
   /** Stop playback, release the engine and drop listeners. */

@@ -12,7 +12,12 @@
       "import": "./dist/midicanvas.js"
     }
   },
-  "files": ["dist", "docs", "README.md", "AGENTS.md"],
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "AGENTS.md"
+  ],
   "sideEffects": false,
   "scripts": {
     "dev": "vite --config vite.demo.config.ts",
@@ -21,9 +26,18 @@
     "typecheck": "tsc --noEmit",
     "gen:demo-media": "node scripts/gen-demo-media.mjs"
   },
-  "keywords": ["midi", "piano-roll", "waveform", "spessasynth", "soundfont", "visualization", "music-generation"],
+  "keywords": [
+    "midi",
+    "piano-roll",
+    "waveform",
+    "spessasynth",
+    "soundfont",
+    "visualization",
+    "music-generation"
+  ],
   "license": "MIT",
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "spessasynth_core": "^4.4.10",
     "spessasynth_lib": "^4.4.8"
   },

@@ -12,6 +12,13 @@ const CSS = /* css */ `
 .mc-btn.mc-on{color:var(--mc-accent);opacity:1}
 .mc-btn-play{background:rgba(127,127,127,.14)}
 .mc-btn svg{display:block}
+.mc-btn.mc-busy{opacity:.5;cursor:progress;animation:mc-pulse 1s ease-in-out infinite alternate}
+@keyframes mc-pulse{to{opacity:.25}}
+.mc-menu{position:fixed;z-index:2147483000;min-width:132px;padding:4px;display:flex;flex-direction:column;background:var(--mc-panel,#1e1f24);color:var(--mc-text,#e8e8ea);font-family:var(--mc-font,system-ui,sans-serif);font-size:var(--mc-font-size,13px);border:1px solid var(--mc-border,rgba(127,127,127,.3));border-radius:calc(var(--mc-radius,6px) * 1.5);box-shadow:0 10px 30px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none;animation:mc-cp-in .12s ease-out}
+.mc-menu-label{padding:4px 10px 6px;color:var(--mc-text-dim,#9a9aa2);font-size:.85em}
+.mc-menu-item{display:block;width:100%;text-align:left;padding:6px 10px;border:0;border-radius:var(--mc-radius,6px);background:transparent;color:inherit;font:inherit;cursor:pointer;outline:none}
+.mc-menu-item:hover,.mc-menu-item:focus-visible{background:rgba(127,127,127,.18)}
+.mc-menu-item:disabled{opacity:.4;cursor:default;background:transparent}
 .mc-time{font-variant-numeric:tabular-nums;color:var(--mc-text-dim);white-space:nowrap;padding:0 6px}
 .mc-time b{color:var(--mc-text);font-weight:500}
 .mc-status{color:var(--mc-text-dim);font-size:.9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -10,7 +10,7 @@ export default defineConfig({
       fileName: () => "midicanvas.js",
     },
     rollupOptions: {
-      external: (id) => id === "spessasynth_lib" || id === "spessasynth_core",
+      external: (id) => id === "spessasynth_lib" || id === "spessasynth_core" || id === "@breezystack/lamejs",
     },
     sourcemap: true,
     emptyOutDir: true,
