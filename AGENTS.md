@@ -23,6 +23,7 @@ src/
     view.ts             BaseView: theme, viewport wiring, wheel zoom/scroll, click-to-seek, redraw loop
     arrangement.ts      ArrangementView (rows: header DOM + lane canvas; clips, notes, waveforms)
     pianoroll.ts        PianoRollView (keyboard, grid, notes, active overlay, legend, tooltip)
+    fallingnotes.ts     FallingNotesView (Synthesia style: horizontal keyboard, notes fall onto it)
     transport.ts        TransportBar
     midicanvas.ts       MidiCanvas / createMidiCanvas: layout presets that compose the above
     viewport.ts         Viewport: shared zoom/scroll/follow
@@ -43,6 +44,8 @@ docs/                   REQUIREMENTS.md (feature/status tracking: update it when
   active notes) in `drawFrame(time)`. Call `invalidate()` after changing state.
 - New options: add them to the options interface with a JSDoc comment stating the default, read them with
   `this.opts.x ?? default`, and document them in docs/API.md (+ a recipe if useful).
+- If an option does nothing (or behaves differently) in some layout, say so in its JSDoc and in the
+  "Options by layout" table in docs/API.md. Keep that table current when adding a layout.
 - Musical positions go through `Player.positionAt / barStart / barEnd / hasBars`, which prefer the
   `beatGrid` over the tempo map. Don't call `tempoMap.positionAt` directly from views.
 - Track colors go through `BaseView.colorOf` → `trackColorOf` (function → track.color → trackColors → palette).

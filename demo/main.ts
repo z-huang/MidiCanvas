@@ -40,6 +40,16 @@ all.push(
   }),
 );
 
+// 4 — falling notes (Synthesia style)
+all.push(
+  createMidiCanvas("#demo-falling", {
+    midi: "./media/piano-generated.mid",
+    title: "Model sample #042",
+    layout: "falling",
+    falling: { height: 420, lookahead: 3 },
+  }),
+);
+
 // Custom beat grid & colors. Simulated beat-tracker output for a rubato performance:
 // the MIDI is at a steady 96 BPM, but the "performed" beats drift (slow start, push in the middle).
 // We warp the MIDI timing on the grid only, so it is visibly different from the tempo-map grid.

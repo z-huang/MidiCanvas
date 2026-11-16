@@ -9,6 +9,7 @@ export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type TransportCon
 // Views
 export { ArrangementView, type ArrangementViewOptions, type ClipMode, type Clip, type LaneDrawContext, type HeaderRenderContext } from "./ui/arrangement";
 export { PianoRollView, type PianoRollViewOptions } from "./ui/pianoroll";
+export { FallingNotesView, type FallingNotesViewOptions } from "./ui/fallingnotes";
 export { TransportBar, DEFAULT_TRANSPORT_ITEMS, type TransportOptions, type TransportItem, type TransportDownloadOptions } from "./ui/transport";
 export { BaseView, trackColorOf, type BaseViewOptions, type TrackColorMap } from "./ui/view";
 export { Viewport, type ViewportOptions, type FollowMode } from "./ui/viewport";

@@ -101,6 +101,11 @@ const CSS = /* css */ `
 .mc-pr-keys{flex:none;position:relative;cursor:pointer;border-right:1px solid var(--mc-border)}
 .mc-pr-grid{position:relative;flex:1;min-width:0}
 .mc-pr-grid canvas,.mc-pr-keys canvas{position:absolute;left:0;top:0;display:block}
+.mc-fall{position:relative;display:flex;flex-direction:column;background:var(--mc-lane)}
+.mc-fall-body{position:relative;display:flex;flex-direction:column;flex:none;overflow:hidden}
+.mc-fall-area,.mc-fall-keys{position:relative;flex:none}
+.mc-fall-keys{cursor:pointer}
+.mc-fall-area canvas,.mc-fall-keys canvas{position:absolute;left:0;top:0;display:block}
 .mc-legend{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-top:1px solid var(--mc-border);background:var(--mc-panel)}
 .mc-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 7px;border-radius:999px;background:rgba(127,127,127,.12);cursor:pointer;border:1px solid transparent;font-size:.95em;transition:opacity .12s,background-color .2s}
 .mc-chip i{width:10px;height:10px;border-radius:3px;display:block}

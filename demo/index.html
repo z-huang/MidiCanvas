@@ -29,8 +29,9 @@
           <a href="#layout-2">1 · Multi-track</a>
           <a href="#layout-3">2 · Combined piano roll</a>
           <a href="#layout-4">3 · Tracks + detail</a>
-          <a href="#grid-colors">4 · Beat grid &amp; colors</a>
-          <a href="#results">5 · Results grid</a>
+          <a href="#layout-falling">4 · Falling notes</a>
+          <a href="#grid-colors">5 · Beat grid &amp; colors</a>
+          <a href="#results">6 · Results grid</a>
           <a href="./playground.html" class="toc-out">Playground →</a>
         </nav>
         <div class="seg" id="theme-seg">
@@ -85,9 +86,22 @@
 });</code></pre></details>
       </section>
 
+      <section id="layout-falling">
+        <div class="sec-head">
+          <h2><span class="num">4</span> Falling notes</h2>
+          <p>Synthesia-style: notes fall onto a horizontal keyboard and light up the keys they hit. Wheel to scrub, ⌘/ctrl + wheel (or +/−) to change the fall speed, click keys to audition.</p>
+        </div>
+        <div class="demo" id="demo-falling"></div>
+        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-falling", {
+  midi: "media/piano-generated.mid",
+  layout: "falling",
+  falling: { height: 420, lookahead: 3 },
+});</code></pre></details>
+      </section>
+
       <section id="grid-colors">
         <div class="sec-head">
-          <h2><span class="num">4</span> Custom beat grid &amp; track colors</h2>
+          <h2><span class="num">5</span> Custom beat grid &amp; track colors</h2>
           <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. The transport tempo can also read from the given beats or the MIDI tempo map (<code>transport.tempoSource</code>). Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
         </div>
         <div class="controls">
@@ -134,7 +148,7 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
 
       <section id="results">
         <div class="sec-head">
-          <h2><span class="num">5</span> Experiment results grid</h2>
+          <h2><span class="num">6</span> Experiment results grid</h2>
           <p>Many compact widgets on one page share a single audio engine and soundfont. Starting one pauses the others. Light customisation: no mixer, short lanes, velocity coloring.</p>
         </div>
         <div class="results" id="results-grid"></div>

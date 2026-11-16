@@ -3,7 +3,7 @@
 import { createMidiCanvas, DEFAULT_TRANSPORT_ITEMS, Player, type LayoutName, type MidiCanvas, type ThemeInput, type Track } from "../src/index";
 import { highlight } from "./highlight";
 
-type Scope = "root" | "transport" | "tracks" | "pianoRoll" | "waveform";
+type Scope = "root" | "transport" | "tracks" | "pianoRoll" | "waveform" | "falling";
 type Value = string | number | boolean;
 interface Ctl {
   key: string;
@@ -20,7 +20,13 @@ interface Ctl {
   remount?: boolean;
   /** at its default value, leave the option unset so the library picks automatically */
   autoAtDefault?: boolean;
+  /** layouts where the option has an effect (greyed out in the others); default: all */
+  layouts?: LayoutName[];
 }
+
+const NOT_FALLING: LayoutName[] = ["tracks", "pianoroll", "tracks+pianoroll"];
+/** Transport items the "falling" layout leaves out (they act on the horizontal viewport). */
+const FALLING_HIDDEN_ITEMS = new Set(["follow", "zoomIn", "zoomOut", "fit"]);
 
 /** All built-in transport items, in the order the playground lays them out. */
 const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "follow", "zoomIn", "zoomOut", "fit", "download"] as const;
@@ -30,16 +36,16 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     title: "General",
     scope: "general",
     ctls: [
-      { key: "layout", label: "layout", scope: "root", def: "tracks", remount: true, options: { tracks: "tracks", pianoroll: "pianoroll", "tracks+pianoroll": "tracks+pianoroll" } },
+      { key: "layout", label: "layout", scope: "root", def: "tracks", remount: true, options: { tracks: "tracks", pianoroll: "pianoroll", "tracks+pianoroll": "tracks+pianoroll", falling: "falling" } },
       { key: "transport", label: "transport", scope: "root", def: true, remount: true },
       { key: "timeUnit", label: "timeUnit", scope: "root", def: "auto", options: { auto: "auto", bars: "bars", seconds: "seconds" } },
       { key: "showRuler", label: "showRuler", scope: "root", def: true },
       { key: "showGrid", label: "showGrid", scope: "root", def: true },
       { key: "gridDetail", label: "gridDetail", scope: "root", def: "sub", options: { bar: "bar", beat: "beat", sub: "sub" } },
       { key: "gridSubdivision", label: "gridSubdivision", scope: "root", def: 4, range: [1, 8, 1], hint: "max grid lines per beat" },
-      { key: "follow", label: "follow", scope: "root", def: "anchor", options: { anchor: "anchor", page: "page", center: "center", off: "off" } },
-      { key: "followAnchor", label: "followAnchor", scope: "root", def: 0.25, range: [0, 1, 0.05], hint: "follow: anchor" },
-      { key: "followCatchUp", label: "followCatchUp", scope: "root", def: 1, range: [0.05, 3, 0.05], hint: "follow: anchor" },
+      { key: "follow", label: "follow", scope: "root", def: "anchor", options: { anchor: "anchor", page: "page", center: "center", off: "off" }, layouts: NOT_FALLING },
+      { key: "followAnchor", label: "followAnchor", scope: "root", def: 0.25, range: [0, 1, 0.05], hint: "follow: anchor", layouts: NOT_FALLING },
+      { key: "followCatchUp", label: "followCatchUp", scope: "root", def: 1, range: [0.05, 3, 0.05], hint: "follow: anchor", layouts: NOT_FALLING },
       { key: "loop", label: "loop", scope: "root", def: false },
       { key: "wheelZoom", label: "wheelZoom", scope: "root", def: "modifier", options: { modifier: "modifier", always: "always", off: "off" } },
       { key: "colorPicker", label: "colorPicker", scope: "root", def: true },
@@ -50,7 +56,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     scope: "transport",
     ctls: [
       { key: "items", label: "items", scope: "transport", def: "default", remount: true, chips: TRANSPORT_ITEMS, hint: "click to toggle; shown in this order" },
-      { key: "position", label: "position", scope: "transport", def: "corner", remount: true, options: { corner: "corner", top: "top" }, hint: "corner falls back to top without ruler / headers" },
+      { key: "position", label: "position", scope: "transport", def: "corner", remount: true, options: { corner: "corner", top: "top" }, hint: "corner falls back to top without ruler / headers", layouts: ["tracks", "tracks+pianoroll"] },
       { key: "tempoSource", label: "tempoSource", scope: "transport", def: "auto", remount: true, options: { auto: "auto", midi: "midi", beats: "beats" }, hint: "\"tempo\" item" },
     ],
   },
@@ -112,6 +118,28 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "rulerHeight", label: "rulerHeight", scope: "pianoRoll", def: 34, range: [16, 48, 1] },
     ],
   },
+  {
+    title: "Falling notes",
+    scope: "falling",
+    layouts: ["falling"],
+    ctls: [
+      { key: "height", label: "height", scope: "falling", def: 440, range: [200, 800, 10] },
+      { key: "lookahead", label: "lookahead", scope: "falling", def: 3, range: [0.5, 10, 0.25], hint: "seconds visible above the keys" },
+      { key: "keyboardHeight", label: "keyboardHeight", scope: "falling", def: 90, range: [30, 200, 2], autoAtDefault: true, hint: "untouched: auto" },
+      { key: "keyRange", label: "keyRange", scope: "falling", def: "auto", options: { auto: "auto", full: "full" } },
+      { key: "colorBy", label: "colorBy", scope: "falling", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
+      { key: "velocityOpacity", label: "velocityOpacity", scope: "falling", def: false },
+      { key: "keyLabels", label: "keyLabels", scope: "falling", def: "c", options: { c: "c", none: "none" } },
+      { key: "middleCOctave", label: "middleCOctave", scope: "falling", def: 4, range: [3, 5, 1] },
+      { key: "noteRadius", label: "noteRadius", scope: "falling", def: 4, range: [0, 10, 0.5] },
+      { key: "noteOutline", label: "noteOutline", scope: "falling", def: true },
+      { key: "highlightActive", label: "highlightActive", scope: "falling", def: true },
+      { key: "hitGlow", label: "hitGlow", scope: "falling", def: true },
+      { key: "hideDrums", label: "hideDrums", scope: "falling", def: false },
+      { key: "dimInaudible", label: "dimInaudible", scope: "falling", def: true },
+      { key: "showLegend", label: "showLegend", scope: "falling", def: "auto", options: { auto: "auto", true: "true", false: "false" } },
+    ],
+  },
 ];
 
 const ALL = GROUPS.flatMap((g) => g.ctls);
@@ -128,7 +156,9 @@ const CLIP_LABELS: Record<string, { fn: (t: Track, i: number, n: number) => stri
 /** Effective transport items for a `transport.items` value ("default" = the layout's default). */
 function transportItems(val: Value): string[] {
   if (val !== "default") return String(val).split(",").filter(Boolean);
-  return v("root", "layout") === "pianoroll" ? [...DEFAULT_TRANSPORT_ITEMS] : ["play", "stop", "time", "spacer", "fit"];
+  const lay = v("root", "layout");
+  if (lay === "falling") return ["play", "stop", "time", "position", "title", "status"];
+  return lay === "pianoroll" ? [...DEFAULT_TRANSPORT_ITEMS] : ["play", "stop", "time", "spacer", "fit"];
 }
 
 function runtime(c: Ctl, val: Value): unknown {
@@ -197,6 +227,7 @@ export function createPlayground(opts: {
       colorPicker: root.colorPicker as boolean,
       tracks: { maxHeight: TRACKS_MAX, emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
       pianoRoll: scopeObject("pianoRoll"),
+      falling: scopeObject("falling"),
     });
     player.loop = root.loop as boolean;
     fitTracks();
@@ -274,6 +305,9 @@ export function createPlayground(opts: {
         mc.pianoRoll?.update({ [c.key]: val });
         if (c.key === "height") fitTracks();
         break;
+      case "falling":
+        mc.falling?.update({ [c.key]: val });
+        break;
     }
   }
 
@@ -288,6 +322,8 @@ export function createPlayground(opts: {
 
   // ----- panel -----
   const inputs = new Map<string, { set: (val: Value) => void; row: HTMLElement }>();
+  /** Transport item chips, to hide the ones the current layout leaves out. */
+  const itemChips = new Map<string, HTMLElement>();
   const groupEls: { el: HTMLElement; layouts?: LayoutName[] }[] = [];
 
   function onChange(c: Ctl, val: Value) {
@@ -369,6 +405,7 @@ export function createPlayground(opts: {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = item;
+        itemChips.set(item, b);
         b.onclick = (e) => {
           e.preventDefault();
           const cur = new Set(transportItems(values.get(id(c))!));
@@ -431,6 +468,13 @@ export function createPlayground(opts: {
     // "default" transport items depend on the layout
     for (const c of ALL) if (c.chips) inputs.get(id(c))?.set(values.get(id(c))!);
     for (const g of groupEls) g.el.classList.toggle("inactive", !!g.layouts && !g.layouts.includes(layout()));
+    for (const c of ALL) {
+      const off = !!c.layouts && !c.layouts.includes(layout());
+      const row = inputs.get(id(c))!.row;
+      row.classList.toggle("inactive", off);
+      row.title = off ? `No effect in the "${layout()}" layout` : "";
+    }
+    for (const [item, chip] of itemChips) chip.hidden = layout() === "falling" && FALLING_HIDDEN_ITEMS.has(item);
   }
 
   // ----- code -----
@@ -450,11 +494,12 @@ export function createPlayground(opts: {
       else lines.push(`  ${name}: {`, ...body.map((b) => `    ${b},`), "  },");
     };
     if (v("root", "transport")) sub("transport", "transport");
-    if (lay !== "pianoroll") {
+    if (lay === "falling") sub("falling", "falling");
+    else if (lay !== "pianoroll") {
       const wf = changed("waveform").map((c) => `${c.key}: ${source(c, values.get(id(c))!)}`);
       sub("tracks", "tracks", wf.length ? [`waveform: { ${wf.join(", ")} }`] : []);
     }
-    if (lay !== "tracks") {
+    if (lay !== "tracks" && lay !== "falling") {
       // the playground default (480) differs from the library defaults (380 / 320), so always show it
       const extra = v("pianoRoll", "height") === 480 ? [`height: ${layout() === "tracks+pianoroll" ? fittedPrHeight : 480}`] : [];
       sub("pianoRoll", "pianoRoll", extra);

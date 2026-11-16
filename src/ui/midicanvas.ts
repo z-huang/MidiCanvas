@@ -4,6 +4,7 @@ import type { MidiTrackData } from "../core/midi";
 import type { BeatGridInput } from "../core/beatgrid";
 import { ArrangementView, type ArrangementViewOptions } from "./arrangement";
 import { PianoRollView, type PianoRollViewOptions } from "./pianoroll";
+import { FallingNotesView, type FallingNotesViewOptions } from "./fallingnotes";
 import { TransportBar, type TransportDownloadOptions, type TransportItem } from "./transport";
 import { Viewport, type FollowMode } from "./viewport";
 import { applyThemeVars, resolveTheme, type Theme, type ThemeInput, type TrackColor } from "./theme";
@@ -17,16 +18,32 @@ import type { BaseViewOptions, TrackColorMap } from "./view";
  * - `"tracks"`: one row per track (MIDI clips + audio waveforms). Layouts 1 & 2.
  * - `"pianoroll"`: all MIDI tracks on one piano roll, colored per track. Layout 3.
  * - `"tracks+pianoroll"`: tracks on top, piano roll of the selected track below (the reference screenshot).
+ * - `"falling"`: Synthesia-style falling notes onto a horizontal keyboard.
  */
-export type LayoutName = "tracks" | "pianoroll" | "tracks+pianoroll";
+export type LayoutName = "tracks" | "pianoroll" | "tracks+pianoroll" | "falling";
+
+/** Transport items that act on the horizontal viewport (zoom / scroll), which the "falling" layout doesn't use. */
+const VIEWPORT_ITEMS: readonly TransportItem[] = ["follow", "zoomIn", "zoomOut", "fit"];
+
+/** The layout's default transport items, or the given ones minus those that do nothing in the layout. */
+function transportItemsFor(layout: LayoutName, items?: (TransportItem | HTMLElement)[]): (TransportItem | HTMLElement)[] | undefined {
+  if (layout === "falling") {
+    return (items ?? ["play", "stop", "time", "position", "title", "status"]).filter((i) => typeof i !== "string" || !VIEWPORT_ITEMS.includes(i));
+  }
+  return items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]);
+}
 
 /** Object form of {@link MidiCanvasOptions.transport}. */
 export interface TransportConfig {
-  /** Items in order. Default: `["play", "stop", "time", "spacer", "fit"]` (tracks layouts) or `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"). */
+  /**
+   * Items in order. Default: `["play", "stop", "time", "spacer", "fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll")
+   * or `["play", "stop", "time", "position", "title", "status"]` ("falling").
+   * "falling" leaves out `"follow"`, `"zoomIn"`, `"zoomOut"` and `"fit"` even when listed (no horizontal zoom there).
+   */
   items?: (TransportItem | HTMLElement)[];
   /**
    * `"corner"`: in the cell above the track headers, left of the ruler. Falls back to `"top"` when that cell
-   * is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" layout.
+   * is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts.
    * `"top"`: its own full-width row above the views (room for more items).
    * Default "corner".
    */
@@ -56,11 +73,11 @@ export interface MidiCanvasOptions extends PlayerSource {
   transport?: boolean | (TransportItem | HTMLElement)[] | TransportConfig;
   /** Shared view options. */
   timeUnit?: TimeUnit;
-  /** Playhead follow mode while playing. Default "anchor". */
+  /** Playhead follow mode while playing. Default "anchor". Ignored by the "falling" layout. */
   follow?: FollowMode;
-  /** Playhead x for `follow: "anchor"`, as a fraction of the view width. Default 0.25. */
+  /** Playhead x for `follow: "anchor"`, as a fraction of the view width. Default 0.25. Ignored by "falling". */
   followAnchor?: number;
-  /** Glide time constant (seconds) when the playhead is right of the anchor; larger = slower. Default 1. */
+  /** Glide time constant (seconds) when the playhead is right of the anchor; larger = slower. Default 1. Ignored by "falling". */
   followCatchUp?: number;
   /** Per-track color function (highest precedence). */
   trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
@@ -74,18 +91,26 @@ export interface MidiCanvasOptions extends PlayerSource {
   gridDetail?: GridDetail;
   /** Max grid lines per beat. Default 4. */
   gridSubdivision?: number;
-  /** Show rulers. Default true. */
+  /** Show rulers. Default true. "falling" has no ruler: `false` only hides the bar numbers on its grid lines. */
   showRuler?: boolean;
   wheelZoom?: "modifier" | "always" | "off";
-  /** Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit (when the widget has focus). Default true. */
+  /**
+   * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit (when the widget has focus). Default true.
+   * In "falling", +/- change the fall speed and 0 does nothing.
+   */
   keyboardShortcuts?: boolean;
   /** Loop playback. Default false. */
   loop?: boolean;
-  /** Options forwarded to the {@link ArrangementView}. */
+  /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
   tracks?: Partial<ArrangementViewOptions>;
-  /** Options forwarded to the {@link PianoRollView}. */
+  /**
+   * Options forwarded to the {@link PianoRollView}. Only "pianoroll" and "tracks+pianoroll"; in the latter the widget
+   * overwrites `tracks`, `focusTrackId` and `keyLabels` from the track selection (use `detailMode`).
+   */
   pianoRoll?: Partial<PianoRollViewOptions>;
-  /** "tracks+pianoroll": what the bottom roll shows initially. Default "selected". */
+  /** Options forwarded to the {@link FallingNotesView} ("falling" layout). */
+  falling?: Partial<FallingNotesViewOptions>;
+  /** What the bottom roll shows initially. Only "tracks+pianoroll". Default "selected". */
   detailMode?: "selected" | "all";
   /** Extra class on the root. */
   className?: string;
@@ -110,6 +135,8 @@ export class MidiCanvas {
   transport: TransportBar | null = null;
   arrangement: ArrangementView | null = null;
   pianoRoll: PianoRollView | null = null;
+  /** Present for the "falling" layout. */
+  falling: FallingNotesView | null = null;
   /** Resolves once the initial content is loaded. */
   readonly ready: Promise<void>;
   private ownsPlayer: boolean;
@@ -170,7 +197,7 @@ export class MidiCanvas {
       this.transport = new TransportBar({
         player: this.player,
         viewport: this.viewport,
-        items: cfg.items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]),
+        items: transportItemsFor(layout, cfg.items),
         tempoSource: cfg.tempoSource,
         title: cfg.title,
         download: cfg.download,
@@ -179,7 +206,11 @@ export class MidiCanvas {
     this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });
     this.root.append(this.transportRow);
 
-    if (layout === "pianoroll") {
+    if (layout === "falling") {
+      const sec = h("div", { class: "mc-section" });
+      this.root.append(sec);
+      this.falling = new FallingNotesView(sec, { ...shared, ...options.falling });
+    } else if (layout === "pianoroll") {
       const sec = h("div", { class: "mc-section" });
       this.root.append(sec);
       this.pianoRoll = new PianoRollView(sec, { ...shared, ...options.pianoRoll });
@@ -285,6 +316,7 @@ export class MidiCanvas {
     if ("showRuler" in patch) this.showRuler = patch.showRuler !== false;
     this.arrangement?.update(patch);
     this.pianoRoll?.update(patch);
+    this.falling?.update(patch);
     this.placeTransport();
   }
 
@@ -370,8 +402,8 @@ export class MidiCanvas {
         case "Home": ev.preventDefault(); p.seek(0); break;
         case "ArrowLeft": ev.preventDefault(); p.seek(p.currentTime - 2); break;
         case "ArrowRight": ev.preventDefault(); p.seek(p.currentTime + 2); break;
-        case "+": case "=": this.viewport.zoom(1.5); break;
-        case "-": this.viewport.zoom(1 / 1.5); break;
+        case "+": case "=": this.falling ? this.falling.zoom(1.5) : this.viewport.zoom(1.5); break;
+        case "-": this.falling ? this.falling.zoom(1 / 1.5) : this.viewport.zoom(1 / 1.5); break;
         case "0": this.viewport.fit(); break;
       }
     });
@@ -386,6 +418,7 @@ export class MidiCanvas {
     applyThemeVars(this.root, t);
     this.arrangement?.setTheme(t);
     this.pianoRoll?.setTheme(t);
+    this.falling?.setTheme(t);
   }
 
   destroy(): void {
@@ -393,6 +426,7 @@ export class MidiCanvas {
     this.transport?.destroy();
     this.arrangement?.destroy();
     this.pianoRoll?.destroy();
+    this.falling?.destroy();
     if (this.ownsPlayer) this.player.destroy();
     this.root.remove();
   }

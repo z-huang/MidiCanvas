@@ -144,7 +144,7 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 .pg-reset { align-self: flex-end; border: 1px solid var(--line); background: var(--card); color: var(--dim); border-radius: 7px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .pg-reset:hover { color: var(--fg); }
 .pg-group { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 8px; transition: opacity .15s; }
-.pg-group.inactive { opacity: .45; }
+.pg-group.inactive, .pg-row.inactive { opacity: .45; }
 .pg-group summary { cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; font-weight: 600; list-style: none; }
 .pg-group summary::-webkit-details-marker { display: none; }
 .pg-group summary code { font-weight: 400; color: var(--dim); font-size: 11.5px; }

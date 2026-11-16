@@ -24,6 +24,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2 | Multi-track MIDI + n audio tracks; each audio track is a row with a waveform | ✅ | `layout: "tracks"`, `audio: [...]` |
 | 3 | Multi-track MIDI on one piano roll, tracks distinguished by color | ✅ | `layout: "pianoroll"` |
 | + | Tracks on top + piano roll of the selected track below (whole screenshot) | ✅ | `layout: "tracks+pianoroll"` |
+| + | Synthesia-style falling notes onto a horizontal keyboard | ✅ | `layout: "falling"` (`FallingNotesView`) |
 
 ## Features
 
@@ -64,3 +65,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 |---|---|
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
+| 2026-11-17 | `"falling"` layout: Synthesia-style falling notes (`FallingNotesView`) |

@@ -19,6 +19,9 @@ That's it: soundfont, AudioWorklet, transport, zoom, mute/solo and theming all h
 | `"tracks"`            | One row per MIDI track (clips with mini piano rolls; drums as dots). Pass `audio` to add waveform rows. |
 | `"pianoroll"`         | Every MIDI track on one piano roll, colored per track, with a legend.          |
 | `"tracks+pianoroll"`  | Tracks on top, piano roll of the selected track (or all tracks) below.         |
+| `"falling"`           | Synthesia style: notes fall onto a horizontal keyboard and light up the keys.  |
+
+Some options only apply to some layouts (e.g. `follow` and the zoom buttons do nothing in `"falling"`; audio tracks are only drawn in the tracks layouts). See [Options by layout](docs/API.md#options-by-layout).
 
 ```ts
 // 1. Multi-track MIDI

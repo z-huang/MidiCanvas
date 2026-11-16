@@ -4,10 +4,12 @@ Everything is exported from `midicanvas` (`src/index.ts`). All options are optio
 Types are fully declared in TypeScript; your editor shows the same docs on hover.
 
 - [createMidiCanvas / MidiCanvas](#createmidicanvas--midicanvas)
+  - [Options by layout](#options-by-layout) (what is ignored where)
 - [Player](#player) (headless playback)
 - [AudioEngine](#audioengine) (synth, soundfont, AudioContext)
 - [ArrangementView](#arrangementview) (layouts 1 & 2)
 - [PianoRollView](#pianorollview) (layout 3 / detail)
+- [FallingNotesView](#fallingnotesview) (Synthesia-style falling notes)
 - [Shared view options](#shared-view-options-baseviewoptions)
 - [TransportBar](#transportbar)
 - [Export](#export) (WAV / MP3 / Opus / MIDI)
@@ -44,26 +46,27 @@ Layout and behaviour:
 
 | option | type | default | description |
 |---|---|---|---|
-| `layout` | `"tracks" \| "pianoroll" \| "tracks+pianoroll"` | `"tracks"` | Layout preset. |
+| `layout` | `"tracks" \| "pianoroll" \| "tracks+pianoroll" \| "falling"` | `"tracks"` | Layout preset. `"falling"` = notes fall onto a horizontal keyboard (Synthesia style). |
 | `theme` | `"dark" \| "light" \| Partial<Theme> & {extends?}` | `"dark"` | See [THEMING.md](THEMING.md). |
 | `transport` | `boolean \| (TransportItem \| HTMLElement)[] \| TransportConfig` | `true` | `false` hides it; an array picks items; an object configures it (below). |
 | `timeUnit` | `"auto" \| "bars" \| "beats" \| "seconds"` | `"auto"` | Ruler/grid unit. `auto` = `beats` if `beatGrid` was given, else `bars` if MIDI is present, else `seconds`. |
-| `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll. |
+| `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll (`falling`: horizontal bar / beat lines). |
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
-| `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. |
-| `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
-| `followAnchor` | `number` | `0.25` | Playhead x for `follow: "anchor"`, as a fraction of the view width. |
-| `followCatchUp` | `number` | `1` | Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
+| `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. `falling` has no ruler; `false` only hides the bar numbers on its grid lines. |
+| `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
+| `followAnchor` | `number` | `0.25` | **Ignored by `falling`.** Playhead x for `follow: "anchor"`, as a fraction of the view width. |
+| `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
 | `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
-| `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. |
-| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). |
+| `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
+| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
-| `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. |
-| `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. |
-| `detailMode` | `"selected" \| "all"` | `"selected"` | `tracks+pianoroll`: what the bottom roll shows. |
+| `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
+| `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
+| `falling` | `Partial<FallingNotesViewOptions>` | – | Forwarded to the falling-notes view. **Only `falling`.** |
+| `detailMode` | `"selected" \| "all"` | `"selected"` | **Only `tracks+pianoroll`:** what the bottom roll shows. |
 | `player` | `Player` | new | Bring your own player (not destroyed with the widget). |
 | `engine` | `AudioEngine` | shared | Engine for the created player. |
 | `className` | `string` | – | Extra class on the root. |
@@ -74,8 +77,8 @@ Layout and behaviour:
 
 | field | type | default | description |
 |---|---|---|---|
-| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll") | Items in order; see [TransportBar](#transportbar). |
-| `position` | `"corner" \| "top"` | `"corner"` | `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" layout. |
+| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"` and `"fit"` are left out even when listed (they act on the horizontal viewport). |
+| `position` | `"corner" \| "top"` | `"corner"` | `"corner"` only exists in `tracks` / `tracks+pianoroll`. `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts. |
 | `tempoSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Where the `"tempo"` item reads the BPM. Change later with `mc.transport.tempoSource = …`. |
 | `title` | `string` | player title | Text of the `"title"` item. |
 | `download` | `TransportDownloadOptions` | all formats, menu | The `"download"` item; see [TransportBar](#transportbar). |
@@ -90,6 +93,47 @@ createMidiCanvas(el, {
 The corner cell shows the transport when it sits there; otherwise `tracks.corner` (default: the song title; `null` = empty).
 In "tracks+pianoroll" the bar above the piano roll repeats the title only when the corner doesn't show it.
 
+### Options by layout
+
+Options that don't apply to the current layout are ignored silently (no error, no warning).
+✅ = works, ⚠️ = works differently or partly (see notes), – = ignored.
+
+| option | `tracks` | `pianoroll` | `tracks+pianoroll` | `falling` |
+|---|:-:|:-:|:-:|:-:|
+| content (`midi`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
+| `theme`, `trackColor(s)`, `colorPicker`, `loop`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
+| `transport` (`items`, `tempoSource`, `title`, `download`) | ✅ | ✅ | ✅ | ⚠️ ² |
+| `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
+| `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
+| `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
+| `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
+| `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
+| `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
+| `tracks: {…}` | ✅ | – | ✅ ⁵ | – |
+| `pianoRoll: {…}` | – | ✅ | ⚠️ ⁶ | – |
+| `falling: {…}` | – | – | – | ✅ |
+| `detailMode`, `setDetailMode()` | – | – | ✅ | – |
+
+1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
+   The piano-roll and falling views show MIDI tracks only. Mute an audio track through `mc.player.setMuted(id, …)`.
+2. `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` act on the horizontal viewport, which `falling` doesn't use, so the
+   widget leaves them out even when you list them. Use `falling.lookahead` / `mc.falling.zoom(f)` for the fall speed.
+3. `falling` draws the grid as horizontal lines that fall with the notes. It has no ruler row: `showRuler: false`
+   only hides the bar numbers on those lines, and the shared `rulerHeight` doesn't apply.
+4. In `falling`: the plain wheel scrubs time; ⌘/ctrl + wheel (`"modifier"`) or the plain wheel (`"always"`) changes the
+   fall speed; `"off"` disables both. Shortcuts: + / − change the fall speed, `0` (fit) does nothing.
+5. In `tracks` / `tracks+pianoroll`, `tracks.corner` is shown only while the transport is not in the corner
+   (`transport.position: "top"`, `transport: false`, …).
+6. In `tracks+pianoroll` the widget drives the bottom roll from the track selection, so it **overwrites**
+   `pianoRoll.tracks`, `pianoRoll.focusTrackId` and `pianoRoll.keyLabels` (`"all"` for a selected drum track, else `"c"`).
+   Use `detailMode` / `arrangement.select(id)` instead. `pianoRoll.topBar` replaces the built-in Selected / All tracks bar.
+   `pianoRoll.height` defaults to 320 here (380 in `pianoroll`).
+
+View-level options that `falling` ignores: `clickToSeek`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
+line, and seeking is done with the wheel or the transport).
+
+`mc.updateViews(patch)` forwards the patch to every view the layout has, under the same rules.
+
 ### MidiCanvas members
 
 | member | description |
@@ -99,6 +143,7 @@ In "tracks+pianoroll" the bar above the piano roll repeats the title only when t
 | `viewport: Viewport` | Shared zoom/scroll. |
 | `arrangement: ArrangementView \| null` | Present for `tracks*` layouts. |
 | `pianoRoll: PianoRollView \| null` | Present for `pianoroll` and `tracks+pianoroll`. |
+| `falling: FallingNotesView \| null` | Present for `falling`. |
 | `transport: TransportBar \| null` | |
 | `ready: Promise<void>` | Resolves when the initial content has loaded. |
 | `load(source)` | Replace content. |
@@ -319,6 +364,40 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 
 ---
 
+## FallingNotesView
+
+`new FallingNotesView(container, options: FallingNotesViewOptions)`. Synthesia-style: a horizontal keyboard at
+the bottom, notes fall from the top and light up the keys they hit. Time runs vertically, so this view does not
+use the viewport's zoom; the fall speed is `lookahead`.
+
+| option | type | default | description |
+|---|---|---|---|
+| `player` | `Player` | **required** | |
+| `tracks` | `string[] \| (track) => boolean` | all MIDI | Which tracks to show. |
+| `hideDrums` | `boolean` | `false` | Leave out drum tracks. |
+| `colorBy` | `"track" \| "velocity" \| "pitch" \| (note, track) => string` | `"track"` | |
+| `velocityOpacity` | `boolean` | `false` | |
+| `height` | `number` | `440` | Total height (note area + keyboard), px. |
+| `keyboardHeight` | `number \| "auto"` | `"auto"` | Auto = from the white-key width (56–130 px). |
+| `lookahead` | `number` (s) | `3` | Seconds of music visible above the keyboard. |
+| `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = the notes' range widened to whole octaves C–C (at least 3 octaves); `"full"` = 88 keys (A0–C8). |
+| `keyLabels` | `"c" \| "none"` | `"c"` | |
+| `middleCOctave` | `number` | `4` | |
+| `highlightActive` | `boolean` | `true` | Light up keys of sounding notes. |
+| `hitGlow` | `boolean` | `true` | Glow where notes land. |
+| `previewOnKeyClick` | `boolean` | `true` | |
+| `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
+| `dimInaudible` | `boolean` | `true` | |
+| `noteRadius` | `number` | `4` | |
+| `noteOutline` | `boolean` | `true` | |
+| …plus [shared view options](#shared-view-options-baseviewoptions) | | | `showGrid` / `gridDetail` draw horizontal bar/beat lines; `showRuler: false` hides their bar numbers. **Ignored:** `viewport` zoom/scroll, `follow`, `followAnchor`, `clickToSeek`, `showPlayhead`, `rulerHeight`. |
+
+Methods: `zoom(factor)` (fall speed; >1 = fewer seconds visible), `setTracks(sel)`, `update(partialOptions)`, `setTheme`, `invalidate`, `destroy`.
+
+Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall speed (so do `+` / `-` in the widget), click a key to hear it.
+
+---
+
 ## Shared view options (`BaseViewOptions`)
 
 | option | default | description |
@@ -333,12 +412,12 @@ Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘
 | `trackColors` | – | Static colors: array by index or map by id / name. |
 | `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). Opens an in-page popover at the click; `"native"` for the browser picker. |
 | `showRuler` | `true` | Show the time ruler (toggle at runtime with `update({ showRuler })`). |
-| `rulerHeight` | `34` | |
-| `clickToSeek` | `true` | Click/drag the ruler; click lanes. |
+| `rulerHeight` | `34` | Ignored by `FallingNotesView` (no ruler row). |
+| `clickToSeek` | `true` | Click/drag the ruler; click lanes. Ignored by `FallingNotesView`. |
 | `wheelZoom` | `"modifier"` | |
-| `follow` | `"anchor"` | Used only when the view creates its own viewport. |
-| `followAnchor` | `0.25` | Same condition. |
-| `showPlayhead` | `true` | |
+| `follow` | `"anchor"` | Used only when the view creates its own viewport. Ignored by `FallingNotesView`. |
+| `followAnchor` | `0.25` | Same condition. Ignored by `FallingNotesView`. |
+| `showPlayhead` | `true` | Ignored by `FallingNotesView` (the keyboard edge is the playhead). |
 | `trackColor` | palette | |
 | `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
 | `injectCSS` | `true` | `false` = ship your own CSS (see `STYLESHEET`). |
