@@ -118,6 +118,10 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   drawLane?: (lane: LaneDrawContext) => boolean | void;
   /** Text when nothing is loaded. */
   emptyText?: string;
+  /** Placeholder in the header column when there are no tracks (`""` = none). Default "No tracks". */
+  emptyHeaderText?: string;
+  /** Height (px) of the track area when nothing is loaded; the header column and divider stay visible. Default 96. */
+  emptyHeight?: number;
 }
 
 interface Row {
@@ -156,6 +160,7 @@ export class ArrangementView extends BaseView {
     this.buildChrome();
     this.subs.push(this.player.on("mixer", () => this.rows.forEach((r) => r.refresh())));
     if (this.player.tracks.length) this.onLoad();
+    else this.rebuild(); // empty state
   }
 
   /** Current header width in px (0 = headers hidden). */
@@ -222,6 +227,7 @@ export class ArrangementView extends BaseView {
     this.opts.headerWidth = w;
     this.cornerEl.style.width = w + "px";
     for (const r of this.rows) r.header.style.width = w + "px";
+    this.body.querySelectorAll<HTMLElement>(".mc-empty-row > .mc-header").forEach((el) => (el.style.width = w + "px"));
     this.playheadClip.style.left = w + "px";
     this.syncResizer();
     this.relayout();
@@ -276,7 +282,16 @@ export class ArrangementView extends BaseView {
     this.rows = [];
     const tracks = this.visibleTracks;
     if (!tracks.length) {
-      this.body.append(h("div", { class: "mc-empty", text: this.opts.emptyText ?? "Nothing loaded" }));
+      // keep the header column + divider so the empty widget has the same shape as a loaded one
+      const hw = this.headerWidth;
+      this.body.append(
+        h("div", { class: "mc-row mc-empty-row", style: { height: (this.opts.emptyHeight ?? 96) + "px" } }, [
+          h("div", { class: "mc-header mc-empty-header", style: { width: hw + "px", display: hw ? "" : "none" } }, [
+            h("div", { class: "mc-empty-header-text", text: this.opts.emptyHeaderText ?? "No tracks" }),
+          ]),
+          h("div", { class: "mc-empty", text: this.opts.emptyText ?? "Nothing loaded" }),
+        ]),
+      );
       return;
     }
     for (const track of tracks) this.rows.push(this.buildRow(track));

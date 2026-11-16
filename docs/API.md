@@ -264,6 +264,8 @@ AudioEngine.configureShared({
 | `trackSort` | `(a, b) => number` | – | Reorder. |
 | `drawLane` | `(lane: LaneDrawContext) => boolean \| void` | – | Custom canvas drawing; return `true` to skip the default. |
 | `emptyText` | `string` | "Nothing loaded" | |
+| `emptyHeaderText` | `string` | "No tracks" | Placeholder in the header column when there are no tracks (`""` = none). |
+| `emptyHeight` | `number` | `96` | Height of the track area when nothing is loaded (header column and divider stay). |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
 Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTracks`, `update(partialOptions)`, `computeClips(track)`, `rowElement(id)`, `setTheme(theme)`, `invalidate()`, `destroy()`.

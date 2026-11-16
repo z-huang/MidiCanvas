@@ -165,7 +165,7 @@ export function createPlayground(opts: {
 }): Playground {
   const player = new Player();
   let mc: MidiCanvas | null = null;
-  let sourceDesc = { midi: '"media/band.mid"', audio: [] as string[] };
+  let sourceDesc = { midi: "", audio: [] as string[] }; // empty until something is loaded
 
   const layout = () => v("root", "layout") as LayoutName;
 
@@ -188,7 +188,7 @@ export function createPlayground(opts: {
       followCatchUp: root.followCatchUp as number,
       wheelZoom: root.wheelZoom as "modifier",
       colorPicker: root.colorPicker as boolean,
-      tracks: { maxHeight: 420, ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
+      tracks: { maxHeight: 420, emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
       pianoRoll: scopeObject("pianoRoll"),
     });
     player.loop = root.loop as boolean;
@@ -353,7 +353,8 @@ export function createPlayground(opts: {
     const lay = layout();
     const changed = (scope: Scope) =>
       ALL.filter((c) => c.scope === scope && c.key !== "layout" && values.get(id(c)) !== c.def);
-    const lines = ["createMidiCanvas(el, {", `  midi: ${sourceDesc.midi},`];
+    const lines = ["createMidiCanvas(el, {"];
+    if (sourceDesc.midi) lines.push(`  midi: ${sourceDesc.midi},`);
     if (sourceDesc.audio.length) lines.push(`  audio: [${sourceDesc.audio.join(", ")}],`);
     lines.push(`  layout: ${JSON.stringify(lay)},`);
     for (const c of changed("root")) lines.push(`  ${c.key}: ${source(c, values.get(id(c))!)},`);
@@ -389,7 +390,7 @@ export function createPlayground(opts: {
       const midi = files.find(isMidi);
       const audio = files.filter((f) => !isMidi(f)).map((f) => ({ src: f, name: f.name.replace(/\.[^.]+$/, "") }));
       sourceDesc = {
-        midi: midi ? JSON.stringify(midi.name) : audio.length ? "undefined" : '"media/band.mid"',
+        midi: midi ? JSON.stringify(midi.name) : audio.length ? "" : '"media/band.mid"',
         audio: audio.map((a) => `{ src: ${JSON.stringify(a.name)} }`),
       };
       renderCode();

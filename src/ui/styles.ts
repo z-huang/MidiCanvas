@@ -77,7 +77,9 @@ const CSS = /* css */ `
 .mc-hresize:hover::after,.mc-hresize.mc-dragging::after{opacity:.8}
 .mc-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--mc-playhead);will-change:transform;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
 .mc-playhead::before{content:"";position:absolute;top:0;left:-5px;border:5.5px solid transparent;border-top:7px solid var(--mc-playhead)}
-.mc-empty{padding:28px;text-align:center;color:var(--mc-text-dim)}
+.mc-empty-header{cursor:default;align-items:center;justify-content:center}
+.mc-empty-header-text{color:var(--mc-text-dim);font-size:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-empty{flex:1;display:flex;align-items:center;justify-content:center;padding:0 16px;text-align:center;color:var(--mc-text-dim)}
 
 /* ---------- piano roll ---------- */
 .mc-pr{position:relative;display:flex;flex-direction:column;background:var(--mc-lane)}

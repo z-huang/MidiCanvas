@@ -151,18 +151,31 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
       <section id="playground">
         <div class="sec-head">
           <h2><span class="num">6</span> Playground: try every option</h2>
-          <p>Each control on the right is a real option. Changes apply live (layout and transport remount the widget on the same player, so playback keeps going). The code below always shows the options you changed. Drop your own <code>.mid</code> and audio files (wav / mp3 / ogg / flac) to try them on your data.</p>
-        </div>
-        <div class="drop" id="drop">
-          <input type="file" id="file-input" multiple accept=".mid,.midi,.kar,.rmi,audio/*" hidden />
-          <div class="drop-inner">
-            <strong>Drop files</strong> or <button id="browse" class="linkish">browse</button>
-            <label class="opt"><input type="checkbox" id="split-channel" /> split by channel</label>
-          </div>
+          <p>Each control on the right is a real option. Changes apply live (layout and transport remount the widget on the same player, so playback keeps going). The code below always shows the options you changed. Drop your own <code>.mid</code> and audio files (wav / mp3 / ogg / flac) onto the player to try them on your data.</p>
         </div>
         <div class="pg">
           <div class="pg-main">
-            <div class="demo" id="demo-play"></div>
+            <input type="file" id="file-input" multiple accept=".mid,.midi,.kar,.rmi,audio/*" hidden />
+            <div class="pg-stage empty" id="pg-stage">
+              <div class="demo" id="demo-play"></div>
+              <div class="pg-empty">
+                <div class="pg-empty-inner">
+                  <strong>Drop a <code>.mid</code> file here</strong>
+                  <span>plus audio stems if you like (wav / mp3 / ogg / flac)</span>
+                  <div class="pg-empty-btns">
+                    <button type="button" class="pg-btn" data-act="browse">Choose files…</button>
+                    <button type="button" class="pg-btn primary" data-act="demo">Use demo MIDI</button>
+                  </div>
+                  <span class="pg-split-slot"><label class="opt"><input type="checkbox" id="split-channel" /> split by channel</label></span>
+                </div>
+              </div>
+            </div>
+            <div class="pg-src">
+              <span class="pg-src-name" id="pg-src-name"></span>
+              <button type="button" class="linkish" data-act="browse">Choose files…</button>
+              <button type="button" class="linkish" data-act="demo">Demo MIDI</button>
+              <span class="pg-split-slot"></span>
+            </div>
             <pre class="pg-code"><code id="pg-code"></code></pre>
           </div>
           <aside class="pg-panel" id="pg-panel"></aside>
