@@ -27,8 +27,8 @@ const SECOND_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 6
  * Compute grid lines for the visible range.
  * @param subdivision Max lines per beat (e.g. 4 → 16ths). Density adapts to zoom.
  */
-export function computeGrid(vp: Viewport, tempo: TempoMap, unit: "bars" | "beats" | "seconds", subdivision = 4, minLabelPx = 44, beatGrid?: BeatGrid | null): GridSpec {
-  const t0 = vp.scrollTime, t1 = vp.endTime;
+export function computeGrid(vp: Viewport, tempo: TempoMap, unit: "bars" | "beats" | "seconds", subdivision = 4, minLabelPx = 44, beatGrid?: BeatGrid | null, width = vp.width): GridSpec {
+  const t0 = vp.scrollTime, t1 = vp.xToTime(width);
   const lines: GridSpec["lines"] = [];
   if (unit === "beats" && beatGrid) {
     for (const l of beatGrid.lines(t0, t1, vp.pxPerSecond, subdivision, minLabelPx)) lines.push({ x: vp.timeToX(l.time), level: l.level, label: l.label });

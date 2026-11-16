@@ -163,7 +163,7 @@ export abstract class BaseView {
     this.dirty = true;
     this.rafId = requestAnimationFrame(() => {
       this.dirty = false;
-      this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid);
+      this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid, this.contentWidth);
       this.draw();
       this.drawFrame(this.lastTime >= 0 ? this.lastTime : this.player.currentTime);
     });
@@ -180,6 +180,15 @@ export abstract class BaseView {
   /** Rebuild DOM (tracks changed). */
   protected abstract rebuild(): void;
   /** Measure DOM, resize canvases, report widths. */
+  /**
+   * This view's own content-area width (px). It can differ from `viewport.width` when the viewport is
+   * shared with a view whose header/keyboard is a different width; use it for culling and visibility.
+   */
+  protected get contentWidth(): number {
+    return this.ownContentWidth || this.viewport.width;
+  }
+  protected ownContentWidth = 0;
+
   protected abstract layout(): void;
   /** Full static redraw. */
   protected abstract draw(): void;

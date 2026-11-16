@@ -429,6 +429,7 @@ export class ArrangementView extends BaseView {
     this.top.style.height = rh + "px";
     this.top.style.display = rh ? "" : "none";
     const width = this.rulerWrap.clientWidth || this.root.clientWidth - this.headerWidth;
+    this.ownContentWidth = width;
     this.viewport.reportWidth(this, width);
     this.ruler.resize(width, rh);
     for (const r of this.rows) r.canvas.resize(r.lane.clientWidth, r.height - 1);
@@ -609,7 +610,7 @@ export class ArrangementView extends BaseView {
   protected drawFrame(time: number): void {
     const x = this.viewport.timeToX(time);
     this.playhead.style.transform = `translateX(${Math.round(x)}px)`;
-    this.playhead.style.visibility = x < -1 || x > this.viewport.width + 1 ? "hidden" : "visible";
+    this.playhead.style.visibility = x < -1 || x > this.contentWidth + 1 ? "hidden" : "visible";
   }
 
   /** The DOM row for a track (for custom decoration). */

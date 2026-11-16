@@ -353,6 +353,7 @@ export class PianoRollView extends BaseView {
 
   protected layout(): void {
     const w = this.root.clientWidth - this.kw;
+    this.ownContentWidth = w;
     this.viewport.reportWidth(this, w);
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
     this.top.style.height = rh + "px";
@@ -427,7 +428,7 @@ export class PianoRollView extends BaseView {
     const dim = (this.opts.dimInaudible ?? true) && inaudible;
     if (activeOnly && inaudible) return;
     const t0 = activeOnly ? time : vp.scrollTime;
-    const t1 = activeOnly ? time : vp.endTime;
+    const t1 = activeOnly ? time : vp.xToTime(this.contentWidth);
     const notes = t.notes;
     const rowH = this.rowH;
     const nh = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
@@ -620,7 +621,7 @@ export class PianoRollView extends BaseView {
   protected drawFrame(time: number): void {
     const x = this.viewport.timeToX(time);
     this.playhead.style.transform = `translateX(${Math.round(x)}px)`;
-    this.playhead.style.visibility = x < -1 || x > this.viewport.width + 1 ? "hidden" : "visible";
+    this.playhead.style.visibility = x < -1 || x > this.contentWidth + 1 ? "hidden" : "visible";
     const { ctx, width, height } = this.overlay;
     ctx.clearRect(0, 0, width, height);
     const activeKeys = new Map<number, string>();
