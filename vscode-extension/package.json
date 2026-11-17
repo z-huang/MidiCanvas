@@ -1,0 +1,63 @@
+{
+  "name": "midicanvas-vscode",
+  "displayName": "MidiCanvas MIDI Viewer",
+  "description": "Open .mid / .midi files in VS Code: tracks, piano roll and falling-notes views with realtime SoundFont playback (MidiCanvas).",
+  "version": "0.1.0",
+  "publisher": "midicanvas",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization", "Other"],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "midicanvas.midiViewer",
+        "displayName": "MidiCanvas",
+        "selector": [
+          { "filenamePattern": "*.mid" },
+          { "filenamePattern": "*.midi" },
+          { "filenamePattern": "*.kar" },
+          { "filenamePattern": "*.rmi" }
+        ],
+        "priority": "default"
+      }
+    ],
+    "configuration": {
+      "title": "MidiCanvas",
+      "properties": {
+        "midicanvas.layout": {
+          "type": "string",
+          "enum": ["tracks", "pianoroll"],
+          "enumDescriptions": ["Arrangement: one row per track", "Piano roll of all tracks"],
+          "default": "tracks",
+          "description": "Initial layout of the MIDI viewer. Switch per editor with the buttons at the top right."
+        },
+        "midicanvas.theme": {
+          "type": "string",
+          "enum": ["auto", "dark", "light"],
+          "default": "auto",
+          "description": "Viewer theme. \"auto\" follows the VS Code color theme."
+        },
+        "midicanvas.soundFont": {
+          "type": "string",
+          "default": "",
+          "description": "SF2 / SF3 / DLS soundfont: absolute path, workspace-relative path or https URL. Empty = bundled GeneralUser GS."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "npm run build:webview && npm run build:ext && npm run copy:soundfont",
+    "build:webview": "tsc -p webview/tsconfig.json && vite build --config vite.webview.config.ts",
+    "build:ext": "tsc -p tsconfig.json",
+    "copy:soundfont": "node -e \"require('fs').copyFileSync('../demo/public/soundfonts/GeneralUserGS.sf3','media/GeneralUserGS.sf3')\"",
+    "watch:webview": "vite build --watch --config vite.webview.config.ts",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0"
+  }
+}
