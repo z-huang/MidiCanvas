@@ -165,10 +165,31 @@ export class TransportBar {
       p.on("tracks", () => this.refresh()),
       p.on("notes", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("audio", () => !p.playing && this.updateTime(p.currentTime)),
-      p.on("status", ({ status, message }) => this.setStatus(status === "loading" ? message ?? "Loading…" : "", false)),
+      p.on("status", ({ status, message }) => {
+        this.engineMessage = status === "loading" ? message ?? "Loading…" : "";
+        this.showEngineStatus();
+      }),
+      p.on("soundfont", () => this.showEngineStatus()),
       p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error), true)),
     );
     this.refresh();
+    this.showEngineStatus();
+  }
+
+  private engineMessage = "";
+
+  /** Engine status text, with the soundfont download percentage while it downloads. */
+  private showEngineStatus() {
+    if (this.exporting) return;
+    const sf = this.opts.player.engine.soundFontProgress;
+    if (sf && !sf.done) {
+      const amount = sf.total
+        ? `${Math.floor((sf.loaded / sf.total) * 100)}%`
+        : `${(sf.loaded / 1048576).toFixed(1)} MB`;
+      this.setStatus(`Loading soundfont… ${amount}`, false);
+    } else {
+      this.setStatus(this.engineMessage, false);
+    }
   }
 
   private setStatus(text: string, isError: boolean) {

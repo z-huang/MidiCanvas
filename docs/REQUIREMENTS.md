@@ -30,6 +30,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 
 ### Playback
 - ✅ Realtime MIDI → audio with SpessaSynth (SF2/SF3/DLS), default GM soundfont, custom soundfont
+- ✅ Soundfont download progress: engine `soundfont` event / `soundFontProgress`, shown as a percentage in the transport `"status"` item
 - ✅ Audio tracks played in sync with the synth (offset, gain, pan)
 - ✅ Play / pause / stop / seek / loop / playback rate
 - ✅ One shared engine for many widgets on a page; starting one pauses the others

@@ -239,6 +239,7 @@ player.on("timeupdate", ({ time }) => …);
 | `audio` | `{ trackId, start, end }` (PCM appended to a streaming audio track; timeline seconds) |
 | `tracks` | `{ tracks, added }` (track added at runtime) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
+| `soundfont` | `{ loaded, total, done }` (soundfont download progress in bytes, relayed from the engine; `total` is `null` without a Content-Length) |
 | `error` | `{ error }` |
 
 ### Beat source
@@ -441,6 +442,7 @@ AudioEngine.configureShared({
 | `status` | `"idle" \| "loading" \| "ready" \| "error"`; plus a `status` event. |
 | `context`, `synth`, `sequencer`, `output` | Raw SpessaSynth / Web Audio objects after init (`output` is a GainNode before the destination, good for analysers). |
 | `prefetchSoundFont()` | Start downloading early. |
+| `soundFontProgress` | `{ loaded, total, done } \| null`: latest soundfont download progress (bytes; `total` is `null` without a Content-Length); plus a `soundfont` event. Also fires during `preload`, before `init()`. The transport `"status"` item shows it as "Loading soundfont… 42%". |
 | `destroy()` | |
 
 `DEFAULT_SOUNDFONT_URL` is exported.
@@ -757,4 +759,4 @@ interface TrackColor { base: string; light: string }  // base = clip header/stri
 
 ## Utilities
 
-`parseMidi(bytes, opts)`, `loadBinary(src)`, `decodeAudio(bytes)`, `Peaks` (`new Peaks(buffer)` or `new Peaks({ sampleRate })` + `append(channels)`), `AudioStream`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.
+`parseMidi(bytes, opts)`, `loadBinary(src, { onProgress? })`, `decodeAudio(bytes)`, `Peaks` (`new Peaks(buffer)` or `new Peaks({ sampleRate })` + `append(channels)`), `AudioStream`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.

@@ -1,12 +1,46 @@
 /** Anything that can be turned into bytes: URL string, ArrayBuffer, typed array, Blob/File. */
 export type BinarySource = string | URL | ArrayBuffer | ArrayBufferView | Blob;
 
+/** Download progress of {@link loadBinary}. `total` is null when the server sends no Content-Length. */
+export interface LoadProgress {
+  loaded: number;
+  total: number | null;
+}
+
+/** Options of {@link loadBinary}. */
+export interface LoadBinaryOptions {
+  /** Called while a URL downloads (not for in-memory sources). */
+  onProgress?: (progress: LoadProgress) => void;
+}
+
 /** Load a {@link BinarySource} into an ArrayBuffer. */
-export async function loadBinary(src: BinarySource): Promise<ArrayBuffer> {
+export async function loadBinary(src: BinarySource, options: LoadBinaryOptions = {}): Promise<ArrayBuffer> {
   if (typeof src === "string" || src instanceof URL) {
     const res = await fetch(src);
     if (!res.ok) throw new Error(`[midicanvas] Failed to fetch ${src}: ${res.status} ${res.statusText}`);
-    return res.arrayBuffer();
+    const onProgress = options.onProgress;
+    if (!onProgress || !res.body) return res.arrayBuffer();
+    const header = Number(res.headers.get("content-length"));
+    // Content-Length is the encoded size; with compression it doesn't match the body, so don't trust it.
+    const total = header > 0 && !res.headers.get("content-encoding") ? header : null;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+    onProgress({ loaded, total });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProgress({ loaded, total });
+    }
+    const out = new Uint8Array(loaded);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return out.buffer;
   }
   if (src instanceof ArrayBuffer) return src;
   if (ArrayBuffer.isView(src)) return src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength) as ArrayBuffer;

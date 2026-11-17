@@ -1,4 +1,4 @@
-import { AudioEngine, type EngineClient, type EngineStatus } from "./engine";
+import { AudioEngine, type EngineClient, type EngineStatus, type SoundFontProgress } from "./engine";
 import { Emitter } from "./emitter";
 import { decodeAudio, loadBinary, Peaks, sourceName, type BinarySource } from "./audio";
 import { AudioStream, type AudioChunk } from "./audiostream";
@@ -170,6 +170,8 @@ export interface PlayerEvents {
   metronome: { metronome: MetronomeState };
   /** Engine status relayed (soundfont loading etc.). */
   status: { status: EngineStatus; message?: string };
+  /** Engine soundfont download progress relayed (see {@link AudioEngine.soundFontProgress}). */
+  soundfont: SoundFontProgress;
   error: { error: unknown };
 }
 
@@ -240,7 +242,12 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this._rate = options.playbackRate ?? 1;
     this.metro = { ...METRONOME_DEFAULTS, ...stripUndefined(options.metronome) };
     this.beatSource = options.beatSource ?? "auto";
-    this.offStatus = this.engine.on("status", (s) => this.emit("status", s));
+    const offStatus = this.engine.on("status", (s) => this.emit("status", s));
+    const offSoundFont = this.engine.on("soundfont", (p) => this.emit("soundfont", p));
+    this.offStatus = () => {
+      offStatus();
+      offSoundFont();
+    };
     const ms = options.mediaSession ?? true;
     this.mediaInfo = ms === false ? false : ms === true ? {} : ms;
     this.media = new MediaSessionBinding(this, () => this.mediaInfo || {});

@@ -1,6 +1,6 @@
 import { Sequencer, WorkletSynthesizer, type SynthConfig } from "spessasynth_lib";
 import { Emitter } from "./emitter";
-import { loadBinary, type BinarySource } from "./audio";
+import { loadBinary, type BinarySource, type LoadProgress } from "./audio";
 
 /** Default General MIDI soundfont (GeneralUser GS by S. Christian Collins, via the SpessaSynth repo). */
 export const DEFAULT_SOUNDFONT_URL =
@@ -62,8 +62,16 @@ function unlockMobileAudio(ctx: AudioContext, playbackSession: boolean): void {
 /** Status reported via the `status` event. */
 export type EngineStatus = "idle" | "loading" | "ready" | "error";
 
+/** Soundfont download progress, see {@link AudioEngine.soundFontProgress}. */
+export interface SoundFontProgress extends LoadProgress {
+  /** True once the bytes are in memory (or the download failed). */
+  done: boolean;
+}
+
 interface EngineEvents {
   status: { status: EngineStatus; message?: string; error?: unknown };
+  /** Soundfont download progress (URL sources only). Fires during preload too, before `init()`. */
+  soundfont: SoundFontProgress;
 }
 
 /** Anything that can "own" the engine (a {@link Player}). */
@@ -110,6 +118,8 @@ export class AudioEngine extends Emitter<EngineEvents> {
   sequencer: Sequencer | null = null;
   /** Node everything is mixed into before the destination. Connect analysers here. */
   output: GainNode | null = null;
+  /** Latest soundfont download progress; null before the download starts or for in-memory soundfonts. */
+  soundFontProgress: SoundFontProgress | null = null;
 
   private initPromise: Promise<void> | null = null;
   private owner: EngineClient | null = null;
@@ -124,7 +134,25 @@ export class AudioEngine extends Emitter<EngineEvents> {
 
   /** Begin downloading the soundfont (no AudioContext needed). */
   prefetchSoundFont(): Promise<ArrayBuffer> {
-    return (this.soundFontBytes ??= loadBinary(this.options.soundFont ?? DEFAULT_SOUNDFONT_URL));
+    return (this.soundFontBytes ??= this.downloadSoundFont());
+  }
+
+  private async downloadSoundFont(): Promise<ArrayBuffer> {
+    const report = (p: SoundFontProgress) => {
+      this.soundFontProgress = p;
+      this.emit("soundfont", p);
+    };
+    let last: LoadProgress = { loaded: 0, total: null };
+    try {
+      return await loadBinary(this.options.soundFont ?? DEFAULT_SOUNDFONT_URL, {
+        onProgress: (p) => report({ ...(last = p), done: false }),
+      });
+    } catch (error) {
+      this.soundFontBytes = null; // allow a retry
+      throw error;
+    } finally {
+      if (this.soundFontProgress) report({ ...last, done: true });
+    }
   }
 
   /**
