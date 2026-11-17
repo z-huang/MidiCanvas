@@ -89,6 +89,7 @@ pianoRoll: { height: 500, noteHeight: 8, keyRange: [36, 96] }   // fixed
 pianoRoll: { height: 200, keyRange: "auto", keyPadding: 1 }    // tight fit
 pianoRoll: { height: 300 }                                     // keyPadding "auto": pads to fill the height
 pianoRoll: { middleCOctave: 3 }                                // C3 = 60 (Ableton/Yamaha)
+pianoRoll: { usedPitchesOnly: "drums" }                        // drum tracks: one row per used drum sound, no gaps
 ```
 
 ### Seconds instead of bars

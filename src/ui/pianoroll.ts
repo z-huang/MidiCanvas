@@ -38,6 +38,13 @@ export interface PianoRollViewOptions extends BaseViewOptions {
    * area with context keys and wide ranges stay tight (at least 2 keys). Default "auto".
    */
   keyPadding?: number | "auto";
+  /**
+   * Only give rows to pitches that have notes, packed together (no empty rows in between). Handy for drums,
+   * which use a few scattered pitches. `"drums"` = only while every shown track is a drum track.
+   * When active, `keyRange` / `keyPadding` are ignored, the keyboard is drawn as labelled rows
+   * (`keyStyle` ignored) and every row is labelled (`keyLabels: "c"` acts as `"all"`). Default false.
+   */
+  usedPitchesOnly?: boolean | "drums";
   /** Show the keyboard. Default true. */
   showKeyboard?: boolean;
   /** Keyboard width. Default 64. */
@@ -113,6 +120,9 @@ export class PianoRollView extends BaseView {
   private bodyH = 0;
   /** Note pitch range for keyRange "auto" + keyPadding "auto" (padding resolved in layout); null otherwise. */
   private autoSpan: [number, number] | null = null;
+  /** usedPitchesOnly: the pitches that get a row, top to bottom; null = every pitch in lo..hi. */
+  private rows: number[] | null = null;
+  private rowIdx = new Map<number, number>();
   private hoveredId: string | null = null;
   /** Track kept on top while the emphasis fades in / out. */
   private topId: string | null = null;
@@ -132,7 +142,35 @@ export class PianoRollView extends BaseView {
     if (this.opts.showKeyboard === false) return 0;
     if (this.opts.keyboardWidth !== undefined) return this.opts.keyboardWidth;
     // drum names need more room
-    return this.opts.keyLabels === "all" && this.shown.length === 1 && this.shown[0].isDrum ? 118 : 64;
+    return this.labelMode === "all" && this.allDrums ? 118 : 64;
+  }
+
+  private get allDrums(): boolean {
+    return this.shown.length > 0 && this.shown.every((t) => t.isDrum);
+  }
+
+  /** keyLabels in effect: compact rows label every row. */
+  private get labelMode(): "c" | "all" | "none" {
+    const l = this.opts.keyLabels ?? "c";
+    return this.rows && l === "c" ? "all" : l;
+  }
+
+  private get rowCount(): number {
+    return this.rows ? this.rows.length : this.hi - this.lo + 1;
+  }
+
+  /** Row index of a pitch (0 = top), -1 when it has no row. */
+  private rowOf(p: number): number {
+    if (this.rows) return this.rowIdx.get(p) ?? -1;
+    return p < this.lo || p > this.hi ? -1 : this.hi - p;
+  }
+
+  /** Pitches with a row, top to bottom. */
+  private rowPitches(): number[] {
+    if (this.rows) return this.rows;
+    const out: number[] = [];
+    for (let p = this.hi; p >= this.lo; p--) out.push(p);
+    return out;
   }
 
   private buildChrome() {
@@ -174,7 +212,7 @@ export class PianoRollView extends BaseView {
         return;
       }
       if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
-      const maxScroll = Math.max(0, (this.hi - this.lo + 1) * this.rowH - this.bodyH);
+      const maxScroll = Math.max(0, this.rowCount * this.rowH - this.bodyH);
       if (maxScroll <= 0) return;
       const next = Math.max(0, Math.min(maxScroll, this.scrollY + ev.deltaY));
       if (next === this.scrollY) return; // let the page scroll at the edges
@@ -285,8 +323,10 @@ export class PianoRollView extends BaseView {
 
   /** Scroll vertically so `pitch` is centred. */
   centerPitch(pitch: number): void {
-    const y = (this.hi - pitch) * this.rowH;
-    const maxScroll = Math.max(0, (this.hi - this.lo + 1) * this.rowH - this.bodyH);
+    const r = this.rowOf(pitch);
+    if (r < 0) return;
+    const y = r * this.rowH;
+    const maxScroll = Math.max(0, this.rowCount * this.rowH - this.bodyH);
     this.scrollY = Math.max(0, Math.min(maxScroll, y - this.bodyH / 2));
     this.invalidate();
   }
@@ -305,6 +345,21 @@ export class PianoRollView extends BaseView {
   private computeRange() {
     const kr = this.opts.keyRange ?? "auto";
     this.autoSpan = null;
+    this.rows = null;
+    this.rowIdx.clear();
+    const used = this.opts.usedPitchesOnly ?? false;
+    if (used === true || (used === "drums" && this.allDrums)) {
+      const set = new Set<number>();
+      for (const t of this.shown) for (const n of t.notes) set.add(n.pitch);
+      if (set.size) {
+        this.rows = [...set].sort((a, b) => b - a);
+        this.rows.forEach((p, i) => this.rowIdx.set(p, i));
+        this.lo = this.rows[this.rows.length - 1];
+        this.hi = this.rows[0];
+        this.scrollY = 0;
+        return;
+      }
+    }
     if (kr === "full") [this.lo, this.hi] = [0, 127];
     else if (Array.isArray(kr)) [this.lo, this.hi] = kr;
     else {
@@ -392,8 +447,8 @@ export class PianoRollView extends BaseView {
     this.top.style.display = rh ? "" : "none";
     this.ruler.resize(w, rh);
     this.bodyH = this.body.clientHeight;
-    if (this.autoSpan && (this.opts.keyRange ?? "auto") === "auto") this.applyAutoPadding();
-    const keys = this.hi - this.lo + 1;
+    if (!this.rows && this.autoSpan && (this.opts.keyRange ?? "auto") === "auto") this.applyAutoPadding();
+    const keys = this.rowCount;
     const fit = this.bodyH / keys;
     this.rowH = this.opts.noteHeight ?? Math.max(this.opts.minNoteHeight ?? 5, Math.min(this.opts.maxNoteHeight ?? 18, fit));
     if (this.opts.noteHeight === undefined && this.rowH > fit && fit >= (this.opts.minNoteHeight ?? 5)) this.rowH = fit;
@@ -416,11 +471,14 @@ export class PianoRollView extends BaseView {
   }
 
   private pitchToY(p: number): number {
-    return (this.hi - p) * this.rowH - this.scrollY;
+    return (this.rows ? this.rowOf(p) : this.hi - p) * this.rowH - this.scrollY;
   }
 
+  /** Pitch of the row at y, -1 when there is none. */
   private yToPitch(y: number): number {
-    return this.hi - Math.floor((y + this.scrollY) / this.rowH);
+    const r = Math.floor((y + this.scrollY) / this.rowH);
+    if (this.rows) return this.rows[r] ?? -1;
+    return this.hi - r;
   }
 
   protected draw(): void {
@@ -430,12 +488,17 @@ export class PianoRollView extends BaseView {
     const { ctx, width, height } = this.notesCanvas;
     ctx.clearRect(0, 0, width, height);
     // rows
-    for (let p = this.lo; p <= this.hi; p++) {
+    const rows = this.rowPitches();
+    for (let i = 0; i < rows.length; i++) {
+      const p = rows[i];
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
-      ctx.fillStyle = isBlackKey(p) ? theme.laneAlt : theme.lane;
+      ctx.fillStyle = (this.rows ? i % 2 === 1 : isBlackKey(p)) ? theme.laneAlt : theme.lane;
       ctx.fillRect(0, y, width, this.rowH);
-      if (p % 12 === 0 || p % 12 === 5) {
+      if (this.rows) {
+        ctx.fillStyle = theme.gridBeat;
+        ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
+      } else if (p % 12 === 0 || p % 12 === 5) {
         ctx.fillStyle = p % 12 === 0 ? theme.gridBar : theme.gridBeat;
         ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
       }
@@ -453,9 +516,12 @@ export class PianoRollView extends BaseView {
 
   protected onNotes(trackId: string, notes: Note[]): void {
     // Grow the key range when a streamed note falls outside it (fixed ranges stay as they are).
-    if ((this.opts.keyRange ?? "auto") === "auto" && this.shown.some((t) => t.id === trackId)) {
+    // Compact rows: a new pitch needs its own row.
+    const compact = this.rows || (this.opts.usedPitchesOnly ?? false) !== false;
+    if ((compact || (this.opts.keyRange ?? "auto") === "auto") && this.shown.some((t) => t.id === trackId)) {
       const [lo, hi] = this.autoSpan ?? [this.lo, this.hi];
-      if (notes.some((n) => n.pitch < lo || n.pitch > hi)) {
+      const outside = this.rows ? (n: Note) => !this.rowIdx.has(n.pitch) : (n: Note) => n.pitch < lo || n.pitch > hi;
+      if (notes.some(outside)) {
         this.computeRange();
         this.relayout();
         return;
@@ -494,7 +560,7 @@ export class PianoRollView extends BaseView {
       const n = notes[i];
       if (n.start > t1) break;
       if (n.end < t0 || (activeOnly && !(n.start <= time && n.end > time))) continue;
-      if (n.pitch < this.lo || n.pitch > this.hi) continue;
+      if (this.rowOf(n.pitch) < 0) continue;
       const ap = activeOnly ? 1 : this.appear(n);
       const nh = ap < 1 ? nh0 * (0.45 + 0.55 * easeOut(ap)) : nh0;
       const y = this.pitchToY(n.pitch) + (rowH - nh) / 2;
@@ -543,7 +609,7 @@ export class PianoRollView extends BaseView {
     const { ctx, width, height } = target;
     ctx.clearRect(0, 0, width, height);
     if (active && active.size === 0) return;
-    const style = this.opts.keyStyle ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
+    const style = this.rows ? "rows" : this.opts.keyStyle ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
     if (style === "rows") this.drawKeyRows(ctx, width, height, active);
     else this.drawKeyPiano(ctx, width, height, active);
     if (!active) {
@@ -633,10 +699,11 @@ export class PianoRollView extends BaseView {
       ctx.fillStyle = theme.keyWhite;
       ctx.fillRect(0, 0, width, height);
     }
-    for (let p = this.lo; p <= this.hi; p++) {
+    for (const p of this.rowPitches()) {
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
-      const black = isBlackKey(p);
+      // compact rows aren't adjacent semitones: plain labelled strips, no black-key stubs
+      const black = !this.rows && isBlackKey(p);
       if (active) {
         const act = active.get(p);
         if (!act) continue;
@@ -657,22 +724,22 @@ export class PianoRollView extends BaseView {
   }
 
   private drawKeyLabels(ctx: CanvasRenderingContext2D, width: number, height: number) {
-    const labels = this.opts.keyLabels ?? "c";
+    const labels = this.labelMode;
     if (labels === "none" || this.rowH < 7) return;
     const mc = this.opts.middleCOctave ?? 4;
     const blackW = this.blackKeyWidth(width);
-    const drumNames = this.shown.length === 1 && this.shown[0].isDrum && labels === "all";
+    const drumNames = this.allDrums && labels === "all";
     ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${this.theme.font}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
     const pad = 5;
-    for (let p = this.lo; p <= this.hi; p++) {
+    for (const p of this.rowPitches()) {
       if (labels === "c" && p % 12 !== 0) continue;
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
       const text = drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
       const cy = y + this.rowH / 2 + 0.5;
-      if (!isBlackKey(p)) {
+      if (this.rows || !isBlackKey(p)) {
         ctx.fillStyle = "#333";
         ctx.fillText(fitText(ctx, text, width - pad * 2), width - pad, cy);
         continue;

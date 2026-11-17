@@ -42,7 +42,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 ### Display
 - ✅ Arrangement: clips (segments / single / full / none), mini piano roll inside clips, drum dots
 - ✅ Waveforms (mirror / bars / line), normalised
-- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`)
+- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, e.g. drums), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`)
 - ✅ Note coloring by track / velocity / pitch / custom function
 - ✅ Ruler in bars (tempo & time-signature aware) or seconds
 - ✅ **Time grid on/off** (`showGrid`, `showRuler`)

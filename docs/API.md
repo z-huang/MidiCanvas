@@ -379,6 +379,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `minNoteHeight` / `maxNoteHeight` | `number` | `5` / `18` | Bounds for auto-fit (if the range does not fit at the min, it scrolls). |
 | `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = notes ± `keyPadding` (a fixed padding gives at least 2 octaves). |
 | `keyPadding` | `number \| "auto"` | `"auto"` | Keys above/below the notes. `"auto"` pads until rows reach `maxNoteHeight`, so a narrow range fills the height with context keys and a wide one stays tight (min 2). |
+| `usedPitchesOnly` | `boolean \| "drums"` | `false` | Only pitches that have notes get a row, packed with no gaps (drum kits use a few scattered pitches). `"drums"` = only while every shown track is a drum track. When active, `keyRange` / `keyPadding` / `keyStyle` are ignored and every row is labelled (GM drum names on drum tracks). |
 | `showKeyboard` | `boolean` | `true` | |
 | `keyboardWidth` | `number` | 64 (118 for drum names) | |
 | `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |

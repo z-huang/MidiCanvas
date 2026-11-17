@@ -98,6 +98,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
       { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
       { key: "keyPadding", label: "keyPadding", scope: "pianoRoll", def: "auto", options: { auto: "auto", "+0": "0", "+2": "2", "+3": "3", "+6": "6", "+12": "12", "+24": "24" }, hint: "keyRange: auto; auto fits the height" },
+      { key: "usedPitchesOnly", label: "usedPitchesOnly", scope: "pianoRoll", def: "false", options: { false: "false", drums: "drums", true: "true" }, hint: "rows only for pitches with notes" },
       { key: "minNoteHeight", label: "minNoteHeight", scope: "pianoRoll", def: 5, range: [2, 20, 1] },
       { key: "maxNoteHeight", label: "maxNoteHeight", scope: "pianoRoll", def: 18, range: [4, 40, 1] },
       { key: "showKeyboard", label: "showKeyboard", scope: "pianoRoll", def: true },
@@ -168,6 +169,7 @@ function runtime(c: Ctl, val: Value): unknown {
   if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
   if (c.key === "showLegend") return val === "auto" ? "auto" : val === "true";
   if (c.key === "keyPadding") return val === "auto" ? "auto" : Number(val);
+  if (c.key === "usedPitchesOnly") return val === "drums" ? "drums" : val === "true";
   return val;
 }
 function source(c: Ctl, val: Value): string {
@@ -176,6 +178,7 @@ function source(c: Ctl, val: Value): string {
   if (c.key === "pitchRange") return val === "piano" ? "[21, 108]" : '"fit"';
   if (c.key === "showLegend") return String(val === "auto" ? '"auto"' : val);
   if (c.key === "keyPadding") return val === "auto" ? '"auto"' : String(Number(val));
+  if (c.key === "usedPitchesOnly") return val === "drums" ? '"drums"' : String(val === "true");
   return typeof val === "string" ? JSON.stringify(val) : String(val);
 }
 
