@@ -26,7 +26,7 @@ all.push(
     midi: "./media/piano-generated.mid",
     title: "Model sample #042",
     layout: "pianoroll",
-    pianoRoll: { height: 360, velocityOpacity: true, legendHoverHighlight: true },
+    pianoRoll: { height: 360, velocityOpacity: true },
   }),
 );
 
@@ -209,7 +209,7 @@ for (const s of samples) {
       title: s.label,
       layout: "pianoroll",
       transport: ["play", "time", "spacer", "status"],
-      pianoRoll: { height: 150, colorBy: s.colorBy, showLegend: false, keyboardWidth: 36, keyLabels: "none", rulerHeight: 24, noteOutline: false },
+      pianoRoll: { height: 150, colorBy: s.colorBy, showLegend: false, keyboardWidth: 36, keyLabels: "none", rulerHeight: 24 },
     }),
   );
 }
@@ -220,7 +220,7 @@ for (const s of samples) {
   const opts: MidiCanvasOptions = {
     layout: "pianoroll",
     transport: ["play", "time", "title", "spacer", "follow", "fit"],
-    pianoRoll: { height: 170, legendHoverHighlight: true },
+    pianoRoll: { height: 170 },
   };
   const gen = createMidiCanvas(host, { ...opts, midi: "./media/drums-generated.mid", title: "Generated" });
   const gt = createMidiCanvas(host, { ...opts, midi: "./media/drums-groundtruth.mid", title: "Groundtruth", viewport: gen.viewport });

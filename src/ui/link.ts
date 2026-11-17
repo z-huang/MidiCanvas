@@ -26,7 +26,7 @@ const NO_MATCH = "\u0000missing";
 const viewOf = (t: HighlightTarget): PianoRollView | null => ("pianoRoll" in t ? t.pianoRoll : t);
 
 /**
- * Link track emphasis across piano rolls: hovering a legend chip (with `legendHoverHighlight`) or calling
+ * Link track emphasis across piano rolls: hovering a legend chip (`legendHoverHighlight`, on by default) or calling
  * `highlightTrack()` in one emphasizes the matching track in all others. Pairs well with {@link syncTime}.
  *
  * ```ts

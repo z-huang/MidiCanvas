@@ -96,7 +96,7 @@ function build() {
     player,
     layout,
     theme: themeOf(config),
-    pianoRoll: { velocityOpacity: true, legendHoverHighlight: true },
+    pianoRoll: { velocityOpacity: true },
     transport: {
       position: "top",
       items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "metronome", "follow", "fit", layoutSwitch(layout)],

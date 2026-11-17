@@ -21,7 +21,7 @@ Two widgets, one per MIDI, sharing one `Viewport` (zoom / scroll); seeking eithe
 same position (the other playhead keeps moving along).
 
 ```ts
-const opts = { layout: "pianoroll", pianoRoll: { height: 180, usedPitchesOnly: "drums", legendHoverHighlight: true } } as const;
+const opts = { layout: "pianoroll", pianoRoll: { height: 180, usedPitchesOnly: "drums" } } as const;
 const gen = createMidiCanvas("#gen", { ...opts, midi: url("generated"), title: "Generated" });
 const gt = createMidiCanvas("#gt", { ...opts, midi: url("groundtruth"), title: "Groundtruth", viewport: gen.viewport }); // shared zoom / scroll
 syncTime(gen, gt); // shared playhead

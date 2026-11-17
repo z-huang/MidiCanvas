@@ -68,7 +68,7 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   showLegend?: boolean | "auto";
   /**
    * Hovering a legend chip emphasizes that track's notes: drawn on top at full opacity while the
-   * other tracks fade to `legendHoverDim`. Default false.
+   * other tracks fade to `legendHoverDim`. Default true.
    */
   legendHoverHighlight?: boolean;
   /** Opacity multiplier for the non-hovered tracks while a track is emphasized. Default 0.2. */
@@ -81,7 +81,7 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   drumStyle?: "bars" | "diamonds";
   /** Note corner radius. Default 2. */
   noteRadius?: number;
-  /** Outline notes (helps overlapping tracks). Default true. */
+  /** Outline notes (helps overlapping tracks). Default false. */
   noteOutline?: boolean;
   /** Track drawn on top (e.g. the selected one). */
   focusTrackId?: string | null;
@@ -186,12 +186,12 @@ export class PianoRollView extends BaseView {
     this.legend = h("div", { class: "mc-legend" });
     // delegated: chips are re-created on every mixer change
     this.legend.addEventListener("pointerover", (ev) => {
-      if (!this.opts.legendHoverHighlight || ev.pointerType === "touch") return;
+      if (!(this.opts.legendHoverHighlight ?? true) || ev.pointerType === "touch") return;
       const chip = (ev.target as HTMLElement).closest<HTMLElement>(".mc-chip");
       this.highlightTrack(chip?.dataset.trackId ?? null);
     });
     this.legend.addEventListener("pointerleave", () => {
-      if (this.opts.legendHoverHighlight) this.highlightTrack(null);
+      if (this.opts.legendHoverHighlight ?? true) this.highlightTrack(null);
     });
     this.playhead = h("div", { class: "mc-playhead" });
     this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.kw + "px" } }, [this.playhead]);
@@ -583,7 +583,7 @@ export class PianoRollView extends BaseView {
     const rowH = this.rowH;
     const nh0 = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
     const rad = Math.min(this.opts.noteRadius ?? 2, nh0 / 2);
-    const outline = this.opts.noteOutline ?? true;
+    const outline = this.opts.noteOutline ?? false;
     const velOp = this.opts.velocityOpacity ?? false;
     const diamonds = t.isDrum && this.opts.drumStyle === "diamonds";
     const baseAlpha = dim ? theme.mutedOpacity : 1;
@@ -607,8 +607,8 @@ export class PianoRollView extends BaseView {
       }
       if (activeOnly) {
         ctx.globalAlpha = emph;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 10;
+        ctx.shadowColor = alpha(color, 0.6);
+        ctx.shadowBlur = 4;
         ctx.fillStyle = mix(color, "#ffffff", 0.55);
       } else ctx.fillStyle = color;
       if (diamonds) {

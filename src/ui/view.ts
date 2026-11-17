@@ -224,7 +224,12 @@ export abstract class BaseView {
   protected onTime(time: number): void {
     this.lastTime = time;
     if (this.player.playing || this.player.following) this.viewport.followTime(time);
-    this.drawFrame(time);
+    // Following scrolled the view: redraw the static layer now, not next frame, so it lines up with the
+    // per-frame overlay (otherwise active notes are drawn one frame ahead of the notes under them).
+    if (this.dirty) {
+      cancelAnimationFrame(this.rafId);
+      this.redraw();
+    } else this.drawFrame(time);
   }
 
   /** Re-measure and redraw. */
@@ -238,14 +243,16 @@ export abstract class BaseView {
   invalidate(): void {
     if (this.dirty || this.destroyed) return;
     this.dirty = true;
-    this.rafId = requestAnimationFrame(() => {
-      this.dirty = false;
-      this.animating = false;
-      this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid, this.contentWidth);
-      this.draw();
-      this.drawFrame(this.lastTime >= 0 ? this.lastTime : this.player.currentTime);
-      if (this.animating) this.invalidate();
-    });
+    this.rafId = requestAnimationFrame(() => this.redraw());
+  }
+
+  private redraw(): void {
+    this.dirty = false;
+    this.animating = false;
+    this.grid = computeGrid(this.viewport, this.player.tempoMap, this.unit, this.opts.gridSubdivision ?? 4, 44, this.player.beatGrid, this.contentWidth);
+    this.draw();
+    this.drawFrame(this.lastTime >= 0 ? this.lastTime : this.player.currentTime);
+    if (this.animating) this.invalidate();
   }
 
   /** Change theme at runtime. */

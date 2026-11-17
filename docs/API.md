@@ -404,7 +404,7 @@ const sync = syncTime(gen, gt);
 #### Linked legend hover
 
 `linkHighlight(...targets, options?)` links track emphasis across piano rolls (`PianoRollView`s or widgets; widgets
-without a piano roll are skipped): hovering a legend chip (`legendHoverHighlight: true`) or calling
+without a piano roll are skipped): hovering a legend chip (`legendHoverHighlight`, on by default) or calling
 `highlightTrack()` in one emphasizes the matching track in the others. Returns `{ destroy() }`.
 
 | option | default | description |
@@ -523,13 +523,13 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
 | `tooltip` | `boolean \| (note, track) => string(HTML)` | `true` | |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
-| `legendHoverHighlight` | `boolean` | `false` | Hovering a legend chip emphasizes that track: drawn on top, other tracks fade. |
+| `legendHoverHighlight` | `boolean` | `true` | Hovering a legend chip emphasizes that track: drawn on top, other tracks fade. |
 | `legendHoverDim` | `number` | `0.2` | Opacity multiplier for the other tracks while one is emphasized. |
 | `legendHoverDuration` | `number` (ms) | `200` | Fade time when the emphasis changes; `0` = instant. |
 | `dimInaudible` | `boolean` | `true` | |
 | `drumStyle` | `"bars" \| "diamonds"` | `"bars"` | |
 | `noteRadius` | `number` | `2` | |
-| `noteOutline` | `boolean` | `true` | |
+| `noteOutline` | `boolean` | `false` | |
 | `focusTrackId` | `string \| null` | – | Drawn on top; others dimmed. |
 | `topBar` | `HTMLElement` | – | Element placed above the ruler. |
 | `cornerText` | `string` | `""` | |
