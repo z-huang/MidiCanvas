@@ -38,7 +38,7 @@ all.push(
     title: "Band demo",
     audio: [{ src: "./media/vocal-take.wav", name: "Vocal take", offset: BAR3 }],
     layout: "tracks+pianoroll",
-    tracks: { laneHeight: 58, maxHeight: 300, resizableHeader: true },
+    tracks: { laneHeight: 58, maxHeight: 300 },
   }),
 );
 

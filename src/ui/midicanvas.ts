@@ -24,8 +24,8 @@ import type { BaseViewOptions, TrackColorMap } from "./view";
  */
 export type LayoutName = "tracks" | "pianoroll" | "tracks+pianoroll" | "falling";
 
-/** Transport items that act on the horizontal viewport (zoom / scroll), which the "falling" layout doesn't use. */
-const VIEWPORT_ITEMS: readonly TransportItem[] = ["follow", "zoomIn", "zoomOut", "fit"];
+/** Transport items that do nothing in the "falling" layout (no horizontal zoom / scroll, no track sidebar). */
+const VIEWPORT_ITEMS: readonly TransportItem[] = ["follow", "zoomIn", "zoomOut", "fit", "sidebar"];
 
 /** The layout's default transport items, or the given ones minus those that do nothing in the layout. */
 function transportItemsFor(layout: LayoutName, items?: (TransportItem | HTMLElement)[]): (TransportItem | HTMLElement)[] | undefined {
@@ -40,7 +40,8 @@ export interface TransportConfig {
   /**
    * Items in order. Default: `["play", "stop", "time", "spacer", "fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll")
    * or `["play", "stop", "time", "position", "title", "status"]` ("falling").
-   * "falling" leaves out `"follow"`, `"zoomIn"`, `"zoomOut"` and `"fit"` even when listed (no horizontal zoom there).
+   * "falling" leaves out `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` and `"sidebar"` even when listed (no horizontal
+   * zoom or track sidebar there). `"sidebar"` is in no default: add it to get a button that shows / hides the sidebar.
    */
   items?: (TransportItem | HTMLElement)[];
   /**
@@ -136,6 +137,21 @@ export interface MidiCanvasOptions extends PlayerSource {
    * Default true.
    */
   mediaSession?: boolean | MediaSessionInfo;
+  /**
+   * Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline.
+   * "tracks" / "tracks+pianoroll": the arrangement's header column (sized by `tracks.headerWidth`);
+   * "pianoroll": a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; it
+   * replaces the auto legend). Not available in "falling". Toggle with {@link MidiCanvas.setSidebar} or the
+   * `"sidebar"` transport item. Default: true, except "pianoroll" (false).
+   */
+  sidebar?: boolean;
+  /**
+   * While the sidebar is hidden, keep a thin handle at the widget's left edge to drag it back out (or double-click
+   * it open). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. Default true.
+   */
+  sidebarEdgeHandle?: boolean;
+  /** Called when the track sidebar is shown / hidden ({@link MidiCanvas.setSidebar}, `"sidebar"` transport item). */
+  onSidebarToggle?: (visible: boolean) => void;
   /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
   tracks?: Partial<ArrangementViewOptions>;
   /**
@@ -190,6 +206,7 @@ export class MidiCanvas {
   /** `tracks.corner` as given by the user (we own the arrangement's corner callback). */
   private userCorner: ArrangementViewOptions["corner"];
   private unsubs: (() => void)[] = [];
+  private sidebarShown: boolean;
 
   constructor(container: HTMLElement | string, readonly options: MidiCanvasOptions = {}) {
     const host = typeof container === "string" ? document.querySelector<HTMLElement>(container) : container;
@@ -206,6 +223,7 @@ export class MidiCanvas {
     this.viewport = options.viewport ?? new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";
+    this.sidebarShown = layout !== "falling" && (options.sidebar ?? (layout === "pianoroll" ? !!options.pianoRoll?.sidebar : options.tracks?.showHeaders !== false));
 
     const shared = {
       player: this.player,
@@ -240,6 +258,7 @@ export class MidiCanvas {
         title: cfg.title,
         download: cfg.download,
         bufferingSpinner: cfg.bufferingSpinner,
+        sidebar: layout === "falling" ? undefined : { visible: () => this.sidebarShown, toggle: () => this.toggleSidebar() },
       });
     }
     this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });
@@ -252,14 +271,31 @@ export class MidiCanvas {
     } else if (layout === "pianoroll") {
       const sec = h("div", { class: "mc-section" });
       this.root.append(sec);
-      this.pianoRoll = new PianoRollView(sec, { ...shared, ...options.pianoRoll });
+      const userToggle = options.pianoRoll?.onSidebarToggle;
+      this.pianoRoll = new PianoRollView(sec, {
+        ...shared,
+        ...options.pianoRoll,
+        sidebar: this.sidebarShown,
+        sidebarEdgeHandle: options.sidebarEdgeHandle ?? options.pianoRoll?.sidebarEdgeHandle,
+        onSidebarToggle: (visible) => {
+          this.sidebarToggledByView(visible);
+          userToggle?.(visible);
+        },
+      });
     } else {
       const top = h("div", { class: "mc-section" });
       this.root.append(top);
       const userSelect = options.tracks?.onTrackSelect;
+      const userToggle = options.tracks?.onHeaderToggle;
       const arr = (this.arrangement = new ArrangementView(top, {
         ...shared,
         ...options.tracks,
+        showHeaders: this.sidebarShown,
+        headerEdgeHandle: options.sidebarEdgeHandle ?? options.tracks?.headerEdgeHandle,
+        onHeaderToggle: (visible) => {
+          this.sidebarToggledByView(visible);
+          userToggle?.(visible);
+        },
         corner: (el) => {
           this.cornerEl = el;
           this.renderCorner();
@@ -413,6 +449,37 @@ export class MidiCanvas {
   /** The arrangement corner shows the song title, so the detail crumb leaves it out. */
   private get cornerShowsTitle(): boolean {
     return this.cornerVisible && !this.transportInCorner && this.userCorner === undefined;
+  }
+
+  /** Whether the track sidebar is shown (see {@link MidiCanvasOptions.sidebar}). Always false in "falling". */
+  get sidebarVisible(): boolean {
+    return this.sidebarShown;
+  }
+
+  /**
+   * Show / hide the track sidebar: the arrangement's header column ("tracks", "tracks+pianoroll") or the piano
+   * roll's track list ("pianoroll"). Does nothing in "falling".
+   */
+  setSidebar(show: boolean): void {
+    if (show === this.sidebarShown || this.falling) return;
+    this.sidebarShown = show;
+    if (this.arrangement) this.arrangement.update({ showHeaders: show });
+    else this.pianoRoll?.update({ sidebar: show });
+    this.transport?.refresh();
+    this.options.onSidebarToggle?.(show);
+  }
+
+  /** A view hid / showed its sidebar itself (edge dragged closed / back open): sync the state and the transport button. */
+  private sidebarToggledByView(visible: boolean): void {
+    if (this.sidebarShown === visible) return;
+    this.sidebarShown = visible;
+    this.transport?.refresh();
+    this.options.onSidebarToggle?.(visible);
+  }
+
+  /** Flip the track sidebar (see {@link setSidebar}). */
+  toggleSidebar(): void {
+    this.setSidebar(!this.sidebarShown);
   }
 
   /** "tracks+pianoroll": switch bottom roll between the selected track and all tracks. */

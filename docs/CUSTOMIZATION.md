@@ -87,6 +87,18 @@ tracks: { maxHeight: 400 }
 tracks: { headerWidth: 0 }
 ```
 
+### Toggleable track sidebar (any timeline layout)
+
+```ts
+const mc = createMidiCanvas(el, {
+  midi,
+  layout: "pianoroll",          // "tracks" / "tracks+pianoroll": the header column; "pianoroll": a track list
+  sidebar: true,                // initial state (default: on, off in "pianoroll")
+  transport: { items: ["sidebar", "play", "stop", "time", "position", "title", "status", "follow", "fit"] },
+});
+mc.toggleSidebar();             // or mc.setSidebar(false)
+```
+
 ### Hide the transport / pick its buttons
 
 ```ts

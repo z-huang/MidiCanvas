@@ -26,10 +26,10 @@ interface Ctl {
 
 const NOT_FALLING: LayoutName[] = ["tracks", "pianoroll", "tracks+pianoroll"];
 /** Transport items the "falling" layout leaves out (they act on the horizontal viewport). */
-const FALLING_HIDDEN_ITEMS = new Set(["follow", "zoomIn", "zoomOut", "fit"]);
+const FALLING_HIDDEN_ITEMS = new Set(["follow", "zoomIn", "zoomOut", "fit", "sidebar"]);
 
 /** All built-in transport items, in the order the playground lays them out. */
-const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "metronome", "follow", "zoomIn", "zoomOut", "fit", "download"] as const;
+const TRANSPORT_ITEMS = ["play", "rewind", "stop", "time", "position", "tempo", "title", "status", "spacer", "loop", "metronome", "follow", "zoomIn", "zoomOut", "fit", "download", "sidebar"] as const;
 
 const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[]; ctls: Ctl[] }[] = [
   {
@@ -38,6 +38,8 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     ctls: [
       { key: "layout", label: "layout", scope: "root", def: "tracks", remount: true, options: { tracks: "tracks", pianoroll: "pianoroll", "tracks+pianoroll": "tracks+pianoroll", falling: "falling" } },
       { key: "transport", label: "transport", scope: "root", def: true, remount: true },
+      { key: "sidebar", label: "sidebar", scope: "root", def: "auto", options: { auto: "auto", true: "true", false: "false" }, autoAtDefault: true, hint: "track sidebar; auto: on, off in pianoroll", layouts: NOT_FALLING },
+      { key: "sidebarEdgeHandle", label: "sidebarEdgeHandle", scope: "root", def: true, remount: true, hint: "hidden sidebar: drag it out from the left edge", layouts: NOT_FALLING },
       { key: "timeUnit", label: "timeUnit", scope: "root", def: "auto", options: { auto: "auto", bars: "bars", seconds: "seconds" } },
       { key: "showRuler", label: "showRuler", scope: "root", def: true },
       { key: "showGrid", label: "showGrid", scope: "root", def: true },
@@ -68,7 +70,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     ctls: [
       { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 480, 10], hint: "0 hides headers" },
       { key: "maxHeaderFraction", label: "maxHeaderFraction", scope: "tracks", def: 0.4, range: [0.2, 1, 0.05], hint: "header ≤ this share of the width (phones); 1 = no cap" },
-      { key: "resizableHeader", label: "resizableHeader", scope: "tracks", def: false, hint: "drag the header edge; double-click resets" },
+      { key: "resizableHeader", label: "resizableHeader", scope: "tracks", def: true, hint: "drag the header edge; double-click resets" },
       { key: "minHeaderWidth", label: "minHeaderWidth", scope: "tracks", def: 120, range: [40, 300, 10], hint: "resizableHeader" },
       { key: "narrowHeaderWidth", label: "narrowHeaderWidth", scope: "tracks", def: 210, range: [0, 400, 10], hint: "narrower: hide volume + pan" },
       { key: "maxHeaderWidth", label: "maxHeaderWidth", scope: "tracks", def: 480, range: [200, 800, 10], hint: "resizableHeader" },
@@ -96,6 +98,9 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     layouts: ["pianoroll", "tracks+pianoroll"],
     ctls: [
       { key: "height", label: "height", scope: "pianoRoll", def: 480, range: [120, 800, 10] },
+      { key: "sidebarWidth", label: "sidebarWidth", scope: "pianoRoll", def: 220, range: [80, 480, 10], hint: "sidebar (pianoroll layout)", layouts: ["pianoroll"] },
+      { key: "resizableSidebar", label: "resizableSidebar", scope: "pianoRoll", def: true, hint: "drag the sidebar edge; double-click resets", layouts: ["pianoroll"] },
+      { key: "sidebarRowHeight", label: "sidebarRowHeight", scope: "pianoRoll", def: 72, range: [32, 160, 2], hint: "under 48: compact", layouts: ["pianoroll"] },
       { key: "colorBy", label: "colorBy", scope: "pianoRoll", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
       { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
       { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
@@ -171,6 +176,7 @@ function runtime(c: Ctl, val: Value): unknown {
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].fn;
   if (c.key === "pitchRange") return val === "piano" ? [21, 108] : "fit";
   if (c.key === "showLegend") return val === "auto" ? "auto" : val === "true";
+  if (c.key === "sidebar") return val === "true";
   if (c.key === "keyPadding") return val === "auto" ? "auto" : Number(val);
   if (c.key === "usedPitchesOnly") return val === "drums" ? "drums" : val === "true";
   return val;
@@ -180,6 +186,7 @@ function source(c: Ctl, val: Value): string {
   if (c.key === "clipLabel") return CLIP_LABELS[val as string].src;
   if (c.key === "pitchRange") return val === "piano" ? "[21, 108]" : '"fit"';
   if (c.key === "showLegend") return String(val === "auto" ? '"auto"' : val);
+  if (c.key === "sidebar") return String(val === "true");
   if (c.key === "keyPadding") return val === "auto" ? '"auto"' : String(Number(val));
   if (c.key === "usedPitchesOnly") return val === "drums" ? '"drums"' : String(val === "true");
   return typeof val === "string" ? JSON.stringify(val) : String(val);
@@ -221,6 +228,9 @@ export function createPlayground(opts: {
       player,
       theme: opts.theme(),
       layout: root.layout as LayoutName,
+      sidebar: root.sidebar as boolean | undefined,
+      sidebarEdgeHandle: root.sidebarEdgeHandle as boolean,
+      onSidebarToggle: syncSidebar,
       transport: root.transport ? scopeObject("transport") : false,
       timeUnit: root.timeUnit as "auto",
       showRuler: root.showRuler as boolean,
@@ -234,7 +244,7 @@ export function createPlayground(opts: {
       colorPicker: root.colorPicker as boolean,
       touchGestures: root.touchGestures as boolean,
       tracks: { maxHeight: tracksMaxNow(), emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
-      pianoRoll: scopeObject("pianoRoll"),
+      pianoRoll: { ...scopeObject("pianoRoll"), onSidebarResize: syncSidebarWidth },
       falling: scopeObject("falling"),
     });
     player.loop = root.loop as boolean;
@@ -300,6 +310,7 @@ export function createPlayground(opts: {
     switch (c.scope) {
       case "root":
         if (c.key === "loop") player.loop = val as boolean;
+        else if (c.key === "sidebar") mc.setSidebar((val as boolean | undefined) ?? layout() !== "pianoroll");
         else if (c.key.startsWith("follow")) (mc.viewport as unknown as Record<string, unknown>)[c.key] = val;
         else mc.updateViews({ [c.key]: val });
         break;
@@ -317,6 +328,26 @@ export function createPlayground(opts: {
         mc.falling?.update({ [c.key]: val });
         break;
     }
+  }
+
+  // the "sidebar" transport button → reflect it in the sidebar select and the code
+  function syncSidebar(visible: boolean) {
+    const c = ALL.find((x) => x.scope === "root" && x.key === "sidebar")!;
+    const val = visible === (layout() !== "pianoroll") ? "auto" : String(visible);
+    if (values.get(id(c)) === val) return;
+    values.set(id(c), val);
+    inputs.get(id(c))!.set(val);
+    markModified(c);
+    renderCode();
+  }
+
+  // dragging the piano roll sidebar edge → reflect it in the sidebarWidth slider and the code
+  function syncSidebarWidth(w: number) {
+    const c = ALL.find((x) => x.scope === "pianoRoll" && x.key === "sidebarWidth")!;
+    values.set(id(c), w);
+    inputs.get(id(c))!.set(w);
+    markModified(c);
+    renderCode();
   }
 
   // dragging the header edge → reflect it in the headerWidth slider and the code

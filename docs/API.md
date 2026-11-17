@@ -70,6 +70,9 @@ Layout and behaviour:
 | `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
 | `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
+| `sidebar` | `boolean` | `true` (`false` in `pianoroll`) | Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline. `tracks` / `tracks+pianoroll`: the arrangement's header column (width from `tracks.headerWidth`). `pianoroll`: a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; replaces the auto legend). **Not in `falling`.** Toggle with `mc.setSidebar()` / `mc.toggleSidebar()` or the `"sidebar"` transport item; dragging its edge almost closed also hides it (`tracks.collapsibleHeader` / `pianoRoll.collapsibleSidebar`). |
+| `sidebarEdgeHandle` | `boolean` | `true` | While the sidebar is hidden, a thin handle at the widget's left edge drags it back out (double-click opens it). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. |
+| `onSidebarToggle` | `(visible) => void` | – | The sidebar was shown / hidden (also when its edge was dragged closed / open). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
 | `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
 | `falling` | `Partial<FallingNotesViewOptions>` | – | Forwarded to the falling-notes view. **Only `falling`.** |
@@ -84,7 +87,7 @@ Layout and behaviour:
 
 | field | type | default | description |
 |---|---|---|---|
-| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"` and `"fit"` are left out even when listed (they act on the horizontal viewport). |
+| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` and `"sidebar"` are left out even when listed (no horizontal viewport / track sidebar there). `"sidebar"` is in no default list. |
 | `position` | `"corner" \| "top"` | `"corner"` | `"corner"` only exists in `tracks` / `tracks+pianoroll`. `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts. |
 | `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `mc.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
 | `title` | `string` | player title | Text of the `"title"` item. |
@@ -123,6 +126,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `pianoRoll: {…}` | – | ✅ | ⚠️ ⁶ | – |
 | `falling: {…}` | – | – | – | ✅ |
 | `detailMode`, `setDetailMode()` | – | – | ✅ | – |
+| `sidebar`, `setSidebar()`, `"sidebar"` item | ✅ (header column) | ✅ (track list, default off) | ✅ (header column) | – |
 
 1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
    The piano-roll and falling views show MIDI tracks only. Mute an audio track through `mc.player.setMuted(id, …)`.
@@ -161,6 +165,7 @@ line, and seeking is done with the wheel or the transport).
 | `load(source)` | Replace content. |
 | `play() / pause() / toggle() / seek(t)` | Shortcuts to the player. |
 | `setDetailMode("selected" \| "all")` | `tracks+pianoroll` only. |
+| `setSidebar(bool)` / `toggleSidebar()` / `sidebarVisible` | Show / hide the track sidebar (see `sidebar`). No-op in `falling`. |
 | `setTrackColor(id, color \| undefined)` | Change a track color (`undefined` = back to `trackColors` / palette). |
 | `setBeatGrid(input \| null)` | Set / clear explicit beat & downbeat times. |
 | `setBeatSource("auto" \| "midi" \| "beats")` | Switch the shared beat source (see [Beat source](#beat-source)). |
@@ -504,6 +509,7 @@ AudioEngine.configureShared({
 |---|---|---|---|
 | `player` | `Player` | **required** | |
 | `headerWidth` | `number` | `260` | `0` hides headers. |
+| `showHeaders` | `boolean` | `true` | `false` hides the header column but keeps `headerWidth` (and a dragged width) for when it is shown again. `MidiCanvas` drives this from `sidebar`. |
 | `laneHeight` | `number \| (track) => number` | `72` | Rows under 48 px switch to compact headers (no fader row). |
 | `maxHeight` | `number` | – | Scroll the track area beyond this height. |
 | `showMixer` | `boolean` | `true` | dB fader + pan. |
@@ -511,8 +517,11 @@ AudioEngine.configureShared({
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
-| `resizableHeader` | `boolean` | `false` | Drag the header column's right edge to resize; double-click resets. |
+| `resizableHeader` | `boolean` | `true` | Drag the header column's right edge to resize; double-click resets. |
 | `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
+| `collapsibleHeader` | `boolean` | `true` | Dragging the edge below half of `minHeaderWidth` hides the headers (`showHeaders: false`); dragging back out while still holding the button shows them again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
+| `headerEdgeHandle` | `boolean` | `true` | While `showHeaders` is `false`, a drag handle at the left edge drags the headers back out (double-click opens them). Needs `resizableHeader`. |
+| `onHeaderToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the headers. |
 | `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiCanvas`, a corner transport moves to its own row when this squeezes the header under 200 px. |
 | `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); the name gets the first line, instrument and M/S share the second. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
@@ -570,8 +579,20 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `previewOnKeyClick` | `boolean` | `true` | Click a key to hear it (touch: on tap, so swipes still scroll). |
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
 | `tooltip` | `boolean \| (note, track) => string(HTML)` | `true` | |
-| `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
-| `legendHoverHighlight` | `boolean` | `true` | Hovering a legend chip emphasizes that track: drawn on top, other tracks fade. |
+| `sidebar` | `boolean` | `false` | Track sidebar left of the keyboard: one header per shown track (color, name, instrument, M/S, volume, pan), like the arrangement's header column. Click a header to focus its track (`focusTrackId`; click again to unfocus), hover to emphasize it (`legendHoverHighlight`). |
+| `sidebarWidth` | `number` | `220` | Capped at 40% of the view width (min 80). Under 210 px the fader / pan are hidden. |
+| `resizableSidebar` | `boolean` | `true` | Drag the sidebar's right edge to resize; double-click resets. `setSidebarWidth(px)` does it from code. |
+| `minSidebarWidth` / `maxSidebarWidth` | `number` | `120` / `480` | Drag limits. |
+| `onSidebarResize` | `(width) => void` | – | While the sidebar is dragged. |
+| `collapsibleSidebar` | `boolean` | `true` | Dragging the edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back out while still holding the button shows it again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
+| `sidebarEdgeHandle` | `boolean` | `true` | While `sidebar` is `false`, a drag handle at the left edge drags the sidebar back out (double-click opens it). Needs `resizableSidebar`. |
+| `onSidebarToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the sidebar. |
+| `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default. Under 48 = compact (name + M/S). |
+| `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
+| `subtitle` | `(track) => string` | GM instrument | Sidebar row subtitle. |
+| `onTrackSelect` | `(track \| null) => void` | – | A sidebar click changed `focusTrackId`. |
+| `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks and no `sidebar`. Click = mute, alt-click = solo. |
+| `legendHoverHighlight` | `boolean` | `true` | Hovering a legend chip (or sidebar row) emphasizes that track: drawn on top, other tracks fade. |
 | `legendHoverDim` | `number` | `0.2` | Opacity multiplier for the other tracks while one is emphasized. |
 | `legendHoverDuration` | `number` (ms) | `200` | Fade time when the emphasis changes; `0` = instant. |
 | `dimInaudible` | `boolean` | `true` | |
@@ -661,7 +682,9 @@ const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, c
 someEl.append(tb.el);
 ```
 
-`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download"` or any `HTMLElement`.
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download" | "sidebar"` or any `HTMLElement`.
+
+`"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiCanvas` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
 
 `"tempo"` shows the current BPM. `tempoSource` (settable later via `tb.tempoSource = …`) picks

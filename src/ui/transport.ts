@@ -21,7 +21,8 @@ export type TransportItem =
   | "zoomOut"
   | "fit"
   | "metronome"
-  | "download";
+  | "download"
+  | "sidebar";
 
 /** Options of the `"download"` transport item. */
 export interface TransportDownloadOptions {
@@ -69,6 +70,11 @@ export interface TransportOptions {
    * around the play button. It appears only after 250 ms of waiting, so short stalls don't flicker. Default true.
    */
   bufferingSpinner?: boolean;
+  /**
+   * Backs the `"sidebar"` item (show / hide the track sidebar): its current state and how to toggle it. Without it
+   * the item is left out. {@link MidiCanvas} fills this in.
+   */
+  sidebar?: { visible: () => boolean; toggle: () => void };
 }
 
 /** Default transport layout. */
@@ -89,6 +95,7 @@ export class TransportBar {
   private loopBtn?: HTMLButtonElement;
   private metroBtn?: HTMLButtonElement;
   private downloadBtn?: HTMLButtonElement;
+  private sidebarBtn?: HTMLButtonElement;
   private exporting = false;
   private closeMenu?: () => void;
 
@@ -149,6 +156,13 @@ export class TransportBar {
         case "fit":
           if (vp) this.el.append(btn(icons.fit, "Zoom to fit", () => vp.fit()));
           break;
+        case "sidebar": {
+          const sb = opts.sidebar;
+          if (!sb) break;
+          this.sidebarBtn = btn(icons.sidebar, "Show / hide track sidebar", () => { sb.toggle(); this.refresh(); });
+          this.el.append(this.sidebarBtn);
+          break;
+        }
         case "download": {
           const formats = this.downloadFormats;
           const single = formats.length === 1;
@@ -389,6 +403,11 @@ export class TransportBar {
       // dim when the chosen source has nothing to click on (e.g. "beats" without a beat grid)
       const span = Math.max(4, p.duration);
       this.metroBtn.style.opacity = p.metronomeClicks(0, span).length ? "" : "0.45";
+    }
+    if (this.sidebarBtn) {
+      const on = this.opts.sidebar!.visible();
+      this.sidebarBtn.classList.toggle("mc-on", on);
+      this.sidebarBtn.setAttribute("aria-pressed", String(on));
     }
     this.updateTime(p.currentTime);
   }

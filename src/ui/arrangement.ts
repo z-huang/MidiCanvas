@@ -6,6 +6,7 @@ import { HiDPICanvas, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type Theme, type TrackColor } from "./theme";
 import type { Viewport } from "./viewport";
+import { buildTrackHeader, isHeaderControl } from "./trackheader";
 
 /** How MIDI notes are grouped into clip boxes. */
 export type ClipMode =
@@ -51,7 +52,12 @@ export interface HeaderRenderContext {
 export interface ArrangementViewOptions extends BaseViewOptions {
   /** Width of the track header column. Default 260. 0 hides headers. */
   headerWidth?: number;
-  /** Drag the header column's right edge to resize it (double-click resets). Default false. */
+  /**
+   * Show the track header column. `false` hides it but keeps `headerWidth` (and a dragged width) for when it is
+   * shown again. Default true.
+   */
+  showHeaders?: boolean;
+  /** Drag the header column's right edge to resize it (double-click resets). Default true. */
   resizableHeader?: boolean;
   /** Min width when dragging the header edge. Default 120. */
   minHeaderWidth?: number;
@@ -66,6 +72,19 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   narrowHeaderWidth?: number;
   /** Called while the header is resized by dragging. */
   onHeaderResize?: (width: number) => void;
+  /**
+   * Dragging the header edge below half of `minHeaderWidth` hides the headers (`showHeaders: false`); dragging back
+   * out in the same drag shows them again. Released while hidden, the width from before the drag is kept for when
+   * they are shown again. Default true.
+   */
+  collapsibleHeader?: boolean;
+  /**
+   * While the headers are hidden (`showHeaders: false`), keep a drag handle at the left edge so they can be dragged
+   * back out (or double-clicked open). Needs `resizableHeader`. Default true.
+   */
+  headerEdgeHandle?: boolean;
+  /** Called when a drag of the header edge hid / showed the headers (see {@link collapsibleHeader}). */
+  onHeaderToggle?: (visible: boolean) => void;
   /**
    * Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio).
    * Rows under 48 px get compact headers: the second row (instrument name, fader, pan) is hidden.
@@ -189,6 +208,7 @@ export class ArrangementView extends BaseView {
 
   /** Current header width in px (0 = headers hidden). */
   get headerWidth(): number {
+    if (this.opts.showHeaders === false) return 0;
     const w = this.opts.headerWidth ?? 260;
     const f = this.opts.maxHeaderFraction ?? 0.4;
     if (!w || !this.rootWidth || f >= 1) return w;
@@ -196,7 +216,7 @@ export class ArrangementView extends BaseView {
   }
   /** True when the header is narrower than `headerWidth` because of `maxHeaderFraction`. */
   get headerCapped(): boolean {
-    return this.headerWidth < (this.opts.headerWidth ?? 260);
+    return this.opts.showHeaders !== false && this.headerWidth < (this.opts.headerWidth ?? 260);
   }
   private rootWidth = 0;
   private appliedHeaderWidth = -1;
@@ -235,9 +255,16 @@ export class ArrangementView extends BaseView {
   private syncResizer() {
     const w = this.headerWidth;
     this.root.classList.toggle("mc-h-narrow", w < (this.opts.narrowHeaderWidth ?? 210));
-    this.resizer.style.display = this.opts.resizableHeader && w ? "" : "none";
+    const resizable = this.opts.resizableHeader !== false;
+    const edge = resizable && this.opts.showHeaders === false && this.opts.headerEdgeHandle !== false;
+    this.resizer.style.display = (resizable && w) || this.resizing || edge ? "" : "none";
+    this.resizer.classList.toggle("mc-hresize-edge", !w);
+    this.resizer.title = w ? "Drag to resize (double-click to reset)" : "Drag to show the track headers";
     this.resizer.style.left = w + "px";
   }
+
+  /** A drag of the header edge is in progress (keeps the handle, and its pointer capture, while collapsed). */
+  private resizing = false;
 
   private bindResizer() {
     const el = this.resizer;
@@ -247,10 +274,26 @@ export class ArrangementView extends BaseView {
       ev.stopPropagation();
       el.setPointerCapture(ev.pointerId);
       el.classList.add("mc-dragging");
+      this.resizing = true;
       const x0 = ev.clientX;
       const w0 = this.headerWidth;
-      const move = (e: PointerEvent) => this.setHeaderWidth(w0 + e.clientX - x0);
+      // started from the edge handle (headers hidden): a collapse restores the width they had
+      let collapsed = this.opts.showHeaders === false;
+      const restore = collapsed ? this.opts.headerWidth ?? 260 : w0;
+      const move = (e: PointerEvent) => {
+        const w = w0 + e.clientX - x0;
+        const under = this.opts.collapsibleHeader !== false && w < (this.opts.minHeaderWidth ?? 120) / 2;
+        if (under !== collapsed) {
+          collapsed = under;
+          if (under) this.opts.headerWidth = restore;
+          this.update({ showHeaders: !under });
+          this.opts.onHeaderToggle?.(!under);
+        }
+        if (!under) this.setHeaderWidth(w);
+      };
       const up = () => {
+        this.resizing = false;
+        this.syncResizer();
         el.classList.remove("mc-dragging");
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
@@ -260,7 +303,11 @@ export class ArrangementView extends BaseView {
       el.addEventListener("pointerup", up);
       el.addEventListener("pointercancel", up);
     });
-    el.addEventListener("dblclick", () => this.setHeaderWidth(this.initialHeaderWidth));
+    el.addEventListener("dblclick", () => {
+      if (this.opts.showHeaders !== false) return this.setHeaderWidth(this.initialHeaderWidth);
+      this.update({ showHeaders: true });
+      this.opts.onHeaderToggle?.(true);
+    });
   }
 
   /** Resize the header column without rebuilding rows (clamped to min/maxHeaderWidth). */
@@ -309,6 +356,7 @@ export class ArrangementView extends BaseView {
   update(patch: Partial<ArrangementViewOptions>): void {
     Object.assign(this.opts, patch);
     this.cornerEl.style.width = this.headerWidth + "px";
+    this.cornerEl.style.display = this.headerWidth ? "" : "none";
     this.playheadClip.style.left = this.headerWidth + "px";
     if (patch.headerWidth !== undefined) this.initialHeaderWidth = this.headerWidth;
     if ("maxHeight" in patch) this.body.style.maxHeight = this.opts.maxHeight ? this.opts.maxHeight + "px" : "";
@@ -359,7 +407,7 @@ export class ArrangementView extends BaseView {
     row.refresh = this.buildHeader(row, color);
 
     if (this.opts.selectable !== false) header.addEventListener("pointerdown", (ev) => {
-      if ((ev.target as HTMLElement).closest(".mc-tog,.mc-fader,.mc-pan,.mc-pickable")) return;
+      if (isHeaderControl(ev.target)) return;
       this.select(track.id);
     });
     this.bindTimeline(lane, {
@@ -384,58 +432,14 @@ export class ArrangementView extends BaseView {
       render();
       return render;
     }
-    const strip = h("div", { class: "mc-strip", style: { background: color.base } });
-    if (this.opts.colorPicker !== false) {
-      strip.classList.add("mc-pickable");
-      strip.title = "Change color";
-      strip.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-      strip.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        this.pickColor(track, strip, ev);
-      });
-    }
-    const name = h("div", { class: "mc-h-name", text: track.name, title: track.name });
-    const sub = this.opts.subtitle?.(track) ?? (track.kind === "midi" ? track.instrumentName : track.subtitle);
-    const subEl = h("div", { class: "mc-h-sub", text: sub, title: sub });
-    const mute = h("button", { class: "mc-tog mc-mute", text: "M", title: "Mute" });
-    const solo = h("button", { class: "mc-tog mc-solo", text: "S", title: "Solo (alt-click: exclusive)" });
-    mute.onclick = () => p.setMuted(track.id, !p.getMixer(track.id).muted);
-    solo.onclick = (ev) => {
-      const on = !p.getMixer(track.id).solo;
-      if (ev.altKey) p.soloOnly(on ? track.id : null);
-      else p.setSolo(track.id, on);
-    };
-    const showMS = this.opts.showMuteSolo !== false;
-    const row1 = h("div", { class: "mc-h-row" }, [name, showMS && mute, showMS && solo]);
-    const fader = h("div", { class: "mc-fader", title: "Volume (drag, double-click to reset)" });
-    const fill = h("div", { class: "mc-fader-fill", style: { background: color.base } });
-    const flabel = h("div", { class: "mc-fader-label" });
-    fader.append(fill, flabel);
-    const pan = h("div", { class: "mc-pan", title: "Pan (drag, double-click to center)" });
-    const panMark = h("div", { class: "mc-pan-mark" });
-    const panLabel = h("span");
-    pan.append(panMark, panLabel);
-    const showMixer = this.opts.showMixer !== false;
-    const row2 = h("div", { class: "mc-h-row mc-h-ctrl" }, [subEl, showMixer && fader, showMixer && pan]);
-    header.append(strip, h("div", { class: "mc-h-main" }, [row1, row2]));
-
-    dragValue(fader, () => dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, posToDb(v)), 120, () => p.setGainDb(track.id, 0));
-    dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0));
-
-    const refresh = () => {
-      const m = p.getMixer(track.id);
-      mute.classList.toggle("mc-on", m.muted);
-      solo.classList.toggle("mc-on", m.solo);
-      fill.style.width = dbToPos(m.gainDb) * 100 + "%";
-      flabel.innerHTML = `${m.gainDb <= -60 ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1)} <i>dB</i>`;
-      const pv = Math.round(m.pan * 64);
-      panLabel.textContent = pv === 0 ? "C" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
-      panMark.style.left = `calc(${(m.pan + 1) * 50}% - 1px)`;
-      panMark.style.display = pv === 0 ? "none" : "";
-      header.style.opacity = p.isAudible(track.id) ? "1" : "0.7";
-    };
-    refresh();
-    return refresh;
+    return buildTrackHeader(header, track, {
+      player: p,
+      color,
+      showMixer: this.opts.showMixer,
+      showMuteSolo: this.opts.showMuteSolo,
+      subtitle: this.opts.subtitle,
+      pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(track, anchor, ev) : undefined,
+    });
   }
 
   /** Compute clip boxes for a track. */
@@ -858,37 +862,4 @@ export class ArrangementView extends BaseView {
   rowElement(trackId: string): HTMLElement | undefined {
     return this.rows.find((r) => r.track.id === trackId)?.el;
   }
-}
-
-// --- fader helpers: map dB [-60, +6] to [0, 1] with more resolution near 0 dB.
-const DB_MIN = -60, DB_MAX = 6;
-function dbToPos(db: number): number {
-  if (db <= DB_MIN) return 0;
-  return Math.pow((db - DB_MIN) / (DB_MAX - DB_MIN), 2.2);
-}
-function posToDb(p: number): number {
-  if (p <= 0.001) return -Infinity;
-  const db = DB_MIN + Math.pow(p, 1 / 2.2) * (DB_MAX - DB_MIN);
-  return Math.round(db * 2) / 2;
-}
-
-/** Horizontal drag on an element mapping to a 0..1 value. */
-function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void) {
-  el.addEventListener("pointerdown", (ev) => {
-    if (ev.button !== 0) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    el.setPointerCapture(ev.pointerId);
-    const startX = ev.clientX, startV = get();
-    const move = (e: PointerEvent) => set(Math.max(0, Math.min(1, startV + (e.clientX - startX) / (e.shiftKey ? pxRange * 5 : pxRange))));
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  });
-  el.addEventListener("dblclick", reset);
 }

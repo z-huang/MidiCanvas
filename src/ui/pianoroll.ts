@@ -5,6 +5,7 @@ import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type TrackColor } from "./theme";
+import { buildTrackHeader, isHeaderControl } from "./trackheader";
 
 /** Minimum keys above/below the notes with keyPadding "auto". */
 const AUTO_PAD_MIN = 2;
@@ -64,7 +65,45 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   highlightActive?: boolean;
   /** Hover tooltip with note details. Default true. */
   tooltip?: boolean | ((note: Note, track: MidiTrackData) => string);
-  /** Show the track legend (with mute/solo by click / alt-click). Default: auto (≥2 tracks). */
+  /**
+   * Track sidebar left of the keyboard: one header per shown track (color, name, instrument, M/S, volume, pan),
+   * like the arrangement's header column. Click a header to focus its track (drawn on top, others dimmed; click
+   * again to unfocus), hover it to emphasize its notes (see `legendHoverHighlight`). Default false.
+   */
+  sidebar?: boolean;
+  /** Sidebar width (px). Never more than 40% of the view width (but at least 80 px). Default 220. */
+  sidebarWidth?: number;
+  /** Drag the sidebar's right edge to resize it (double-click resets). Default true. */
+  resizableSidebar?: boolean;
+  /** Min / max sidebar width when dragging its edge. Default 120 / 480. */
+  minSidebarWidth?: number;
+  maxSidebarWidth?: number;
+  /** Called while the sidebar is resized by dragging. */
+  onSidebarResize?: (width: number) => void;
+  /**
+   * Dragging the sidebar edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back
+   * out in the same drag shows it again. Released while hidden, the width from before the drag is kept for when
+   * it is shown again. Default true.
+   */
+  collapsibleSidebar?: boolean;
+  /**
+   * While the sidebar is hidden (`sidebar: false`), keep a drag handle at the left edge so it can be dragged back
+   * out (or double-clicked open). Needs `resizableSidebar`. Default true.
+   */
+  sidebarEdgeHandle?: boolean;
+  /** Called when a drag of the sidebar edge hid / showed the sidebar (see {@link collapsibleSidebar}). */
+  onSidebarToggle?: (visible: boolean) => void;
+  /** Height of a sidebar row (px), same default as the arrangement's `laneHeight`. Under 48 = compact (name + M/S only). Default 72. */
+  sidebarRowHeight?: number;
+  /** Show the dB fader + pan in sidebar rows (hidden anyway when the sidebar is under 210 px). Default true. */
+  showMixer?: boolean;
+  /** Show M / S buttons in sidebar rows. Default true. */
+  showMuteSolo?: boolean;
+  /** Sidebar row subtitle. Default: GM instrument name. */
+  subtitle?: (track: Track) => string;
+  /** Called when a sidebar click changes {@link focusTrackId} (`null` = unfocused). */
+  onTrackSelect?: (track: MidiTrackData | null) => void;
+  /** Show the track legend (with mute/solo by click / alt-click). Default: auto (≥2 tracks and no `sidebar`). */
   showLegend?: boolean | "auto";
   /**
    * Hovering a legend chip emphasizes that track's notes: drawn on top at full opacity while the
@@ -108,6 +147,13 @@ export class PianoRollView extends BaseView {
   private notesCanvas = new HiDPICanvas();
   private overlay = new HiDPICanvas();
   private legend!: HTMLElement;
+  private sbCorner!: HTMLElement;
+  private sbList!: HTMLElement;
+  private sbRefresh: (() => void)[] = [];
+  private sbResizer!: HTMLElement;
+  private initialSidebarWidth?: number;
+  /** A drag of the sidebar edge is in progress (keeps the handle, and its pointer capture, while collapsed). */
+  private sbResizing = false;
   private playheadClip!: HTMLElement;
   private playhead!: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -135,7 +181,10 @@ export class PianoRollView extends BaseView {
     super(container, options);
     this.root.classList.add("mc-pr");
     this.buildChrome();
-    this.subs.push(this.player.on("mixer", () => this.renderLegend()));
+    this.subs.push(this.player.on("mixer", () => {
+      this.renderLegend();
+      this.sbRefresh.forEach((f) => f());
+    }));
     if (this.player.tracks.length) this.onLoad();
   }
 
@@ -144,6 +193,14 @@ export class PianoRollView extends BaseView {
     if (this.opts.keyboardWidth !== undefined) return this.opts.keyboardWidth;
     // drum names need more room
     return this.labelMode === "all" && this.allDrums ? 118 : 64;
+  }
+
+  /** Effective sidebar width (0 = hidden). */
+  get sidebarWidth(): number {
+    if (!this.opts.sidebar) return 0;
+    const w = this.opts.sidebarWidth ?? 220;
+    const rw = this.root.clientWidth;
+    return rw ? Math.round(Math.min(w, Math.max(80, rw * 0.4))) : w;
   }
 
   private get allDrums(): boolean {
@@ -179,10 +236,20 @@ export class PianoRollView extends BaseView {
     if (this.opts.topBar) this.root.append(this.opts.topBar);
     this.corner = h("div", { class: "mc-corner", text: this.opts.cornerText ?? "", style: { width: this.kw + "px", color: "var(--mc-text-dim)", display: this.kw ? "" : "none" } });
     this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
-    const top = (this.top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.corner, this.rulerWrap]));
+    this.sbCorner = h("div", { class: "mc-corner mc-pr-sb-corner", text: "Tracks" });
+    this.sbList = h("div", { class: "mc-pr-sidebar" });
+    this.sbList.addEventListener("pointerover", (ev) => {
+      if (!(this.opts.legendHoverHighlight ?? true) || ev.pointerType === "touch") return;
+      const row = (ev.target as HTMLElement).closest<HTMLElement>(".mc-row");
+      this.highlightTrack(row?.dataset.trackId ?? null);
+    });
+    this.sbList.addEventListener("pointerleave", () => {
+      if (this.opts.legendHoverHighlight ?? true) this.highlightTrack(null);
+    });
+    const top = (this.top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.sbCorner, this.corner, this.rulerWrap]));
     this.keysWrap = h("div", { class: "mc-pr-keys", style: { width: this.kw + "px", display: this.kw ? "" : "none" } }, [this.keys.el, this.keysOverlay.el]);
     this.gridWrap = h("div", { class: "mc-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
-    this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.keysWrap, this.gridWrap]);
+    this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.sbList, this.keysWrap, this.gridWrap]);
     this.legend = h("div", { class: "mc-legend" });
     // delegated: chips are re-created on every mixer change
     this.legend.addEventListener("pointerover", (ev) => {
@@ -194,12 +261,14 @@ export class PianoRollView extends BaseView {
       if (this.opts.legendHoverHighlight ?? true) this.highlightTrack(null);
     });
     this.playhead = h("div", { class: "mc-playhead" });
-    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.kw + "px" } }, [this.playhead]);
+    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.sidebarWidth + this.kw + "px" } }, [this.playhead]);
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
     // The tooltip lives in <body> (position: fixed) so it is never clipped by the widget's overflow:hidden.
     this.tooltipEl = h("div", { class: "mc-tooltip", style: { display: "none", fontFamily: this.theme.font } });
     document.body.append(this.tooltipEl);
-    this.root.append(top, this.body, this.legend, this.playheadClip);
+    this.sbResizer = h("div", { class: "mc-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
+    this.bindSidebarResizer();
+    this.root.append(top, this.body, this.legend, this.playheadClip, this.sbResizer);
 
     this.bindTimeline(this.rulerWrap, { scrub: true });
     this.bindTimeline(this.gridWrap, {
@@ -257,6 +326,62 @@ export class PianoRollView extends BaseView {
       window.addEventListener("scroll", this.hideTooltip, { passive: true, capture: true });
       this.subs.push(() => window.removeEventListener("scroll", this.hideTooltip, true));
     }
+  }
+
+  private bindSidebarResizer() {
+    const el = this.sbResizer;
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.setPointerCapture(ev.pointerId);
+      el.classList.add("mc-dragging");
+      this.sbResizing = true;
+      const x0 = ev.clientX;
+      const w0 = this.sidebarWidth;
+      // started from the edge handle (sidebar hidden): a collapse restores the width it had
+      let collapsed = !this.opts.sidebar;
+      const restore = collapsed ? this.opts.sidebarWidth : w0;
+      const move = (e: PointerEvent) => {
+        const w = w0 + e.clientX - x0;
+        const under = this.opts.collapsibleSidebar !== false && w < (this.opts.minSidebarWidth ?? 120) / 2;
+        if (under !== collapsed) {
+          collapsed = under;
+          if (under && this.opts.sidebarWidth !== undefined) this.opts.sidebarWidth = restore;
+          this.update({ sidebar: !under });
+          this.opts.onSidebarToggle?.(!under);
+        }
+        if (!under) this.setSidebarWidth(w);
+      };
+      const up = () => {
+        this.sbResizing = false;
+        this.relayout();
+        el.classList.remove("mc-dragging");
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+    el.addEventListener("dblclick", () => {
+      if (this.opts.sidebar) return this.setSidebarWidth(this.initialSidebarWidth ?? 220);
+      this.update({ sidebar: true });
+      this.opts.onSidebarToggle?.(true);
+    });
+  }
+
+  /** Resize the sidebar (clamped to min/maxSidebarWidth). */
+  setSidebarWidth(width: number): void {
+    const min = this.opts.minSidebarWidth ?? 120;
+    const max = Math.max(min, this.opts.maxSidebarWidth ?? 480);
+    const w = Math.round(Math.max(min, Math.min(max, width)));
+    if (w === this.sidebarWidth) return;
+    this.initialSidebarWidth ??= this.opts.sidebarWidth ?? 220;
+    this.opts.sidebarWidth = w;
+    this.relayout();
+    this.opts.onSidebarResize?.(w);
   }
 
   private flashKey: { pitch: number; until: number } | null = null;
@@ -345,6 +470,7 @@ export class PianoRollView extends BaseView {
   /** Update options at runtime (shallow merge) and redraw. */
   update(patch: Partial<PianoRollViewOptions>): void {
     Object.assign(this.opts, patch);
+    if (patch.sidebarWidth !== undefined) this.initialSidebarWidth = patch.sidebarWidth;
     if (patch.height !== undefined) this.body.style.height = patch.height + "px";
     if (patch.cornerText !== undefined) this.corner.textContent = patch.cornerText;
     this.rebuild();
@@ -370,6 +496,45 @@ export class PianoRollView extends BaseView {
     if (f) this.shown = [...this.shown.filter((t) => t.id !== f), ...this.shown.filter((t) => t.id === f)];
     this.computeRange();
     this.renderLegend();
+    this.renderSidebar();
+  }
+
+  private renderSidebar() {
+    this.sbRefresh = [];
+    const show = !!this.opts.sidebar;
+    this.sbList.style.display = this.sbCorner.style.display = show ? "" : "none";
+    if (!show) {
+      this.sbList.replaceChildren();
+      return;
+    }
+    const rh = this.opts.sidebarRowHeight ?? 72;
+    const focus = this.opts.focusTrackId ?? null;
+    const tracks = this.shown.slice().sort((a, b) => a.index - b.index);
+    if (!tracks.length) {
+      this.sbList.replaceChildren(h("div", { class: "mc-empty-header-text mc-pr-sb-empty", text: "No tracks" }));
+      return;
+    }
+    this.sbList.replaceChildren(
+      ...tracks.map((t) => {
+        const header = h("div", { class: "mc-header" });
+        const row = h("div", { class: "mc-row" + (t.id === focus ? " mc-selected" : "") + (rh < 48 ? " mc-compact" : ""), style: { height: rh + "px" }, attrs: { "data-track-id": t.id } }, [header]);
+        this.sbRefresh.push(buildTrackHeader(header, t, {
+          player: this.player,
+          color: this.colorOf(t),
+          showMixer: this.opts.showMixer,
+          showMuteSolo: this.opts.showMuteSolo,
+          subtitle: this.opts.subtitle,
+          pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(t, anchor, ev) : undefined,
+        }));
+        header.addEventListener("click", (ev) => {
+          if (isHeaderControl(ev.target)) return;
+          const next = this.opts.focusTrackId === t.id ? null : t.id;
+          this.update({ focusTrackId: next });
+          this.opts.onTrackSelect?.(next ? t : null);
+        });
+        return row;
+      }),
+    );
   }
 
   private computeRange() {
@@ -435,7 +600,7 @@ export class PianoRollView extends BaseView {
 
   private renderLegend() {
     const show = this.opts.showLegend ?? "auto";
-    const visible = show === true || (show === "auto" && this.shown.length > 1);
+    const visible = show === true || (show === "auto" && this.shown.length > 1 && !this.opts.sidebar);
     this.legend.style.display = visible ? "" : "none";
     if (!visible) return;
     this.legend.replaceChildren(
@@ -469,7 +634,10 @@ export class PianoRollView extends BaseView {
   }
 
   protected layout(): void {
-    const w = this.root.clientWidth - this.kw;
+    const sw = this.sidebarWidth;
+    this.sbCorner.style.width = this.sbList.style.width = sw + "px";
+    this.root.classList.toggle("mc-h-narrow", sw > 0 && sw < 210);
+    const w = this.root.clientWidth - sw - this.kw;
     this.ownContentWidth = w;
     this.viewport.reportWidth(this, w);
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
@@ -496,10 +664,20 @@ export class PianoRollView extends BaseView {
     this.keysWrap.style.width = kw + "px";
     this.keysWrap.style.display = kw ? "" : "none";
     // playhead spans ruler + note area only (not the top bar / legend)
-    this.playheadClip.style.left = kw + "px";
+    this.playheadClip.style.left = sw + kw + "px";
     this.playheadClip.style.top = (this.opts.topBar?.offsetHeight ?? 0) + "px";
     this.playheadClip.style.bottom = "auto";
     this.playheadClip.style.height = rh + this.bodyH + "px";
+    const rs = this.sbResizer.style;
+    const resizable = this.opts.resizableSidebar !== false;
+    const edge = resizable && !this.opts.sidebar && this.opts.sidebarEdgeHandle !== false;
+    rs.display = (sw && resizable) || this.sbResizing || edge ? "" : "none";
+    this.sbResizer.classList.toggle("mc-hresize-edge", !sw);
+    this.sbResizer.title = sw ? "Drag to resize (double-click to reset)" : "Drag to show the track sidebar";
+    rs.left = sw + "px";
+    rs.top = this.playheadClip.style.top;
+    rs.bottom = "auto";
+    rs.height = rh + this.bodyH + "px";
   }
 
   private pitchToY(p: number): number {
