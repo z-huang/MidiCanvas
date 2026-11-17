@@ -1,4 +1,4 @@
-import { AudioEngine, Player, createMidiCanvas, type MidiCanvas } from "midicanvas";
+import { AudioEngine, Player, createMidiCanvas, mix, type MidiCanvas, type ThemeInput } from "midicanvas";
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -32,7 +32,29 @@ function vsTheme(): "dark" | "light" {
   const cls = document.body.classList;
   return cls.contains("vscode-light") || cls.contains("vscode-high-contrast-light") ? "light" : "dark";
 }
-const themeOf = (c: Config) => (c.theme === "auto" ? vsTheme() : c.theme);
+/** VS Code's own color variable (injected on <html>), or "" when absent. */
+const vsColor = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--vscode-${name}`).trim();
+
+/**
+ * "auto": the preset matching VS Code's theme kind, with the editor background for every surface (outer area,
+ * transport / ruler / track headers, lanes) so the widget blends into the editor. An explicit "dark"/"light" setting uses the plain preset.
+ */
+function themeOf(c: Config): ThemeInput {
+  if (c.theme !== "auto") return c.theme;
+  const kind = vsTheme();
+  const bg = vsColor("editor-background");
+  if (!bg) return kind;
+  const fg = vsColor("editor-foreground") || (kind === "dark" ? "#ffffff" : "#000000");
+  return {
+    extends: kind,
+    background: bg,
+    panel: bg,
+    lane: bg,
+    laneAlt: mix(bg, fg, 0.035),
+    selected: mix(bg, fg, 0.08),
+    border: vsColor("editorGroup-border") || vsColor("panel-border") || mix(bg, fg, 0.12),
+  };
+}
 const normalizeLayout = (l: string | undefined): Layout => (l === "pianoroll" ? "pianoroll" : "tracks");
 const currentLayout = (): Layout => chosenLayout ?? normalizeLayout(config?.layout);
 
@@ -151,12 +173,18 @@ window.addEventListener("message", (e) => {
   }
 });
 
-// Follow VS Code theme switches (the body class changes).
-new MutationObserver(() => {
-  if (mc && config?.theme === "auto") {
-    mc.setTheme(vsTheme());
-    fit();
-  }
-}).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+// Follow VS Code theme switches (the body class and the --vscode-* variables on <html> change).
+let themeFrame = 0;
+const themeObserver = new MutationObserver(() => {
+  cancelAnimationFrame(themeFrame);
+  themeFrame = requestAnimationFrame(() => {
+    if (mc && config?.theme === "auto") {
+      mc.setTheme(themeOf(config));
+      fit();
+    }
+  });
+});
+themeObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
 
 vscode.postMessage({ type: "ready" });
