@@ -57,6 +57,74 @@ function setHandler(ms: MediaSession, action: MediaSessionAction, fn: MediaSessi
   } catch { /* action not supported */ }
 }
 
+/**
+ * Safari (iOS / macOS) only reports the elapsed time to the OS when the Now Playing source is seekable. A page that
+ * plays through Web Audio alone never is, so the Dynamic Island / lock screen ignores `setPositionState`'s position
+ * and counts from 0 on every play. A silent `<audio>` element ("anchor") playing alongside becomes the seekable Now
+ * Playing source. WebKit reports the anchor's own clock at play / pause transitions, so the anchor is as long as
+ * the song and kept at the player's position and rate.
+ */
+const needsAnchor =
+  typeof navigator !== "undefined" &&
+  typeof Audio !== "undefined" &&
+  /AppleWebKit/.test(navigator.userAgent) &&
+  !/(Chrome|Chromium|Edg|Android)\//.test(navigator.userAgent);
+/**
+ * One silent MP3 frame: MPEG-2.5 Layer III, 8 kHz mono, 8 kbps (72 bytes = 72 ms, i.e. 1 KB per second of song).
+ * MP3, not a low-rate WAV: Safari stalls the clock of a 1 kHz WAV while an AudioContext is running.
+ */
+const SILENT_FRAME = "/+MYxAAAAANIAAAAAExBTUUDAAkIAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const FRAME_SECONDS = 0.072;
+let anchor: HTMLAudioElement | null = null;
+let anchorLength = 0;
+/** Where the anchor should be (applied again once its metadata has loaded). */
+let anchorTarget = { time: 0, rate: 1 };
+
+function silentMp3Url(seconds: number): string {
+  const frame = Uint8Array.from(atob(SILENT_FRAME), (c) => c.charCodeAt(0));
+  const n = Math.ceil(seconds / FRAME_SECONDS);
+  const bytes = new Uint8Array(frame.length * n);
+  for (let i = 0; i < n; i++) bytes.set(frame, i * frame.length);
+  return URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+}
+
+function applyAnchorTarget(a: HTMLAudioElement): void {
+  if (a.readyState < 1) return; // HAVE_METADATA: seeking before that is ignored
+  if (a.playbackRate !== anchorTarget.rate) a.playbackRate = anchorTarget.rate;
+  if (Math.abs(a.currentTime - anchorTarget.time) > 0.05) a.currentTime = anchorTarget.time;
+}
+
+/**
+ * Keep the silent Now Playing anchor (Safari only) at the player's position, playing or paused like the player.
+ * Playing must start inside a user gesture (or a Media Session action).
+ */
+function syncAnchor(playing: boolean, time: number, duration: number, rate: number): void {
+  if (!needsAnchor) return;
+  anchorTarget = { time: Math.max(0, time), rate: rate > 0 ? rate : 1 };
+  if (!playing) {
+    if (anchor) {
+      anchor.pause();
+      applyAnchorTarget(anchor); // a paused anchor is what the OS shows: put it exactly where the player stopped
+    }
+    return;
+  }
+  const length = Math.ceil(duration) + 5;
+  if (!anchor || anchorLength < length) {
+    if (anchor) {
+      anchor.pause();
+      URL.revokeObjectURL(anchor.src);
+    }
+    const a = new Audio(silentMp3Url(length));
+    a.preload = "auto";
+    a.setAttribute("playsinline", "");
+    a.addEventListener("loadedmetadata", () => applyAnchorTarget(a));
+    anchor = a;
+    anchorLength = length;
+  }
+  applyAnchorTarget(anchor);
+  if (anchor.paused) void anchor.play().catch(() => {});
+}
+
 const ACTIONS: MediaSessionAction[] = ["play", "pause", "stop", "seekto", "seekbackward", "seekforward", "previoustrack"];
 
 /** Controls one player's media session. Only the player that last started playing owns the OS controls. */
@@ -104,12 +172,14 @@ export class MediaSessionBinding {
     if (!ms || owner !== this.player) return;
     const p = this.player;
     ms.playbackState = p.playing ? "playing" : "paused";
-    if (!ms.setPositionState) return;
-    try {
-      if (p.duration > 0 && p.playbackRate > 0) {
-        ms.setPositionState({ duration: p.duration, playbackRate: p.playbackRate, position: Math.min(Math.max(0, p.currentTime), p.duration) });
-      } else ms.setPositionState();
-    } catch { /* ignore */ }
+    if (ms.setPositionState) {
+      try {
+        if (p.duration > 0 && p.playbackRate > 0) {
+          ms.setPositionState({ duration: p.duration, playbackRate: p.playbackRate, position: Math.min(Math.max(0, p.currentTime), p.duration) });
+        } else ms.setPositionState();
+      } catch { /* ignore */ }
+    }
+    syncAnchor(p.playing, p.currentTime, p.duration, p.playbackRate);
   }
 
   /** Give the OS controls back (player destroyed). */
@@ -117,6 +187,7 @@ export class MediaSessionBinding {
     const ms = session();
     if (!ms || owner !== this.player) return;
     owner = null;
+    syncAnchor(false, 0, 0, 1);
     for (const a of ACTIONS) setHandler(ms, a, null);
     ms.metadata = null;
     ms.playbackState = "none";
