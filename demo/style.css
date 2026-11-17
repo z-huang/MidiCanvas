@@ -102,6 +102,7 @@ kbd { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 
 @media (max-width: 720px) { .steps li:last-child { grid-column: auto; } .keys dt { white-space: normal; } }
 
 .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--dim); }
+.compare { display: flex; flex-direction: column; gap: 12px; }
 .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
 .result-card { display: flex; flex-direction: column; gap: 8px; }
 .result-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--dim); }

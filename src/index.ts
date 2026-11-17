@@ -10,6 +10,7 @@ export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type TransportCon
 export { ArrangementView, type ArrangementViewOptions, type ClipMode, type Clip, type LaneDrawContext, type HeaderRenderContext } from "./ui/arrangement";
 export { PianoRollView, type PianoRollViewOptions } from "./ui/pianoroll";
 export { FallingNotesView, type FallingNotesViewOptions } from "./ui/fallingnotes";
+export { linkHighlight, type HighlightTarget, type HighlightLink, type LinkHighlightOptions } from "./ui/link";
 export { TransportBar, DEFAULT_TRANSPORT_ITEMS, type TransportOptions, type TransportItem, type TransportDownloadOptions } from "./ui/transport";
 export { BaseView, trackColorOf, type BaseViewOptions, type TrackColorMap } from "./ui/view";
 export { Viewport, type ViewportOptions, type FollowMode } from "./ui/viewport";
@@ -25,6 +26,7 @@ export { HiDPICanvas, roundRect, formatTime } from "./ui/canvas";
 
 // Headless core
 export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource, type BeatSource } from "./core/player";
+export { TimeSync, syncTime, type SyncTarget } from "./core/sync";
 export { exportSong, renderMix, encodeWav, downloadBlob, exportFileName, EXPORT_FORMATS, EXPORT_FORMAT_LABELS, type ExportFormat, type ExportOptions } from "./core/export";
 export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus } from "./core/engine";
 export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";

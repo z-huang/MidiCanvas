@@ -1,0 +1,102 @@
+import type { Unsubscribe } from "./emitter";
+import type { Player } from "./player";
+
+/** Something that has a player: a {@link Player}, or a widget exposing one (e.g. `MidiCanvas`). */
+export type SyncTarget = Player | { readonly player: Player };
+
+const playerOf = (t: SyncTarget): Player => ("player" in t ? t.player : t);
+
+/**
+ * Keeps the playback position of several players in step (see {@link syncTime}).
+ *
+ * - Seeking any member seeks all of them.
+ * - While one member plays, the paused members mirror its clock: their playheads, transports and views move along
+ *   (views follow and glow sounding notes, see {@link Player.following}).
+ * - Pressing play on another member hands playback over at the current position: with the shared
+ *   {@link AudioEngine} only one player sounds at a time, so the one that was playing pauses and follows.
+ *
+ * Positions are clamped to each player's own `duration`. `load()` still rewinds the loaded player to 0.
+ */
+export class TimeSync {
+  private readonly subs = new Map<Player, Unsubscribe[]>();
+  /** Re-entrancy guard: events caused by our own seeks / mirrors are not relayed again. */
+  private busy = false;
+
+  constructor(targets: Iterable<SyncTarget> = []) {
+    for (const t of targets) this.add(t);
+  }
+
+  /** Linked players, in the order they were added. */
+  get players(): Player[] {
+    return [...this.subs.keys()];
+  }
+
+  /** Link another player (or widget). It jumps to the group's current position. */
+  add(target: SyncTarget): void {
+    const p = playerOf(target);
+    if (this.subs.has(p)) return;
+    const ref = this.leader() ?? this.players[0];
+    this.subs.set(p, [
+      p.on("timeupdate", ({ time }) => {
+        if (p.playing) this.relay(p, (q) => q.mirrorTime(time, true));
+      }),
+      p.on("pause", () => {
+        if (!this.leader()) this.relay(p, (q) => q.mirrorTime(p.currentTime, false));
+      }),
+      p.on("seek", ({ time }) => this.relay(p, (q) => q.seek(time))),
+    ]);
+    if (ref && !p.playing) this.guard(() => p.mirrorTime(ref.currentTime, ref.playing));
+  }
+
+  /** Unlink a player (or widget). It keeps its position. */
+  remove(target: SyncTarget): void {
+    const p = playerOf(target);
+    const offs = this.subs.get(p);
+    if (!offs) return;
+    for (const off of offs) off();
+    this.subs.delete(p);
+    if (p.following) p.mirrorTime(p.currentTime, false);
+  }
+
+  /** Unlink everything. */
+  destroy(): void {
+    for (const p of this.players) this.remove(p);
+  }
+
+  /** The member currently playing, if any. */
+  leader(): Player | null {
+    for (const p of this.subs.keys()) if (p.playing) return p;
+    return null;
+  }
+
+  private relay(from: Player, fn: (q: Player) => void) {
+    this.guard(() => {
+      for (const q of this.subs.keys()) if (q !== from) fn(q);
+    });
+  }
+
+  private guard(fn: () => void) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      fn();
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+/**
+ * Link the playback position of several players or `MidiCanvas` widgets, e.g. a generated and a ground-truth MIDI
+ * shown one above the other. See {@link TimeSync}.
+ *
+ * ```ts
+ * const gen = createMidiCanvas(elA, { midi: "gen.mid", layout: "pianoroll" });
+ * const gt = createMidiCanvas(elB, { midi: "gt.mid", layout: "pianoroll" });
+ * const sync = syncTime(gen, gt);   // seek either, play either: both playheads move together
+ * sync.destroy();                   // unlink
+ * ```
+ */
+export function syncTime(...targets: SyncTarget[]): TimeSync {
+  return new TimeSync(targets);
+}

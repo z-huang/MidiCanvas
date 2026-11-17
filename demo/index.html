@@ -21,6 +21,7 @@
         <a href="#beat-grid">6 · Beat grid</a>
         <a href="#metronome">7 · Tempo &amp; metronome</a>
         <a href="#results">8 · Results grid</a>
+        <a href="#compare">9 · A/B compare</a>
         <span class="toc-sep" aria-hidden="true"></span>
         <a href="#how-to">How to use</a>
         <a href="./playground.html" class="toc-out">Playground →</a>
@@ -228,6 +229,26 @@ mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
     pianoRoll: { height: 150, colorBy: "velocity", showLegend: false, keyboardWidth: 36, keyLabels: "none" },
   });
 }</code></pre></details>
+      </section>
+
+      <section id="compare">
+        <div class="sec-head">
+          <h2><span class="num">9</span> A/B compare</h2>
+          <p>A generated sample above its ground truth, locked together: seeking, zoom and scroll move both. Press play on either one to switch what you hear without losing your place. Hover an instrument in the legend to see it in both.</p>
+        </div>
+        <div class="compare" id="demo-compare"></div>
+        <details class="code"><summary>Code</summary><pre><code>const opts = {
+  layout: "pianoroll",
+  transport: ["play", "time", "title", "spacer", "follow", "fit"],
+  pianoRoll: { height: 170, legendHoverHighlight: true },
+};
+const gen = createMidiCanvas("#gen", { ...opts, midi: "media/drums-generated.mid", title: "Generated" });
+const gt = createMidiCanvas("#gt", {
+  ...opts, midi: "media/drums-groundtruth.mid", title: "Groundtruth",
+  viewport: gen.viewport, // shared zoom / scroll
+});
+syncTime(gen, gt);        // shared playhead
+linkHighlight(gen, gt);   // hover a legend chip: same instrument in both</code></pre></details>
       </section>
 
       <section id="how-to">

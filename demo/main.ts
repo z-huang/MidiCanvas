@@ -1,4 +1,4 @@
-import { createMidiCanvas, Player, type LayoutName, type MidiCanvas } from "../src/index";
+import { createMidiCanvas, linkHighlight, Player, syncTime, type LayoutName, type MidiCanvas, type MidiCanvasOptions } from "../src/index";
 import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
 import { setupEngine, setupThemeSwitch } from "./shared";
@@ -212,6 +212,21 @@ for (const s of samples) {
       pianoRoll: { height: 150, colorBy: s.colorBy, showLegend: false, keyboardWidth: 36, keyLabels: "none", rulerHeight: 24, noteOutline: false },
     }),
   );
+}
+
+// 9 — A/B compare: two widgets, one viewport (zoom / scroll), linked playheads and legend hover.
+{
+  const host = document.getElementById("demo-compare")!;
+  const opts: MidiCanvasOptions = {
+    layout: "pianoroll",
+    transport: ["play", "time", "title", "spacer", "follow", "fit"],
+    pianoRoll: { height: 170, legendHoverHighlight: true },
+  };
+  const gen = createMidiCanvas(host, { ...opts, midi: "./media/drums-generated.mid", title: "Generated" });
+  const gt = createMidiCanvas(host, { ...opts, midi: "./media/drums-groundtruth.mid", title: "Groundtruth", viewport: gen.viewport });
+  syncTime(gen, gt);
+  linkHighlight(gen, gt);
+  all.push(gen, gt);
 }
 
 // Theme switch (the choice is shared with the playground page).

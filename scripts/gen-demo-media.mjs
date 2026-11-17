@@ -193,4 +193,50 @@ function writeWav(path, data, sr) {
   for (let i = 0; i < data.length; i++) buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, data[i] * g)) * 32767), 44 + i * 2);
   writeFileSync(path, buf);
 }
+// ------------------------------------------------------------------ drums-groundtruth.mid / drums-generated.mid
+// A ground-truth drum part and a "model output" for the same bass line: mostly right, with missed and extra hits,
+// timing jitter, a different fill and an open hat the reference doesn't have (compare demo).
+{
+  const BARS = 8, BPM = 100;
+  const bassLine = [36, 36, 43, 41]; // C  C  G  F
+  const conductor = (title) => [name(title), tempo(0, BPM), timesig(0, 4, 4)];
+  const bass = () => {
+    const tr = [name("Bass"), prog(1, 33)];
+    for (let b = 0; b < BARS; b++) {
+      const root = bassLine[b % 4];
+      for (const [s, d, off] of [[0, 3, 0], [3, 1, 0], [6, 2, 12], [8, 3, 0], [11, 1, 7], [14, 2, 0]]) tr.push(...note(1, root + off, b * BAR + s * S, d * S - 20, 92));
+    }
+    return tr;
+  };
+  const truth = [];
+  for (let b = 0; b < BARS; b++) {
+    const fill = b % 4 === 3;
+    for (let s = 0; s < 16; s++) {
+      const t = b * BAR + s * S;
+      if (fill && s >= 12) {
+        truth.push({ t, p: [50, 48, 45, 43][s - 12], v: 96 }); // tom fill
+        continue;
+      }
+      if (s % 2 === 0) truth.push({ t, p: 42, v: s % 4 === 0 ? 92 : 66 });
+      if (s === 0 || s === 7 || s === 10) truth.push({ t, p: 36, v: 112 });
+      if (s === 4 || s === 12) truth.push({ t, p: 38, v: 104 });
+    }
+    if (b % 4 === 0) truth.push({ t: b * BAR, p: 49, v: 96 });
+  }
+  seed = 2027;
+  const gen = [];
+  for (const h of truth) {
+    if (rnd() < 0.08) continue; // missed hit
+    const bar = Math.floor(h.t / BAR);
+    if (bar === 3 && h.p >= 43 && h.p <= 50) continue; // replaced fill (below)
+    gen.push({ t: Math.max(0, h.t + Math.round((rnd() - 0.5) * 50)), p: h.p, v: Math.max(30, Math.min(127, h.v + Math.round((rnd() - 0.5) * 30))) });
+    if (h.p === 38 && rnd() < 0.3) gen.push({ t: h.t + 3 * S, p: 38, v: 40 }); // ghost note
+  }
+  for (let s = 12; s < 16; s++) gen.push({ t: 3 * BAR + s * S, p: 38, v: 70 + s * 6 }); // snare roll instead of toms
+  for (const b of [5, 6]) gen.push({ t: b * BAR + 14 * S, p: 46, v: 84 }); // open hat
+  const drums = (hits) => [name("Drums"), ...hits.flatMap((h) => note(9, h.p, h.t, S - 30, h.v))];
+  writeFileSync(join(OUT, "drums-groundtruth.mid"), smf([conductor("Sample 027 · groundtruth"), drums(truth), bass()]));
+  writeFileSync(join(OUT, "drums-generated.mid"), smf([conductor("Sample 027 · generated"), drums(gen), bass()]));
+}
+
 console.log("wrote demo media to", OUT);

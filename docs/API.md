@@ -6,6 +6,7 @@ Types are fully declared in TypeScript; your editor shows the same docs on hover
 - [createMidiCanvas / MidiCanvas](#createmidicanvas--midicanvas)
   - [Options by layout](#options-by-layout) (what is ignored where)
 - [Player](#player) (headless playback)
+  - [Syncing several players](#syncing-several-players) (`syncTime`)
 - [AudioEngine](#audioengine) (synth, soundfont, AudioContext)
 - [ArrangementView](#arrangementview) (layouts 1 & 2)
 - [PianoRollView](#pianorollview) (layout 3 / detail)
@@ -55,6 +56,7 @@ Layout and behaviour:
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
 | `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. `falling` has no ruler; `false` only hides the bar numbers on its grid lines. |
+| `viewport` | `Viewport` | own | **Ignored by `falling`.** Share zoom / scroll with other widgets: pass another widget's `mc.viewport` (or a `new Viewport()`). The timeline spans the longest content of all sharing widgets. With it, `follow` / `followAnchor` / `followCatchUp` are ignored (set them on that viewport). Pair with [`syncTime`](#syncing-several-players) to link the playheads too. |
 | `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
 | `followAnchor` | `number` | `0.25` | **Ignored by `falling`.** Playhead x for `follow: "anchor"`, as a fraction of the view width. |
 | `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
@@ -111,7 +113,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
-| `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
+| `viewport`, `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
 | streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
@@ -188,6 +190,7 @@ player.on("timeupdate", ({ time }) => …);
 | `currentTime: number` | Position in seconds (smoothed, latency-compensated). |
 | `duration: number` | Max of MIDI end and audio ends. |
 | `playing: boolean` | True while playing or starting. |
+| `following: boolean` | True while paused but mirroring a linked player that plays ([`syncTime`](#syncing-several-players)): the position advances with that clock, views follow the playhead and glow sounding notes. |
 | `playbackRate` | Speed. Audio tracks are resampled, so their pitch shifts. |
 | `loop: boolean` | |
 | `setMediaSession(info: boolean \| MediaSessionInfo)` | What the OS media controls show while this player plays (`mediaSession` option; default on: song title + `document.title`). `false` = off. Only the player that last started owns the controls. |
@@ -363,6 +366,56 @@ interface AudioSource {
 | `name` | file name | Fallback song name. |
 | `trackName` | SMF name, else instrument | `(info) => string` |
 
+### Syncing several players
+
+`syncTime(...targets)` links the playback position of several `Player`s or `MidiCanvas` widgets, e.g. a generated
+and a ground-truth MIDI shown one above the other. Returns a `TimeSync`.
+
+```ts
+import { createMidiCanvas, syncTime } from "midicanvas";
+
+const gen = createMidiCanvas("#gen", { midi: "027-generated.mid", layout: "pianoroll" });
+const gt = createMidiCanvas("#gt", { midi: "027-groundtruth.mid", layout: "pianoroll" });
+const sync = syncTime(gen, gt);
+// optional: also share zoom / scroll by creating gt with `viewport: gen.viewport`
+```
+
+- **Seek** any member (click, ruler drag, keys, `seek()`) → all members seek.
+- **Play** one → the paused members mirror its clock: their playheads, time displays and views move along
+  (`player.following` is true; views follow and glow sounding notes).
+- **Play another** → playback hands over at the current position. With the shared `AudioEngine` only one player
+  sounds at a time, so the previous one pauses and follows. (Players on separate engines can play together; their
+  positions are only aligned on seek, not continuously.)
+- Positions are clamped to each player's own `duration`; playing one past its end starts it from 0.
+- `load()` still rewinds the loaded player to 0; the others keep their position until the next seek / play.
+- A newly added member jumps to the group's position.
+
+| `TimeSync` member | description |
+|---|---|
+| `add(target)` | Link a `Player` or anything with a `player` (e.g. `MidiCanvas`). |
+| `remove(target)` | Unlink; it keeps its position. |
+| `players: Player[]` | Linked players. |
+| `leader(): Player \| null` | The member currently playing. |
+| `destroy()` | Unlink all. |
+
+`new TimeSync(targets?)` is the same as `syncTime(...targets)`.
+
+#### Linked legend hover
+
+`linkHighlight(...targets, options?)` links track emphasis across piano rolls (`PianoRollView`s or widgets; widgets
+without a piano roll are skipped): hovering a legend chip (`legendHoverHighlight: true`) or calling
+`highlightTrack()` in one emphasizes the matching track in the others. Returns `{ destroy() }`.
+
+| option | default | description |
+|---|---|---|
+| `match` | `"name"` | Which track is "the same": `"name"`, `"id"` (`midi-<lane>`), or `(a, b) => boolean`. |
+| `missing` | `"dim"` | A view without a matching track: `"dim"` fades all its tracks (the instrument is missing there), `"none"` leaves it as is. |
+
+```ts
+syncTime(gen, gt);
+linkHighlight(gen, gt);
+```
+
 ---
 
 ## AudioEngine
@@ -480,7 +533,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `cornerText` | `string` | `""` | |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
-Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover), `highlightedTrackId`, `setTheme`, `invalidate`, `destroy`.
+Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover; an id that isn't shown fades every track), `highlightedTrackId`, `onHighlightChange((id, track) => …) → unsubscribe` (emphasis changed; see [`linkHighlight`](#linked-legend-hover)), `setTheme`, `invalidate`, `destroy`.
 
 Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘/ctrl + wheel zooms time.
 

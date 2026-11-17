@@ -33,13 +33,14 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ Audio tracks played in sync with the synth (offset, gain, pan)
 - ✅ Play / pause / stop / seek / loop / playback rate
 - ✅ One shared engine for many widgets on a page; starting one pauses the others
+- ✅ **Time sync across widgets** (`syncTime`, `TimeSync`): seek one → all seek; while one plays the others' playheads and views follow (`player.following`); play another → hands over at the same position; shared zoom / scroll across widgets (`viewport` option); linked legend hover across piano rolls (`linkHighlight`, `onHighlightChange`; missing instrument fades the other view)
 - ✅ Mute / solo (exclusive solo with alt) / gain (dB) / pan per track
 - ✅ Click piano keys to audition
 - ✅ **Metronome**: clicks from the MIDI tempo map or the given beat / downbeat times (follows `beatSource`, `setMetronome`), accented downbeats, subdivisions, volume; `"metronome"` transport toggle; optional in audio export (`ExportOptions.metronome`)
 - ✅ **Streaming / live generation**: build songs from plain notes (`notes`), add lanes and notes at runtime (`addTrack`, `appendNotes`; lanes are created on an instrument's first note); notes are heard as they arrive and animate in every layout, new tracks grow in smoothly (`trackAnimation`) and clip boxes extend smoothly (`clipAnimation`); `bpm` / `minDuration` optional (no bpm → seconds ruler; length unknown → view shows 0 → content end; length known via `minDuration` → view fixed at it)
 - ✅ **Streaming audio**: audio tracks without `src` are filled at runtime with `appendAudio(track, pcm)` (Float32 / Int16 / per-channel / AudioBuffer; track created on first chunk, `addAudioTrack`); chunks are heard as soon as playback reaches them, the waveform (`Peaks.append`) and clip grow, seek / mixer / export work on what has arrived
 - ⬜ Offline render to WAV download
-- ⬜ A/B compare two MIDIs (e.g. reference vs generated) in one widget
+- ⬜ A/B compare two MIDIs (e.g. reference vs generated) in one widget (two linked widgets work: `syncTime` + shared `viewport`, demo section 9)
 
 ### Display
 - ✅ Arrangement: clips (segments / single / full / none), mini piano roll inside clips, drum dots
@@ -62,7 +63,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Export / download**: `"download"` transport item (direct single format or a format menu) and `exportSong` / `player.export` → WAV, MP3, Opus (offline render, mixer applied) or the MIDI file
 - ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`
 - ✅ docs: README, API.md, CUSTOMIZATION.md (recipes), THEMING.md, AGENTS.md, this file
-- ✅ Demo page showing every layout + results grid; separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)
+- ✅ Demo page showing every layout + results grid + time-locked generated / ground-truth pair; separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)
 
 ## Change log
 
@@ -70,6 +71,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 |---|---|
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
+| 2026-11-17 | `syncTime` / `TimeSync`: link the position of several players / widgets (`Player.following`); `viewport` widget option (shared zoom / scroll); `linkHighlight` / `PianoRollView.onHighlightChange`; demo section 9 "A/B compare" |
 | 2026-11-17 | Media Session (`mediaSession`, `setMediaSession`): song title + page icon on the iOS Dynamic Island / lock screen instead of the domain; OS play / pause / seek |
 | 2026-11-17 | Mobile / touch: `touchGestures`, `maxHeaderFraction`, narrow header layout, scrollable transport, coarse-pointer CSS |
 | 2026-11-17 | Shared beat source (`beatSource`, `setBeatSource`): grid, bar.beat, tempo and metronome follow one source |

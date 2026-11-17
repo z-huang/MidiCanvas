@@ -15,6 +15,19 @@ createMidiCanvas(el, {
 });
 ```
 
+### Generated vs. ground truth, stacked and time-locked
+
+Two widgets, one per MIDI, sharing one `Viewport` (zoom / scroll); seeking either seeks both, and pressing play on the other one switches playback at the
+same position (the other playhead keeps moving along).
+
+```ts
+const opts = { layout: "pianoroll", pianoRoll: { height: 180, usedPitchesOnly: "drums", legendHoverHighlight: true } } as const;
+const gen = createMidiCanvas("#gen", { ...opts, midi: url("generated"), title: "Generated" });
+const gt = createMidiCanvas("#gt", { ...opts, midi: url("groundtruth"), title: "Groundtruth", viewport: gen.viewport }); // shared zoom / scroll
+syncTime(gen, gt); // shared playhead
+linkHighlight(gen, gt); // hover a legend chip: that instrument stands out in both
+```
+
 ### One lane per MIDI channel (format-0 files, or exact mute per channel)
 
 ```ts

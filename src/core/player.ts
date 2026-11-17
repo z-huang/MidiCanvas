@@ -205,6 +205,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Paused because the OS suspended the audio context (resume when it runs again). */
   private interrupted = false;
   private _pending = false;
+  /** Mirroring a linked player's running clock ({@link syncTime}). */
+  private _following = false;
   private position = 0; // paused position or start position of the current run
   private runStartCtx = 0;
   private raf = 0;
@@ -267,6 +269,25 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     return this._playing || this._pending;
   }
 
+  /**
+   * True while this player is paused but mirrors a linked player that is playing (see {@link syncTime}): its
+   * position advances with that player's clock, and views follow the playhead and glow sounding notes as if it played.
+   */
+  get following(): boolean {
+    return this._following && !this.playing;
+  }
+
+  /**
+   * @internal Used by {@link syncTime}: move a paused player to another player's position without a seek
+   * (no `seek` event, nothing restarts). `running` = that player is playing. No-op while this player plays.
+   */
+  mirrorTime(time: number, running: boolean): void {
+    if (this.playing) return;
+    this._following = running;
+    this.position = Math.max(0, Math.min(time, this.duration));
+    this.emit("timeupdate", { time: this.position });
+  }
+
   /** Current playback position in seconds. */
   get currentTime(): number {
     if (!this._playing) return this.position;
@@ -289,6 +310,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const token = ++this.loadToken;
     this.pause();
     this.position = 0;
+    this._following = false;
     try {
       let song: MidiSong | null = null;
       if (source.midi) {
@@ -357,6 +379,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.interrupted = false;
     if (this._playing || this._pending) return;
     if (!this.tracks.length) return;
+    this._following = false;
     this._pending = true;
     this.engine.unlock(); // synchronously, while the gesture is still active
     this.emit("play", undefined);

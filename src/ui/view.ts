@@ -223,7 +223,7 @@ export abstract class BaseView {
   private lastTime = -1;
   protected onTime(time: number): void {
     this.lastTime = time;
-    if (this.player.playing) this.viewport.followTime(time);
+    if (this.player.playing || this.player.following) this.viewport.followTime(time);
     this.drawFrame(time);
   }
 

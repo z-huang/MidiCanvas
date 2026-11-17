@@ -79,7 +79,14 @@ export interface MidiCanvasOptions extends PlayerSource {
   transport?: boolean | (TransportItem | HTMLElement)[] | TransportConfig;
   /** Shared view options. */
   timeUnit?: TimeUnit;
-  /** Playhead follow mode while playing. Default "anchor". Ignored by the "falling" layout. */
+  /**
+   * Share zoom / scroll with other widgets: pass another widget's `mc.viewport` (or a `new Viewport()`). The
+   * timeline then spans the longest content of all sharing widgets. With it, `follow`, `followAnchor` and
+   * `followCatchUp` are ignored (set them on that viewport). Default: a viewport of its own. Not used by "falling".
+   * Combine with {@link syncTime} to also link the playheads.
+   */
+  viewport?: Viewport;
+  /** Playhead follow mode while playing. Default "anchor". Ignored by the "falling" layout and with `viewport`. */
   follow?: FollowMode;
   /** Playhead x for `follow: "anchor"`, as a fraction of the view width. Default 0.25. Ignored by "falling". */
   followAnchor?: number;
@@ -194,7 +201,7 @@ export class MidiCanvas {
 
     this.ownsPlayer = !options.player;
     this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop, metronome: options.metronome, beatSource: options.beatSource, mediaSession: options.mediaSession });
-    this.viewport = new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
+    this.viewport = options.viewport ?? new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";
 

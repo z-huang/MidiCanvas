@@ -124,6 +124,7 @@ export class PianoRollView extends BaseView {
   private rows: number[] | null = null;
   private rowIdx = new Map<number, number>();
   private hoveredId: string | null = null;
+  private highlightFns = new Set<(trackId: string | null, track: MidiTrackData | null) => void>();
   /** Track kept on top while the emphasis fades in / out. */
   private topId: string | null = null;
   /** Current (animated) emphasis opacity per track id. */
@@ -267,6 +268,7 @@ export class PianoRollView extends BaseView {
   /**
    * Emphasize one track's notes (others fade to `legendHoverDim`), or `null` to clear.
    * Used by `legendHoverHighlight`; call it yourself to link other UI (e.g. arrangement rows).
+   * An id that isn't shown fades every track (e.g. the instrument hovered elsewhere is missing here).
    */
   highlightTrack(trackId: string | null): void {
     if (this.hoveredId === trackId) return;
@@ -274,6 +276,17 @@ export class PianoRollView extends BaseView {
     if (trackId) this.topId = trackId;
     this.legend.querySelectorAll<HTMLElement>(".mc-chip").forEach((c) => c.classList.toggle("mc-hot", c.dataset.trackId === trackId));
     this.invalidate();
+    const track = (trackId && this.shown.find((t) => t.id === trackId)) || null;
+    for (const fn of [...this.highlightFns]) fn(trackId, track);
+  }
+
+  /**
+   * Listen for changes of the emphasized track (legend hover or {@link highlightTrack}). `track` is null when
+   * cleared or when the id isn't shown here. Returns an unsubscribe function. See also {@link linkHighlight}.
+   */
+  onHighlightChange(fn: (trackId: string | null, track: MidiTrackData | null) => void): () => void {
+    this.highlightFns.add(fn);
+    return () => this.highlightFns.delete(fn);
   }
 
   /** Track currently emphasized via {@link highlightTrack} / legend hover. */
@@ -290,9 +303,9 @@ export class PianoRollView extends BaseView {
 
   /** Emphasis opacity a track is heading to (hover emphasis, else focus dimming). */
   private emphTarget(t: MidiTrackData): number {
-    if (this.shown.length < 2) return 1;
-    const hId = this.hoveredId && this.shown.some((s) => s.id === this.hoveredId) ? this.hoveredId : null;
+    const hId = this.hoveredId;
     if (hId) return hId === t.id ? 1 : this.opts.legendHoverDim ?? 0.2;
+    if (this.shown.length < 2) return 1;
     const focus = this.opts.focusTrackId;
     return focus && focus !== t.id ? 0.45 : 1;
   }
@@ -784,8 +797,9 @@ export class PianoRollView extends BaseView {
     const { ctx, width, height } = this.overlay;
     ctx.clearRect(0, 0, width, height);
     const activeKeys = new Map<number, string>();
-    const highlight = (this.opts.highlightActive ?? true) && (this.player.playing || this.player.currentTime > 0);
-    if (highlight && this.player.playing) {
+    const running = this.player.playing || this.player.following;
+    const highlight = (this.opts.highlightActive ?? true) && (running || this.player.currentTime > 0);
+    if (highlight && running) {
       for (const t of this.drawOrder) {
         this.drawTrackNotes(ctx, t, true, time);
         if (!this.player.isAudible(t.id)) continue;
@@ -846,6 +860,7 @@ export class PianoRollView extends BaseView {
   }
 
   destroy(): void {
+    this.highlightFns.clear();
     this.tooltipEl.remove();
     super.destroy();
   }
