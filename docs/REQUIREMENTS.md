@@ -70,6 +70,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 |---|---|
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
+| 2026-11-17 | Media Session (`mediaSession`, `setMediaSession`): song title + page icon on the iOS Dynamic Island / lock screen instead of the domain; OS play / pause / seek |
 | 2026-11-17 | Mobile / touch: `touchGestures`, `maxHeaderFraction`, narrow header layout, scrollable transport, coarse-pointer CSS |
 | 2026-11-17 | Shared beat source (`beatSource`, `setBeatSource`): grid, bar.beat, tempo and metronome follow one source |
 | 2026-11-17 | Metronome (`MetronomeOptions`, `setMetronome`, `"metronome"` transport item, export option) |

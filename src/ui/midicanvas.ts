@@ -1,4 +1,5 @@
 import type { MetronomeOptions } from "../core/metronome";
+import type { MediaSessionInfo } from "../core/mediasession";
 import { Player, type PlayerSource, type Track, type TempoSource, type BeatSource } from "../core/player";
 import type { AudioEngine } from "../core/engine";
 import type { MidiTrackData } from "../core/midi";
@@ -120,6 +121,12 @@ export interface MidiCanvasOptions extends PlayerSource {
    * transport item or `mc.player.setMetronome()`. Its beats follow `beatSource` unless `metronome.source` is set.
    */
   metronome?: MetronomeOptions;
+  /**
+   * OS media controls (iOS lock screen / Dynamic Island, Android notification, media keys) for a newly created
+   * player (ignored with `player`): song title instead of the page's domain. See {@link PlayerOptions.mediaSession}.
+   * Default true.
+   */
+  mediaSession?: boolean | MediaSessionInfo;
   /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
   tracks?: Partial<ArrangementViewOptions>;
   /**
@@ -186,7 +193,7 @@ export class MidiCanvas {
     host.append(this.root);
 
     this.ownsPlayer = !options.player;
-    this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop, metronome: options.metronome, beatSource: options.beatSource });
+    this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop, metronome: options.metronome, beatSource: options.beatSource, mediaSession: options.mediaSession });
     this.viewport = new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";

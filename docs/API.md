@@ -65,6 +65,7 @@ Layout and behaviour:
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
+| `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
 | `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
@@ -105,7 +106,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | option | `tracks` | `pianoroll` | `tracks+pianoroll` | `falling` |
 |---|:-:|:-:|:-:|:-:|
 | content (`midi`, `notes`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`, `beatSource`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
-| `theme`, `trackColor(s)`, `colorPicker`, `loop`, `metronome`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
+| `theme`, `trackColor(s)`, `colorPicker`, `loop`, `metronome`, `mediaSession`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
 | `transport` (`items`, `tempoSource`, `title`, `download`) | ✅ | ✅ | ✅ | ⚠️ ² |
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
@@ -173,7 +174,7 @@ line, and seeking is done with the wheel or the transport).
 Headless: loads content, owns the clock and the mixer state, and drives the engine. Use it with no UI or with custom views.
 
 ```ts
-const player = new Player({ engine?, loop?, playbackRate?, metronome?, beatSource? });
+const player = new Player({ engine?, loop?, playbackRate?, metronome?, beatSource?, mediaSession? });
 await player.load({ midi: "a.mid", audio: ["a.wav"] });
 await player.play();          // must be called from a user gesture the first time
 player.on("timeupdate", ({ time }) => …);
@@ -189,6 +190,7 @@ player.on("timeupdate", ({ time }) => …);
 | `playing: boolean` | True while playing or starting. |
 | `playbackRate` | Speed. Audio tracks are resampled, so their pitch shifts. |
 | `loop: boolean` | |
+| `setMediaSession(info: boolean \| MediaSessionInfo)` | What the OS media controls show while this player plays (`mediaSession` option; default on: song title + `document.title`). `false` = off. Only the player that last started owns the controls. |
 | `song: MidiSong \| null` | Parsed MIDI. |
 | `tracks: Track[]` | MIDI lanes first, then audio tracks. |
 | `tempoMap: TempoMap` | Ticks ↔ seconds ↔ bars. |

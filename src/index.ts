@@ -30,6 +30,7 @@ export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStat
 export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";
 export { songFromNotes, writeMidi, type NoteInput, type NoteTrackInput, type NoteSongInput } from "./core/notes";
 export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
+export { type MediaSessionInfo } from "./core/mediasession";
 export { metronomeClicks, type MetronomeOptions, type MetronomeSource, type MetronomeClick, type MetronomeState } from "./core/metronome";
 export { TempoMap, type TempoEvent, type TimeSignatureEvent, type GridLine } from "./core/tempo";
 export { Peaks, loadBinary, decodeAudio, type BinarySource } from "./core/audio";

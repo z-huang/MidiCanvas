@@ -9,6 +9,7 @@ import { TempoMap } from "./tempo";
 import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
 import { clickGain, makeClickBuffer, metronomeClicks, METRONOME_DEFAULTS, type MetronomeClick, type MetronomeOptions, type MetronomeState } from "./metronome";
+import { MediaSessionBinding, type MediaSessionInfo } from "./mediasession";
 import type { TrackColor } from "../ui/theme";
 
 /**
@@ -133,6 +134,14 @@ export interface PlayerOptions {
   metronome?: MetronomeOptions;
   /** Initial {@link Player.beatSource}. Default "auto". */
   beatSource?: BeatSource;
+  /**
+   * Media Session: while this player plays, the OS media controls (iOS lock screen / Dynamic Island / Control
+   * Center, Android notification, media keys) show the song title instead of the page's domain, and their
+   * play / pause / seek buttons drive the player. `true` = title from {@link Player.title} (else `document.title`),
+   * `document.title` as the second line; an object overrides title / artist / album / artwork. `false` = off.
+   * Change later with {@link Player.setMediaSession}. Default true.
+   */
+  mediaSession?: boolean | MediaSessionInfo;
 }
 
 export interface PlayerEvents {
@@ -216,6 +225,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private metroGain: GainNode | null = null;
   private metroSrcs: AudioBufferSourceNode[] = [];
   private metroBufs: { key: string; ctx: BaseAudioContext; normal: AudioBuffer; accent: AudioBuffer } | null = null;
+  // media session (OS media controls)
+  private mediaInfo: MediaSessionInfo | false;
+  private media: MediaSessionBinding;
 
   constructor(options: PlayerOptions = {}) {
     super();
@@ -225,6 +237,27 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.metro = { ...METRONOME_DEFAULTS, ...stripUndefined(options.metronome) };
     this.beatSource = options.beatSource ?? "auto";
     this.offStatus = this.engine.on("status", (s) => this.emit("status", s));
+    const ms = options.mediaSession ?? true;
+    this.mediaInfo = ms === false ? false : ms === true ? {} : ms;
+    this.media = new MediaSessionBinding(this, () => this.mediaInfo || {});
+    this.on("play", () => this.mediaInfo && this.media.claim());
+    this.on("pause", () => this.media.update());
+    this.on("seek", () => this.media.update());
+    this.on("load", () => {
+      this.media.updateMetadata();
+      this.media.update();
+    });
+  }
+
+  /**
+   * Change what the OS media controls show (see {@link PlayerOptions.mediaSession}); `false` turns them off for
+   * this player. Applies right away when this player owns them.
+   */
+  setMediaSession(info: boolean | MediaSessionInfo): void {
+    this.mediaInfo = info === false ? false : info === true ? {} : info;
+    if (!this.mediaInfo) this.media.release();
+    else if (this.playing) this.media.claim();
+    else this.media.updateMetadata();
   }
 
   /** True while playing (or about to, while the engine loads). */
@@ -246,6 +279,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const t = this.currentTime;
     this._rate = r;
     if (this._playing) void this.restartAt(t);
+    this.media.update();
   }
 
   /** Load content. Replaces whatever was loaded. */
@@ -401,6 +435,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this._playing = true;
     if (this.song?.live) this.startLive();
     this.startMetronome(t);
+    this.media.update();
     cancelAnimationFrame(this.raf);
     const tick = () => {
       if (!this._playing) return;
@@ -1081,6 +1116,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Stop playback, release the engine and drop listeners. */
   destroy(): void {
     this.pause();
+    this.media.release();
     this.disposeAudioNodes();
     this.metroGain?.disconnect();
     this.metroGain = null;
