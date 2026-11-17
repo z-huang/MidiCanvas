@@ -108,7 +108,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
 | `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
-| streaming (`appendNotes`, `addTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
+| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `tracks: {…}` | ✅ | – | ✅ ⁵ | – |
@@ -201,6 +201,8 @@ player.on("timeupdate", ({ time }) => …);
 | `addTrack(input?: NoteTrackInput) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Emits `tracks`. |
 | `appendNotes(track, notes: NoteInput[]) → Note[]` | Add notes at runtime (e.g. streamed from a model). Heard right away if playback is there; views animate them in. Emits `notes`. `track` is a track id, a lane name, or a `NoteTrackInput` (matched by name, default GM instrument name / "Drums"); **a missing lane is created on first use** (emits `tracks`), so instruments needn't be declared up front. |
 | `lane(track) → MidiTrackData` | Resolve / create a lane the same way without adding notes. |
+| `addAudioTrack(input?) → AudioTrackData` | Add an empty streaming audio track at runtime (after all tracks). `input` is an `AudioSource` without `src` (`name`, `sampleRate` default 44100, `channels`, `offset`, `color`, `gainDb`, `muted`). Emits `tracks`. |
+| `appendAudio(track, chunk: AudioChunk)` | Append PCM to a streaming audio track (e.g. audio a model generates). Chunks are laid end to end from the track's `offset`; heard as soon as playback reaches them (a chunk arriving after playback passed its start plays from the current position); the waveform and clip grow. Emits `audio`. `track` is a track id, a track name, or an `AudioSource` without `src` (matched by name, default "Audio"); **a missing track is created on first use**. `chunk`: `Float32Array` (-1…1) or `Int16Array` (16-bit PCM) for mono, an array of them per channel (`[left, right]`), or an `AudioBuffer` at the track's sample rate. |
 | `noteAge(note) → ms` | Time since a note was appended (`Infinity` for loaded notes); for custom animations. |
 | `destroy()` | |
 
@@ -216,7 +218,8 @@ player.on("timeupdate", ({ time }) => …);
 | `trackchange` | `{ trackId }` (color changed) |
 | `grid` | `{ beatGrid }` |
 | `notes` | `{ trackId, notes }` (appended at runtime) |
-| `tracks` | `{ tracks, added }` (lane added at runtime) |
+| `audio` | `{ trackId, start, end }` (PCM appended to a streaming audio track; timeline seconds) |
+| `tracks` | `{ tracks, added }` (track added at runtime) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `error` | `{ error }` |
 
@@ -263,9 +266,25 @@ for await (const ev of modelStream) {
 }
 ```
 
+Generated **audio** streams the same way (alone or next to streamed notes). An audio track needs no `src`: declare it
+in `audio: [{ name: "Vocals", sampleRate: 32000 }]`, with `addAudioTrack()`, or let the first `appendAudio()` create it.
+
+```ts
+await player.load({ notes: [] });   // or { audio: [{ name: "Model", sampleRate: 24000 }] }
+for await (const pcm of audioModelStream) {          // Float32Array / Int16Array / [left, right] / AudioBuffer
+  player.appendAudio({ name: "Model", sampleRate: 24000, offset: 0 }, pcm); // created on the first chunk
+}
+```
+
+A streaming track's `buffer` is rebuilt from everything appended so far whenever it is read (playback restarts,
+export), so seeking, mute / solo and WAV / MP3 export work while and after it streams. Playback ends if it catches up
+with the end of the content, as with streamed notes; start playback once some audio is buffered.
+
 ```ts
 interface AudioSource {
-  src: BinarySource | AudioBuffer;
+  src?: BinarySource | AudioBuffer;  // leave out for a streaming track filled with appendAudio()
+  sampleRate?: number;  // streaming only, default 44100
+  channels?: number;    // streaming only, 1 | 2; default: the first chunk's
   name?: string;        // default: file name
   subtitle?: string;    // default "Audio"
   color?: string | TrackColor;
@@ -604,7 +623,7 @@ interface MidiTrackData {
   channels: number[]; program; isDrum; instrumentName; notes: Note[];
   pitchRange: [lo, hi]; maxNoteLength;
 }
-interface AudioTrackData { kind: "audio"; id: "audio-N"; index; name; subtitle; buffer: AudioBuffer; peaks: Peaks; offset; duration }
+interface AudioTrackData { kind: "audio"; id: "audio-N"; index; name; subtitle; buffer: AudioBuffer; peaks: Peaks; offset; duration; streaming?: boolean }
 type Track = (MidiTrackData | AudioTrackData) & { color?: string; meta?: Record<string, unknown> };
 interface MidiSong { name; duration; tempoMap: TempoMap; tracks: MidiTrackData[]; bytes: ArrayBuffer; basicMIDI }
 interface MixerState { muted; solo; gainDb; pan }
@@ -617,4 +636,4 @@ interface TrackColor { base: string; light: string }  // base = clip header/stri
 
 ## Utilities
 
-`parseMidi(bytes, opts)`, `loadBinary(src)`, `decodeAudio(bytes)`, `Peaks`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.
+`parseMidi(bytes, opts)`, `loadBinary(src)`, `decodeAudio(bytes)`, `Peaks` (`new Peaks(buffer)` or `new Peaks({ sampleRate })` + `append(channels)`), `AudioStream`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.

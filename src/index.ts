@@ -32,5 +32,6 @@ export { songFromNotes, writeMidi, type NoteInput, type NoteTrackInput, type Not
 export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
 export { TempoMap, type TempoEvent, type TimeSignatureEvent, type GridLine } from "./core/tempo";
 export { Peaks, loadBinary, decodeAudio, type BinarySource } from "./core/audio";
+export { AudioStream, type AudioChunk } from "./core/audiostream";
 export { GM_PROGRAM_NAMES, GM_DRUM_NAMES, noteName, isBlackKey } from "./core/gm";
 export { Emitter, type Unsubscribe } from "./core/emitter";

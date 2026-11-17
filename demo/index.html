@@ -102,12 +102,13 @@
 
       <section id="live-gen">
         <div class="sec-head">
-          <h2><span class="num">5</span> Live generation (streaming notes)</h2>
-          <p>Simulates a model that streams multi-instrument MIDI. The song starts with no instruments: each generated note is pushed with <code>player.appendNotes(instrument, notes)</code>, which creates the instrument's track the first time it appears (Drums and Lead come in at bar 3, a Pad at bar 9); the track area and the timeline grow smoothly and notes pop in. <b>Length</b>: when unknown, the view shows 0 → as far as the model has generated; when given (<code>minDuration</code>), the view stays fixed at that length. With “Play along” on, playback starts after a short buffer. Press play anytime, mute / solo work while generating, and when it finishes you can download the result.</p>
+          <h2><span class="num">5</span> Live generation (streaming notes &amp; audio)</h2>
+          <p>Simulates a model that streams multi-instrument MIDI. The song starts with no instruments: each generated note is pushed with <code>player.appendNotes(instrument, notes)</code>, which creates the instrument's track the first time it appears (Drums and Lead come in at bar 3, a Pad at bar 9). With “Audio stem” on, the model also renders audio (a plucked arpeggio from bar 5) and streams the PCM with <code>player.appendAudio(track, samples)</code>: the audio track appears on its first chunk, its waveform grows as chunks arrive, and chunks are heard as soon as playback reaches them. The track area and the timeline grow smoothly and notes pop in. <b>Length</b>: when unknown, the view shows 0 → as far as the model has generated; when given (<code>minDuration</code>), the view stays fixed at that length. With “Play along” on, playback starts after a short buffer. Press play anytime, mute / solo work while generating, and when it finishes you can download the result.</p>
         </div>
         <div class="controls">
           <button class="pg-btn primary" id="gen-btn">Generate</button>
           <label class="opt"><input type="checkbox" id="gen-play" checked /> Play along</label>
+          <label class="opt" title="Also stream a generated audio stem with player.appendAudio()"><input type="checkbox" id="gen-audio" checked /> Audio stem</label>
           <div class="seg" id="gen-len" title="minDuration: total length given up front?">
             <button data-len="0" class="on">Length: unknown</button>
             <button data-len="1">Given (16 bars)</button>
@@ -130,6 +131,12 @@ const p = mc.player;
 for await (const ev of model.stream()) {   // your model / websocket / SSE
   // the lane is matched by name (default: GM instrument name / "Drums") and created on its first note
   p.appendNotes({ program: ev.program, isDrum: ev.isDrum }, [{ pitch: ev.pitch, start: ev.time, duration: ev.dur, velocity: ev.vel }]);
+}
+
+// generated audio: append PCM chunks (Float32Array -1…1, Int16Array, [left, right] or AudioBuffer);
+// the track is created on its first chunk and chunks are laid end to end from its offset
+for await (const pcm of audioModel.stream()) {
+  p.appendAudio({ name: "Vocals", sampleRate: 32000 }, pcm);
 }</code></pre></details>
       </section>
 

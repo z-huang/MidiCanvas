@@ -33,34 +33,69 @@ export async function decodeAudio(bytes: ArrayBuffer, ctx?: BaseAudioContext): P
 
 /**
  * Multi-resolution min/max peak cache for waveform drawing.
- * Building is O(samples) once; queries are O(pixels).
+ * Building is O(samples) once; queries are O(pixels). Can grow with {@link Peaks.append} (streamed audio).
  */
 export class Peaks {
-  readonly duration: number;
+  duration = 0;
   readonly sampleRate: number;
-  /** Mono mixdown. */
-  private readonly data: Float32Array;
+  /** Mono mixdown (capacity may exceed `length`). */
+  private data: Float32Array;
+  private length = 0;
   private readonly binSize = 256;
-  private readonly mins: Float32Array;
-  private readonly maxs: Float32Array;
+  private mins: Float32Array;
+  private maxs: Float32Array;
+  private rawMax = 0;
   /** Absolute peak of the whole buffer (for normalisation). */
-  readonly absMax: number;
+  get absMax(): number {
+    return this.rawMax || 1;
+  }
 
-  constructor(buffer: AudioBuffer) {
-    this.duration = buffer.duration;
-    this.sampleRate = buffer.sampleRate;
-    const n = buffer.length;
-    const mono = new Float32Array(n);
-    for (let c = 0; c < buffer.numberOfChannels; c++) {
-      const ch = buffer.getChannelData(c);
-      for (let i = 0; i < n; i++) mono[i] += ch[i] / buffer.numberOfChannels;
+  /** From a decoded buffer, or empty with a sample rate (fill it with {@link append}). */
+  constructor(source: AudioBuffer | { sampleRate: number }) {
+    this.sampleRate = source.sampleRate;
+    this.data = new Float32Array(0);
+    this.mins = new Float32Array(0);
+    this.maxs = new Float32Array(0);
+    if ("getChannelData" in source) {
+      const buf = source as AudioBuffer;
+      const chans: Float32Array[] = [];
+      for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+      this.append(chans);
     }
-    this.data = mono;
+  }
+
+  /** Append samples (one array per channel, all the same length; mixed down to mono). */
+  append(channels: Float32Array[]): void {
+    const add = channels[0]?.length ?? 0;
+    if (!add) return;
+    const start = this.length;
+    const n = start + add;
+    if (n > this.data.length) {
+      const grown = new Float32Array(Math.max(n, Math.ceil(this.data.length * 1.5)));
+      grown.set(this.data.subarray(0, start));
+      this.data = grown;
+    }
+    const mono = this.data;
+    const k = channels.length;
+    if (k === 1) mono.set(channels[0], start);
+    else for (let i = 0; i < add; i++) {
+      let v = 0;
+      for (let c = 0; c < k; c++) v += channels[c][i];
+      mono[start + i] = v / k;
+    }
+    this.length = n;
+    this.duration = n / this.sampleRate;
     const bins = Math.ceil(n / this.binSize);
-    this.mins = new Float32Array(bins);
-    this.maxs = new Float32Array(bins);
-    let absMax = 0;
-    for (let b = 0; b < bins; b++) {
+    if (bins > this.mins.length) {
+      const cap = Math.max(bins, Math.ceil(this.mins.length * 1.5));
+      const mins = new Float32Array(cap), maxs = new Float32Array(cap);
+      mins.set(this.mins);
+      maxs.set(this.maxs);
+      this.mins = mins;
+      this.maxs = maxs;
+    }
+    // recompute from the (possibly partial) last bin before the new samples
+    for (let b = Math.floor(start / this.binSize); b < bins; b++) {
       let mn = 1, mx = -1;
       const end = Math.min(n, (b + 1) * this.binSize);
       for (let i = b * this.binSize; i < end; i++) {
@@ -70,9 +105,8 @@ export class Peaks {
       }
       this.mins[b] = mn;
       this.maxs[b] = mx;
-      absMax = Math.max(absMax, Math.abs(mn), Math.abs(mx));
+      this.rawMax = Math.max(this.rawMax, Math.abs(mn), Math.abs(mx));
     }
-    this.absMax = absMax || 1;
   }
 
   /**
@@ -83,7 +117,7 @@ export class Peaks {
     const min = new Float32Array(columns).fill(NaN);
     const max = new Float32Array(columns).fill(NaN);
     const spc = ((t1 - t0) * this.sampleRate) / columns; // samples per column
-    const n = this.data.length;
+    const n = this.length;
     for (let x = 0; x < columns; x++) {
       const s0 = Math.floor((t0 * this.sampleRate) + x * spc);
       const s1 = Math.max(s0 + 1, Math.floor(t0 * this.sampleRate + (x + 1) * spc));

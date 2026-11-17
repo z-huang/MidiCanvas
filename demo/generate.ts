@@ -1,6 +1,8 @@
 // A toy "music model" for the live-generation demo. It writes a short multi-instrument piece one
 // 16th-note step at a time, the way an autoregressive event model emits tokens in time order, and
-// streams each note into a Player as soon as it is "decoded".
+// streams each note into a Player as soon as it is "decoded". Optionally it also renders an audio stem
+// (a plucked-string arpeggio) and streams the PCM chunk by chunk with `player.appendAudio()`, the way an
+// audio-generating model would.
 import type { NoteInput, NoteTrackInput, Player } from "../src/index";
 
 export const GEN_BPM = 104;
@@ -31,13 +33,20 @@ const SCALE = [0, 2, 3, 5, 7, 8, 10, 11].map((x) => x + 69 - 12); // A harmonic-
 
 type Out = { lane: string; note: NoteInput };
 
+/** The audio stem starts at bar 5; its track is created (at that offset) with the first chunk. */
+const AUDIO_START_STEP = 4 * STEPS_PER_BAR;
+const AUDIO_RATE = 32000;
+const AUDIO_TRACK = { name: "Pluck stem", subtitle: "Generated audio", sampleRate: AUDIO_RATE, channels: 1, offset: AUDIO_START_STEP * STEP };
+
 export interface GenerateOptions {
   /** Generation speed relative to realtime (2 = twice as fast as playback). */
   speed: () => number;
   seed: number;
   signal: AbortSignal;
-  /** Called after each step with stats. */
-  onProgress?: (s: { step: number; steps: number; notes: number; tokens: number; tokPerSec: number }) => void;
+  /** Also generate and stream an audio stem. Default false. */
+  audio?: boolean;
+  /** Called after each step with stats (`audioSeconds`: audio streamed so far). */
+  onProgress?: (s: { step: number; steps: number; notes: number; tokens: number; tokPerSec: number; audioSeconds: number }) => void;
 }
 
 /** Run the toy model, streaming into `player` (load it first, e.g. with `{ notes: [], bpm: GEN_BPM }`). */
@@ -50,6 +59,7 @@ export async function generate(player: Player, opts: GenerateOptions): Promise<v
   let melodyPitch = 69;
   let notes = 0, tokens = 0;
   const t0 = performance.now();
+  const synth = opts.audio ? new PluckSynth(AUDIO_RATE, mulberry32(opts.seed ^ 0x5eed)) : null;
 
   for (let s = 0; s < steps; s++) {
     if (opts.signal.aborted) return;
@@ -117,8 +127,66 @@ export async function generate(player: Player, opts: GenerateOptions): Promise<v
       notes++;
     }
     await sleep(perToken, opts.signal);
+    if (opts.signal.aborted) return;
     tokens += stepTokens;
-    opts.onProgress?.({ step: s + 1, steps, notes, tokens, tokPerSec: tokens / ((performance.now() - t0) / 1000) });
+
+    // audio stem from bar 5: an 8th-note arpeggio over the chord, rendered and streamed one step at a time
+    if (synth && s >= AUDIO_START_STEP) {
+      if (pos % 2 === 0 && !(bar % 4 === 3 && pos >= 12)) {
+        const k = (pos / 2) % 4;
+        const pitch = [chord[0], chord[1], chord[2], chord[1]][k] + (k === 2 && rnd() < 0.3 ? 24 : 12);
+        synth.pluck(pitch, pos % 8 === 0 ? 0.9 : 0.6);
+      }
+      // sample-exact step boundaries, so chunks line up with the grid without drifting
+      const a = Math.round((s - AUDIO_START_STEP) * STEP * AUDIO_RATE);
+      const b = Math.round((s + 1 - AUDIO_START_STEP) * STEP * AUDIO_RATE);
+      player.appendAudio(AUDIO_TRACK, synth.render(b - a)); // creates the track on the first chunk
+    }
+    const audioSeconds = synth ? Math.max(0, s + 1 - AUDIO_START_STEP) * STEP : 0;
+    opts.onProgress?.({ step: s + 1, steps, notes, tokens, tokPerSec: tokens / ((performance.now() - t0) / 1000), audioSeconds });
+  }
+}
+
+/** Karplus–Strong plucked strings + a dotted-8th echo, rendered in blocks (state carries across blocks). */
+class PluckSynth {
+  private voices: { buf: Float32Array; i: number; left: number }[] = [];
+  private echo: Float32Array;
+  private ei = 0;
+  constructor(private rate: number, private rnd: () => number) {
+    this.echo = new Float32Array(Math.round(STEP * 3 * rate));
+  }
+  pluck(pitch: number, vel: number) {
+    const n = Math.max(2, Math.round(this.rate / (440 * Math.pow(2, (pitch - 69) / 12))));
+    const buf = new Float32Array(n);
+    let prev = 0;
+    for (let i = 0; i < n; i++) buf[i] = prev = 0.6 * prev + 0.4 * (this.rnd() * 2 - 1) * vel; // softened noise burst
+    this.voices.push({ buf, i: 0, left: Math.round(this.rate * 2.5) });
+    if (this.voices.length > 8) this.voices.shift();
+  }
+  render(len: number): Float32Array {
+    const out = new Float32Array(len);
+    for (const v of this.voices) {
+      const { buf } = v, n = buf.length;
+      const m = Math.min(len, v.left);
+      for (let k = 0; k < m; k++) {
+        const j = v.i, j2 = j + 1 === n ? 0 : j + 1;
+        const x = buf[j];
+        buf[j] = 0.4985 * (x + buf[j2]); // averaging lowpass + decay
+        v.i = j2;
+        out[k] += x;
+      }
+      v.left -= m;
+    }
+    this.voices = this.voices.filter((v) => v.left > 0);
+    const e = this.echo;
+    for (let k = 0; k < len; k++) {
+      const d = e[this.ei];
+      const dry = out[k] * 0.5;
+      e[this.ei] = dry + d * 0.38;
+      this.ei = this.ei + 1 === e.length ? 0 : this.ei + 1;
+      out[k] = dry + d * 0.45;
+    }
+    return out;
   }
 }
 

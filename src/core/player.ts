@@ -1,6 +1,7 @@
 import { AudioEngine, type EngineClient, type EngineStatus } from "./engine";
 import { Emitter } from "./emitter";
 import { decodeAudio, loadBinary, Peaks, sourceName, type BinarySource } from "./audio";
+import { AudioStream, type AudioChunk } from "./audiostream";
 import { parseMidi, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions } from "./midi";
 import { GM_PROGRAM_NAMES } from "./gm";
 import { addNoteTrack, insertNotes, refreshSongBytes, songFromNotes, type NoteInput, type NoteTrackInput } from "./notes";
@@ -36,6 +37,8 @@ export interface AudioTrackData {
   /** Start offset on the timeline in seconds. */
   offset: number;
   duration: number;
+  /** True for a track filled at runtime with {@link Player.appendAudio} (its `buffer` is rebuilt on access). */
+  streaming?: boolean;
 }
 
 /** Every displayable track. */
@@ -48,8 +51,15 @@ export type Track = (MidiTrackData | AudioTrackData) & {
 
 /** Describes one audio track to load. */
 export interface AudioSource {
-  /** URL / bytes / File / an already decoded AudioBuffer. */
-  src: BinarySource | AudioBuffer;
+  /**
+   * URL / bytes / File / an already decoded AudioBuffer. Leave it out for an empty **streaming** track that
+   * you fill with {@link Player.appendAudio} (e.g. audio a model generates).
+   */
+  src?: BinarySource | AudioBuffer;
+  /** Streaming tracks only: sample rate of the PCM you will append. Default 44100. */
+  sampleRate?: number;
+  /** Streaming tracks only: 1 or 2. Default: the channel count of the first chunk. */
+  channels?: number;
   name?: string;
   subtitle?: string;
   /** Color override: CSS color or `{ base, light }`. */
@@ -124,7 +134,9 @@ export interface PlayerEvents {
   grid: { beatGrid: BeatGrid | null };
   /** Notes were added to a lane at runtime ({@link Player.appendNotes}). */
   notes: { trackId: string; notes: Note[] };
-  /** A lane was added at runtime ({@link Player.addTrack}). */
+  /** Audio was appended to a streaming track ({@link Player.appendAudio}); `start`/`end` are timeline seconds. */
+  audio: { trackId: string; start: number; end: number };
+  /** A lane was added at runtime ({@link Player.addTrack} / {@link Player.addAudioTrack}). */
   tracks: { tracks: Track[]; added: Track };
   /** Engine status relayed (soundfont loading etc.). */
   status: { status: EngineStatus; message?: string };
@@ -159,7 +171,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private runStartCtx = 0;
   private raf = 0;
   private _rate: number;
-  private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; src?: AudioBufferSourceNode }>();
+  private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; srcs: AudioBufferSourceNode[] }>();
+  private streams = new WeakMap<Track, AudioStream>();
   private loadToken = 0;
   private offStatus: () => void;
   private minDuration = 0;
@@ -215,6 +228,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       const audioList = (source.audio ?? []).map((a) => normalizeAudioSource(a));
       const audioTracks = await Promise.all(
         audioList.map(async (a, i): Promise<Track> => {
+          if (a.src === undefined) return this.makeStreamTrack(a, i);
           const buffer = a.src instanceof AudioBuffer ? a.src : await decodeAudio(await loadBinary(a.src));
           return {
             kind: "audio",
@@ -376,7 +390,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       const gain = ctx.createGain();
       const pan = ctx.createStereoPanner();
       gain.connect(pan).connect(this.engine.output!);
-      this.audioNodes.set(t.id, { gain, pan });
+      this.audioNodes.set(t.id, { gain, pan, srcs: [] });
     }
   }
 
@@ -394,17 +408,19 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       src.connect(nodes.gain);
       const when = ctx.currentTime + Math.max(0, -local) / this._rate;
       src.start(when, Math.max(0, local));
-      nodes.src = src;
+      this.trackSource(nodes, src);
     }
   }
 
   private stopSources() {
     for (const n of this.audioNodes.values()) {
-      try {
-        n.src?.stop();
-      } catch {}
-      n.src?.disconnect();
-      n.src = undefined;
+      for (const src of n.srcs) {
+        try {
+          src.stop();
+        } catch {}
+        src.disconnect();
+      }
+      n.srcs = [];
     }
     this.stopLive();
     if (this.engine.isOwner(this)) this.engine.sequencer?.pause();
@@ -577,6 +593,111 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Bring `song.bytes` up to date after runtime additions (used by MIDI / audio export). */
   syncSongBytes(): void {
     if (this.song) refreshSongBytes(this.song);
+  }
+
+  // ---------------------------------------------------------------- streaming audio
+
+  private makeStreamTrack(a: AudioSource, index: number): AudioTrackData & Track {
+    const stream = new AudioStream(a.sampleRate ?? 44100, a.channels ?? 0);
+    const peaks = new Peaks({ sampleRate: stream.sampleRate });
+    const track = {
+      kind: "audio",
+      id: `audio-${index}`,
+      index,
+      name: a.name ?? `Audio ${index + 1}`,
+      subtitle: a.subtitle ?? "Audio",
+      get buffer() {
+        return stream.toBuffer();
+      },
+      peaks,
+      offset: a.offset ?? 0,
+      duration: 0,
+      streaming: true,
+      color: a.color,
+      meta: a.meta,
+    } as AudioTrackData & Track;
+    this.streams.set(track, stream);
+    return track;
+  }
+
+  /**
+   * Add an empty streaming audio track at runtime (after all other tracks), to fill with {@link appendAudio}.
+   * Emits `tracks`. Returns the new track.
+   */
+  addAudioTrack(input: Omit<AudioSource, "src"> = {}): AudioTrackData & Track {
+    const index = this.tracks.filter((t) => t.kind === "audio").length;
+    const track = this.makeStreamTrack(input, index);
+    this.tracks.push(track);
+    this.mixer.set(track.id, { muted: !!input.muted, solo: false, gainDb: input.gainDb ?? 0, pan: 0 });
+    if (this.engine.isOwner(this) && this.engine.context) {
+      this.ensureAudioNodes();
+      this.applyMixer();
+    }
+    this.emit("tracks", { tracks: this.tracks, added: track });
+    return track;
+  }
+
+  /**
+   * Append PCM to a streaming audio track, e.g. as a model generates audio. Chunks are laid end to end from the
+   * track's `offset`; they are heard right away if playback is at (or reaches) them, and the waveform grows.
+   * A chunk that arrives after playback already passed its start plays from the current position.
+   * Emits `audio`.
+   *
+   * `track` picks the track, which is **created on first use** (emitting `tracks`) if it doesn't exist yet:
+   * - a string: a track id (`"audio-0"`) or a track name; an unknown name creates a track with that name
+   *   (44.1 kHz; pass an object to set the sample rate).
+   * - an `AudioSource` without `src`: matched by name (default "Audio"); created with its sampleRate /
+   *   channels / offset / color / gainDb if missing.
+   * See {@link AudioChunk} for the sample formats.
+   */
+  appendAudio(track: string | Omit<AudioSource, "src">, chunk: AudioChunk): void {
+    const t = this.findOrCreateAudio(track);
+    const stream = this.streams.get(t);
+    if (!stream) throw new Error(`[midicanvas] appendAudio: "${t.id}" is not a streaming audio track`);
+    const startSec = stream.duration;
+    const chans = stream.append(chunk);
+    if (!chans.length) return;
+    t.peaks.append(chans);
+    t.duration = stream.duration;
+    this.updateDuration();
+    if (this._playing && this.engine.isOwner(this) && this.engine.context) this.scheduleChunk(t, stream, chans, startSec);
+    this.emit("audio", { trackId: t.id, start: t.offset + startSec, end: t.offset + t.duration });
+  }
+
+  private findOrCreateAudio(track: string | Omit<AudioSource, "src">): AudioTrackData & Track {
+    const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
+    if (typeof track === "string") {
+      return audio.find((t) => t.id === track) ?? audio.find((t) => t.name === track) ?? this.addAudioTrack({ name: track });
+    }
+    const name = track.name ?? "Audio";
+    return audio.find((t) => t.name === name) ?? this.addAudioTrack({ ...track, name });
+  }
+
+  /** Play a just-appended chunk at its place on the timeline (or from now, if that is already past). */
+  private scheduleChunk(t: AudioTrackData, stream: AudioStream, chans: Float32Array[], startSec: number) {
+    this.ensureAudioNodes();
+    const nodes = this.audioNodes.get(t.id);
+    if (!nodes) return;
+    const ctx = this.engine.context!;
+    const rate = this._rate;
+    const when = this.runStartCtx + (t.offset + startSec - this.position) / rate;
+    const late = Math.max(0, (ctx.currentTime - when) * rate); // seconds of the chunk already passed
+    if (late >= chans[0].length / stream.sampleRate) return;
+    const src = ctx.createBufferSource();
+    src.buffer = stream.chunkBuffer(chans);
+    src.playbackRate.value = rate;
+    src.connect(nodes.gain);
+    src.start(Math.max(when, ctx.currentTime), late);
+    this.trackSource(nodes, src);
+  }
+
+  private trackSource(nodes: { srcs: AudioBufferSourceNode[] }, src: AudioBufferSourceNode) {
+    nodes.srcs.push(src);
+    src.onended = () => {
+      const i = nodes.srcs.indexOf(src);
+      if (i >= 0) nodes.srcs.splice(i, 1);
+      src.disconnect();
+    };
   }
 
   private restartLiveIfNeeded() {
@@ -786,6 +907,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 }
 
 function normalizeAudioSource(a: AudioSource | BinarySource): AudioSource {
-  if (typeof a === "object" && a !== null && "src" in a && !(a instanceof Blob)) return a as AudioSource;
+  const binary = typeof a === "string" || a instanceof URL || a instanceof ArrayBuffer || ArrayBuffer.isView(a) || a instanceof Blob;
+  if (!binary && typeof a === "object" && a !== null) return a as AudioSource;
   return { src: a as BinarySource };
 }

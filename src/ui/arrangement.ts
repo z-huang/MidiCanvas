@@ -618,6 +618,15 @@ export class ArrangementView extends BaseView {
   }
 
   protected onNotes(trackId: string, _notes: Note[]): void {
+    this.refreshClips(trackId);
+  }
+
+  protected onAudio(trackId: string): void {
+    this.refreshClips(trackId);
+  }
+
+  /** Recompute a row's clips after its content grew, easing the boxes to their new extent. */
+  private refreshClips(trackId: string): void {
     const row = this.rows.find((r) => r.track.id === trackId);
     if (row) {
       const prev = this.shownClips(row); // mid-animation spans if one is running

@@ -79,6 +79,7 @@ all.push(genMc);
   const btn = document.getElementById("gen-btn") as HTMLButtonElement;
   const status = document.getElementById("gen-status")!;
   const playAlong = document.getElementById("gen-play") as HTMLInputElement;
+  const withAudio = document.getElementById("gen-audio") as HTMLInputElement;
   let ctrl: AbortController | null = null;
   segment("gen-len", "len", (v) => (genLengthKnown = v === "1")); // applies to the next Generate
   segment("gen-layout", "layout", (v) => {
@@ -102,10 +103,12 @@ all.push(genMc);
       seed,
       speed: () => 5, // generate 5× faster than realtime
       signal: c.signal,
+      audio: withAudio.checked,
       onProgress: (s) => {
         notes = s.notes;
         const bar = Math.min(GEN_BARS, Math.floor((s.step - 1) / 16) + 1);
-        status.textContent = `Generating… bar ${bar}/${GEN_BARS} · ${s.notes} notes · ${Math.round(s.tokPerSec)} tok/s`;
+        const audio = s.audioSeconds ? ` · ${s.audioSeconds.toFixed(1)} s audio` : "";
+        status.textContent = `Generating… bar ${bar}/${GEN_BARS} · ${s.notes} notes${audio} · ${Math.round(s.tokPerSec)} tok/s`;
         // start once ~1 bar is buffered, like a streaming audio player
         if (playAlong.checked && !started && s.step >= 16) {
           started = true;
