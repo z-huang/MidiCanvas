@@ -33,8 +33,9 @@ export interface BaseViewOptions {
   /**
    * Touch gestures on timelines: one-finger horizontal drag pans (with momentum), two-finger pinch zooms, tap
    * seeks; dragging on the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch
-   * rows first when they overflow). `false` = touches act like a mouse (touch-down seeks). Ignored by
-   * `FallingNotesView`. Default true.
+   * rows first when they overflow). `false` = touches act like a mouse (touch-down seeks).
+   * `FallingNotesView`: two-finger vertical drag scrubs, pinch changes the fall speed (see its `oneFingerScrub`).
+   * Default true.
    */
   touchGestures?: boolean;
   /**
@@ -372,6 +373,24 @@ export abstract class BaseView {
       el.addEventListener("pointerup", up);
       el.addEventListener("pointercancel", up);
     });
+  }
+
+  /**
+   * Call `cb` on press: pointer-down for mouse / pen (instant), but for touch only on a tap (finger lifted without
+   * moving), so a swipe that scrolls the page doesn't trigger it (e.g. auditioning a piano key).
+   */
+  protected onPress(el: HTMLElement, cb: (ev: PointerEvent) => void): void {
+    let down: { id: number; x: number; y: number } | null = null;
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      if (ev.pointerType !== "touch") cb(ev);
+      else down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    });
+    el.addEventListener("pointerup", (ev) => {
+      if (down?.id === ev.pointerId && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 10) cb(ev);
+      down = null;
+    });
+    el.addEventListener("pointercancel", () => (down = null));
   }
 
   /**

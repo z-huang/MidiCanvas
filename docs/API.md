@@ -62,7 +62,7 @@ Layout and behaviour:
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
-| `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). `false` = touches behave like a mouse. Ignored by `falling`. |
+| `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -113,7 +113,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
 | streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
-| `touchGestures` | ✅ | ✅ | ✅ | – |
+| `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `tracks: {…}` | ✅ | – | ✅ ⁵ | – |
 | `pianoRoll: {…}` | – | ✅ | ⚠️ ⁶ | – |
@@ -134,8 +134,10 @@ Options that don't apply to the current layout are ignored silently (no error, n
    `pianoRoll.tracks`, `pianoRoll.focusTrackId` and `pianoRoll.keyLabels` (`"all"` for a selected drum track, else `"c"`).
    Use `detailMode` / `arrangement.select(id)` instead. `pianoRoll.topBar` replaces the built-in Selected / All tracks bar.
    `pianoRoll.height` defaults to 320 here (380 in `pianoroll`).
+7. In `falling`: one finger scrolls the page; two fingers drag vertically to scrub (the notes follow the fingers) and
+   pinch to change the fall speed. `falling.oneFingerScrub: true` makes one finger scrub too (for full-screen layouts).
 
-View-level options that `falling` ignores: `clickToSeek`, `touchGestures`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
+View-level options that `falling` ignores: `clickToSeek`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
 line, and seeking is done with the wheel or the transport).
 
 `mc.updateViews(patch)` forwards the patch to every view the layout has, under the same rules.
@@ -460,7 +462,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |
 | `keyStyle` | `"piano" \| "rows"` | `"piano"` (`"rows"` with `keyLabels: "all"`) | `"piano"` draws real keys: 7 equal-width white keys per octave, black keys on top. `"rows"` draws one strip per pitch row. |
 | `middleCOctave` | `number` | `4` | 60 = C4. Use 3 for Yamaha/Ableton naming. |
-| `previewOnKeyClick` | `boolean` | `true` | |
+| `previewOnKeyClick` | `boolean` | `true` | Click a key to hear it (touch: on tap, so swipes still scroll). |
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
 | `tooltip` | `boolean \| (note, track) => string(HTML)` | `true` | |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
@@ -503,7 +505,8 @@ use the viewport's zoom; the fall speed is `lookahead`.
 | `middleCOctave` | `number` | `4` | |
 | `highlightActive` | `boolean` | `true` | Light up keys of sounding notes. |
 | `hitGlow` | `boolean` | `true` | Glow where notes land. |
-| `previewOnKeyClick` | `boolean` | `true` | |
+| `previewOnKeyClick` | `boolean` | `true` | Click a key to hear it (touch: on tap, so swipes still scroll). |
+| `oneFingerScrub` | `boolean` | `false` | Touch: one finger dragging on the note area scrubs (the page can't be scrolled over it). Default: one finger scrolls the page, two fingers scrub. Pinch always changes the fall speed. |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks. Click = mute, alt-click = solo. |
 | `dimInaudible` | `boolean` | `true` | |
 | `noteRadius` | `number` | `4` | |
@@ -533,7 +536,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `rulerHeight` | `34` | Ignored by `FallingNotesView` (no ruler row). |
 | `clickToSeek` | `true` | Click/drag the ruler; click lanes. Ignored by `FallingNotesView`. |
 | `wheelZoom` | `"modifier"` | |
-| `touchGestures` | `true` | Drag pans (momentum), pinch zooms, tap seeks, ruler drag scrubs; vertical swipes scroll the page. Ignored by `FallingNotesView`. |
+| `touchGestures` | `true` | Drag pans (momentum), pinch zooms, tap seeks, ruler drag scrubs; vertical swipes scroll the page. `FallingNotesView`: two-finger drag scrubs, pinch = fall speed. |
 | `follow` | `"anchor"` | Used only when the view creates its own viewport. Ignored by `FallingNotesView`. |
 | `followAnchor` | `0.25` | Same condition. Ignored by `FallingNotesView`. |
 | `showPlayhead` | `true` | Ignored by `FallingNotesView` (the keyboard edge is the playhead). |

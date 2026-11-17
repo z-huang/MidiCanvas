@@ -238,7 +238,7 @@ export class PianoRollView extends BaseView {
     };
     this.gridWrap.addEventListener("wheel", onWheel, { passive: false });
     this.keysWrap.addEventListener("wheel", onWheel, { passive: false });
-    this.keysWrap.addEventListener("pointerdown", (ev) => {
+    this.onPress(this.keysWrap, (ev) => {
       if (this.opts.previewOnKeyClick === false) return;
       const y = ev.clientY - this.keysWrap.getBoundingClientRect().top;
       const pitch = this.yToPitch(y);

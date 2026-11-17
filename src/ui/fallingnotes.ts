@@ -33,8 +33,14 @@ export interface FallingNotesViewOptions extends BaseViewOptions {
   highlightActive?: boolean;
   /** Glow on the keyboard edge where notes land. Default true. */
   hitGlow?: boolean;
-  /** Click a key to hear it. Default true. */
+  /** Click a key to hear it (on touch: tap, so swiping over the keys still scrolls the page). Default true. */
   previewOnKeyClick?: boolean;
+  /**
+   * Touch: let one finger drag on the note area scrub through the song (the page then can't be scrolled by
+   * swiping over it; good for full-screen / app layouts). Default false: one finger scrolls the page, two
+   * fingers scrub. Pinch always changes the fall speed. Needs `touchGestures` (default true).
+   */
+  oneFingerScrub?: boolean;
   /** Show the track legend (mute by click, solo by alt-click). Default: auto (≥2 tracks). */
   showLegend?: boolean | "auto";
   /** Fade notes of muted tracks. Default true. */
@@ -55,7 +61,8 @@ const PIANO_LO = 21, PIANO_HI = 108;
  * top and hit the keys as they sound. Time runs vertically; it does not use the shared viewport's
  * zoom (use `lookahead` / {@link FallingNotesView.zoom} instead).
  *
- * Wheel scrubs through the song; ctrl/⌘ + wheel changes the fall speed.
+ * Wheel scrubs through the song; ctrl/⌘ + wheel changes the fall speed. Touch: two-finger vertical drag
+ * scrubs, pinch changes the fall speed (see `oneFingerScrub`).
  */
 export class FallingNotesView extends BaseView {
   declare protected opts: FallingNotesViewOptions;
@@ -113,7 +120,8 @@ export class FallingNotesView extends BaseView {
         this.player.seek(this.player.currentTime + (dy / Math.max(1, this.areaH)) * this.lookahead);
       }, { passive: false });
     }
-    this.keysWrap.addEventListener("pointerdown", (ev) => {
+    if (this.opts.touchGestures !== false) this.bindAreaTouch();
+    this.onPress(this.keysWrap, (ev) => {
       if (this.opts.previewOnKeyClick === false) return;
       const r = this.keysWrap.getBoundingClientRect();
       const pitch = this.hitKey(ev.clientX - r.left, ev.clientY - r.top);
@@ -123,6 +131,46 @@ export class FallingNotesView extends BaseView {
       this.drawFrame(this.player.currentTime);
       setTimeout(() => this.drawFrame(this.player.currentTime), 260);
     });
+  }
+
+  /**
+   * Touch on the note area. Default: one finger scrolls the page as usual; two fingers drag vertically to scrub
+   * (notes follow the fingers) and pinch to change the fall speed. `oneFingerScrub`: one finger scrubs too.
+   * Touch events (not pointer events) so a two-finger gesture can be claimed with preventDefault on iOS too.
+   */
+  private bindAreaTouch(): void {
+    const area = this.area;
+    const need = this.opts.oneFingerScrub ? 1 : 2;
+    area.style.touchAction = need === 1 ? "none" : "pan-y";
+    type G = { y: number; dist: number };
+    let last: G | null = null;
+    const state = (ts: TouchList): G | null => {
+      if (ts.length < need) return null;
+      if (ts.length === 1) return { y: ts[0].clientY, dist: 0 };
+      const [a, b] = [ts[0], ts[1]];
+      return { y: (a.clientY + b.clientY) / 2, dist: Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) };
+    };
+    const reset = (ev: TouchEvent) => (last = state(ev.touches));
+    area.addEventListener("touchstart", reset, { passive: true });
+    area.addEventListener("touchend", reset, { passive: true });
+    area.addEventListener("touchcancel", reset, { passive: true });
+    area.addEventListener(
+      "touchmove",
+      (ev) => {
+        const s = state(ev.touches);
+        // not our gesture, or the browser is already scrolling the page with it
+        if (!s || !last || !ev.cancelable || (s.dist > 0) !== (last.dist > 0)) {
+          last = s;
+          return;
+        }
+        ev.preventDefault();
+        if (s.dist && last.dist) this.zoom(s.dist / last.dist);
+        const dy = s.y - last.y; // fingers down = notes move down = time advances
+        if (dy && this.player.duration) this.player.seek(Math.max(0, this.player.currentTime + (dy / Math.max(1, this.areaH)) * this.lookahead));
+        last = s;
+      },
+      { passive: false },
+    );
   }
 
   /** Multiply the fall speed (`factor` > 1 = notes zoomed in / fewer seconds visible). */

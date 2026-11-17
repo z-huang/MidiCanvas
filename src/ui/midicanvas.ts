@@ -101,7 +101,7 @@ export interface MidiCanvasOptions extends PlayerSource {
   wheelZoom?: "modifier" | "always" | "off";
   /**
    * Touch gestures on timelines: drag pans (with momentum), pinch zooms, tap seeks, drag on the ruler scrubs.
-   * Ignored by "falling". Default true. See {@link BaseViewOptions.touchGestures}.
+   * "falling": two-finger drag scrubs, pinch changes the fall speed. Default true. See {@link BaseViewOptions.touchGestures}.
    */
   touchGestures?: boolean;
   /**
