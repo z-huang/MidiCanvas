@@ -1,4 +1,4 @@
-import { AudioEngine, Player, createMidiCanvas, mix, type MidiCanvas, type ThemeInput } from "midicanvas";
+import { AudioEngine, Player, createMidiCanvas, mix, type ClipMode, type MidiCanvas, type ThemeInput } from "midicanvas";
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -9,7 +9,7 @@ declare function acquireVsCodeApi(): VsCodeApi;
 const vscode = acquireVsCodeApi();
 
 type Layout = "tracks" | "pianoroll";
-interface Config { layout: Layout; theme: "auto" | "dark" | "light"; soundFont: string }
+interface Config { layout: Layout; theme: "auto" | "dark" | "light"; clipMode: ClipMode; soundFont: string }
 interface State { layout?: Layout }
 
 const LAYOUTS: { id: Layout; label: string }[] = [
@@ -56,6 +56,8 @@ function themeOf(c: Config): ThemeInput {
   };
 }
 const normalizeLayout = (l: string | undefined): Layout => (l === "pianoroll" ? "pianoroll" : "tracks");
+const CLIP_MODES: ClipMode[] = ["segments", "single", "full", "none"];
+const clipModeOf = (c: Config): ClipMode => (CLIP_MODES.includes(c.clipMode) ? c.clipMode : "segments");
 const currentLayout = (): Layout => chosenLayout ?? normalizeLayout(config?.layout);
 
 function showError(text: string) {
@@ -118,6 +120,7 @@ function build() {
     player,
     layout,
     theme: themeOf(config),
+    tracks: { clipMode: clipModeOf(config) },
     pianoRoll: { velocityOpacity: true },
     transport: {
       position: "top",
@@ -159,6 +162,7 @@ window.addEventListener("message", (e) => {
     if (!chosenLayout && normalizeLayout(prev.layout) !== normalizeLayout(config.layout)) build();
     else {
       mc.setTheme(themeOf(config));
+      if (clipModeOf(prev) !== clipModeOf(config)) mc.arrangement?.update({ clipMode: clipModeOf(config) });
       fit();
     }
   } else if (data?.type === "file") {

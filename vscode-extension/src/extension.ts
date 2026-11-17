@@ -55,6 +55,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
         type: "config",
         layout: cfg.get<string>("layout", "tracks"),
         theme: cfg.get<string>("theme", "auto"),
+        clipMode: cfg.get<string>("clipMode", "segments"),
         soundFont: soundFontUrl,
       });
     };
@@ -89,7 +90,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
 
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
-        if (e.affectsConfiguration("midicanvas.layout") || e.affectsConfiguration("midicanvas.theme")) sendConfig();
+        if (["layout", "theme", "clipMode"].some((k) => e.affectsConfiguration(`midicanvas.${k}`))) sendConfig();
       },
       undefined,
       disposables,

@@ -44,6 +44,18 @@
           "default": "auto",
           "description": "Viewer theme. \"auto\" follows the VS Code color theme."
         },
+        "midicanvas.clipMode": {
+          "type": "string",
+          "enum": ["segments", "single", "full", "none"],
+          "enumDescriptions": [
+            "One clip per passage: split where a track is silent for 2+ bars",
+            "One clip per track, from its first to its last note",
+            "One clip per track spanning the whole song",
+            "No clip boxes: notes drawn directly on the lane"
+          ],
+          "default": "segments",
+          "description": "How notes are grouped into clip boxes in the Tracks layout."
+        },
         "midicanvas.soundFont": {
           "type": "string",
           "default": "",

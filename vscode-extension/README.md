@@ -9,6 +9,7 @@ The view reloads when the file changes on disk.
 |---|---|---|
 | `midicanvas.layout` | `tracks` | `tracks` or `pianoroll`: initial layout; the Tracks / Piano roll buttons at the top right switch it per editor (playback continues) |
 | `midicanvas.theme` | `auto` | `auto` follows the VS Code theme |
+| `midicanvas.clipMode` | `segments` | clip boxes in the Tracks layout: `segments` (split at 2+ bars of silence), `single` (first to last note), `full` (whole song) or `none` (no boxes) |
 | `midicanvas.soundFont` | bundled | absolute path, workspace-relative path or https URL |
 
 ## Build
