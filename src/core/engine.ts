@@ -23,6 +23,40 @@ export interface EngineOptions {
   masterGain?: number;
   /** Start downloading the soundfont immediately instead of on first play. Default false. */
   preload?: boolean;
+  /**
+   * iOS: Safari mutes Web Audio while the ringer / silent switch is on, unlike `<audio>` / `<video>`. With this,
+   * the first play switches the page's audio session to "playback" (`navigator.audioSession`, or a silent
+   * `<audio>` element on older iOS), so the widget is heard like a video player. Default true.
+   */
+  ignoreSilentSwitch?: boolean;
+}
+
+/** 50 ms of silence (8 kHz, 8-bit WAV). */
+const SILENT_WAV = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+
+/**
+ * Must run synchronously inside the user gesture. Switches iOS to the "playback" audio session (ignores the
+ * silent switch) and plays a 1-sample buffer, which some mobile browsers need to really start the context.
+ */
+function unlockMobileAudio(ctx: AudioContext, playbackSession: boolean): void {
+  if (playbackSession && typeof navigator !== "undefined") {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) {
+      try {
+        if (session.type !== "playback") session.type = "playback";
+      } catch { /* not allowed: ignore */ }
+    } else if (typeof Audio !== "undefined" && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0) {
+      const el = new Audio(SILENT_WAV);
+      el.setAttribute("playsinline", "");
+      void el.play().catch(() => {});
+    }
+  }
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch { /* ignore */ }
 }
 
 /** Status reported via the `status` event. */
@@ -88,6 +122,17 @@ export class AudioEngine extends Emitter<EngineEvents> {
     return (this.soundFontBytes ??= loadBinary(this.options.soundFont ?? DEFAULT_SOUNDFONT_URL));
   }
 
+  /**
+   * Resume a suspended / interrupted context (iOS suspends it when the page goes to the background). Call
+   * synchronously from a user gesture, before any `await`; the player does this in `play()` / `previewNote()`.
+   */
+  unlock(): void {
+    const ctx = this.context;
+    if (!ctx || ctx.state === "running") return;
+    void ctx.resume();
+    unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
+  }
+
   /** Initialise lazily. Safe to call many times. Should be triggered by a user gesture (autoplay policy). */
   init(): Promise<void> {
     return (this.initPromise ??= this.doInit().catch((error) => {
@@ -103,6 +148,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
     this.context = ctx;
     // resume synchronously within the gesture where possible
     if (ctx.state === "suspended") void ctx.resume();
+    unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
     const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
     const sfPromise = this.prefetchSoundFont();
     await ctx.audioWorklet.addModule(url);

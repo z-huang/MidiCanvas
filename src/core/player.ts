@@ -321,6 +321,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     if (this._playing || this._pending) return;
     if (!this.tracks.length) return;
     this._pending = true;
+    this.engine.unlock(); // synchronously, while the gesture is still active
     this.emit("play", undefined);
     try {
       await this.engine.init();
@@ -1056,6 +1057,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Preview a pitch using the instrument of a MIDI track (engine must be initialised). */
   async previewNote(pitch: number, trackId?: string, velocity = 100): Promise<void> {
+    this.engine.unlock();
     await this.engine.init();
     const ctx = this.engine.context!;
     if (ctx.state !== "running") await ctx.resume();
