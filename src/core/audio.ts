@@ -67,12 +67,14 @@ export async function decodeAudio(bytes: ArrayBuffer, ctx?: BaseAudioContext): P
 
 /**
  * Multi-resolution min/max peak cache for waveform drawing.
- * Building is O(samples) once; queries are O(pixels). Can grow with {@link Peaks.append} (streamed audio).
+ * Building is O(samples) once; queries are O(pixels). Can grow with {@link Peaks.append} (streamed audio), or be
+ * created with a fixed length and filled out of order with {@link Peaks.write} (progressively loaded audio;
+ * samples not written yet are NaN and draw as gaps).
  */
 export class Peaks {
   duration = 0;
   readonly sampleRate: number;
-  /** Mono mixdown (capacity may exceed `length`). */
+  /** Mono mixdown (capacity may exceed `length`). NaN = not loaded yet. */
   private data: Float32Array;
   private length = 0;
   private readonly binSize = 256;
@@ -84,8 +86,11 @@ export class Peaks {
     return this.rawMax || 1;
   }
 
-  /** From a decoded buffer, or empty with a sample rate (fill it with {@link append}). */
-  constructor(source: AudioBuffer | { sampleRate: number }) {
+  /**
+   * From a decoded buffer, or empty with a sample rate (fill it with {@link append}), or with a sample rate and a
+   * `length` in samples (all unloaded; fill it with {@link write}).
+   */
+  constructor(source: AudioBuffer | { sampleRate: number; length?: number }) {
     this.sampleRate = source.sampleRate;
     this.data = new Float32Array(0);
     this.mins = new Float32Array(0);
@@ -95,6 +100,14 @@ export class Peaks {
       const chans: Float32Array[] = [];
       for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
       this.append(chans);
+    } else if (source.length) {
+      const n = source.length;
+      this.data = new Float32Array(n).fill(NaN);
+      const bins = Math.ceil(n / this.binSize);
+      this.mins = new Float32Array(bins).fill(NaN);
+      this.maxs = new Float32Array(bins).fill(NaN);
+      this.length = n;
+      this.duration = n / this.sampleRate;
     }
   }
 
@@ -109,14 +122,6 @@ export class Peaks {
       grown.set(this.data.subarray(0, start));
       this.data = grown;
     }
-    const mono = this.data;
-    const k = channels.length;
-    if (k === 1) mono.set(channels[0], start);
-    else for (let i = 0; i < add; i++) {
-      let v = 0;
-      for (let c = 0; c < k; c++) v += channels[c][i];
-      mono[start + i] = v / k;
-    }
     this.length = n;
     this.duration = n / this.sampleRate;
     const bins = Math.ceil(n / this.binSize);
@@ -128,14 +133,51 @@ export class Peaks {
       this.mins = mins;
       this.maxs = maxs;
     }
-    // recompute from the (possibly partial) last bin before the new samples
-    for (let b = Math.floor(start / this.binSize); b < bins; b++) {
-      let mn = 1, mx = -1;
+    this.mix(start, channels);
+  }
+
+  /** Write samples at sample `start` of a fixed-length cache (see the constructor). Past the end is dropped. */
+  write(start: number, channels: Float32Array[]): void {
+    const add = Math.min(channels[0]?.length ?? 0, this.length - start);
+    if (add <= 0 || start < 0) return;
+    this.mix(start, add === channels[0].length ? channels : channels.map((c) => c.subarray(0, add)));
+  }
+
+  /** Mark `count` samples from `start` as not loaded again. */
+  clear(start: number, count: number): void {
+    const s = Math.max(0, start), e = Math.min(this.length, start + count);
+    if (e <= s) return;
+    this.data.fill(NaN, s, e);
+    this.rebin(s, e);
+  }
+
+  private mix(start: number, channels: Float32Array[]) {
+    const add = channels[0].length;
+    const mono = this.data;
+    const k = channels.length;
+    if (k === 1) mono.set(channels[0], start);
+    else for (let i = 0; i < add; i++) {
+      let v = 0;
+      for (let c = 0; c < k; c++) v += channels[c][i];
+      mono[start + i] = v / k;
+    }
+    this.rebin(start, start + add);
+  }
+
+  /** Recompute the bins covering samples [s, e). */
+  private rebin(s: number, e: number) {
+    const mono = this.data, n = this.length;
+    for (let b = Math.floor(s / this.binSize), last = Math.ceil(e / this.binSize); b < last; b++) {
+      let mn = Infinity, mx = -Infinity;
       const end = Math.min(n, (b + 1) * this.binSize);
       for (let i = b * this.binSize; i < end; i++) {
         const v = mono[i];
         if (v < mn) mn = v;
         if (v > mx) mx = v;
+      }
+      if (mn === Infinity) {
+        this.mins[b] = this.maxs[b] = NaN;
+        continue;
       }
       this.mins[b] = mn;
       this.maxs[b] = mx;
@@ -145,7 +187,7 @@ export class Peaks {
 
   /**
    * Min/max per output column for the time range [t0, t1).
-   * Columns outside the audio are NaN.
+   * Columns outside the audio (or not loaded yet) are NaN.
    */
   range(t0: number, t1: number, columns: number): { min: Float32Array; max: Float32Array } {
     const min = new Float32Array(columns).fill(NaN);
@@ -157,7 +199,7 @@ export class Peaks {
       const s1 = Math.max(s0 + 1, Math.floor(t0 * this.sampleRate + (x + 1) * spc));
       if (s1 <= 0 || s0 >= n) continue;
       const a = Math.max(0, s0), b = Math.min(n, s1);
-      let mn = 1, mx = -1;
+      let mn = Infinity, mx = -Infinity;
       if (b - a > this.binSize * 2) {
         const b0 = Math.ceil(a / this.binSize), b1 = Math.floor(b / this.binSize);
         for (let i = a; i < b0 * this.binSize; i++) { const v = this.data[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -166,6 +208,7 @@ export class Peaks {
       } else {
         for (let i = a; i < b; i++) { const v = this.data[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
       }
+      if (mn === Infinity) continue;
       min[x] = mn;
       max[x] = mx;
     }

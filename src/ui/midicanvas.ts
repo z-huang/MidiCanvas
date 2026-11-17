@@ -58,6 +58,8 @@ export interface TransportConfig {
   tempoSource?: TempoSource;
   /** Text of the `"title"` item. Default: player title. */
   title?: string;
+  /** Spinning ring around the play button while playback waits for audio to load. Default true. */
+  bufferingSpinner?: boolean;
   /** Formats / behaviour of the `"download"` item (one format = direct export, several = a menu). */
   download?: TransportDownloadOptions;
 }
@@ -237,6 +239,7 @@ export class MidiCanvas {
         tempoSource: cfg.tempoSource,
         title: cfg.title,
         download: cfg.download,
+        bufferingSpinner: cfg.bufferingSpinner,
       });
     }
     this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });

@@ -112,6 +112,7 @@ const yieldToUI = () => new Promise<void>((r) => setTimeout(r, 0));
 export async function renderMix(player: Player, options: ExportOptions = {}): Promise<[Float32Array, Float32Array]> {
   const sampleRate = options.sampleRate ?? 44100;
   const useMixer = options.useMixer ?? true;
+  await player.audioLoaded(); // progressively loaded audio must be complete (its length may still change)
   const duration = player.duration + (options.tail ?? 1);
   if (!player.tracks.length || !(duration > 0)) throw new Error("[midicanvas] nothing to export");
   const length = Math.ceil(duration * sampleRate);

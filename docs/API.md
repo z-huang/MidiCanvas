@@ -89,6 +89,7 @@ Layout and behaviour:
 | `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `mc.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
 | `title` | `string` | player title | Text of the `"title"` item. |
 | `download` | `TransportDownloadOptions` | all formats, menu | The `"download"` item; see [TransportBar](#transportbar). |
+| `bufferingSpinner` | `boolean` | `true` | While playback waits for audio that hasn't loaded yet (progressive loading), a ring spins around the play button (after 250 ms of waiting, so short stalls don't flicker). |
 
 ```ts
 createMidiCanvas(el, {
@@ -107,14 +108,14 @@ Options that don't apply to the current layout are ignored silently (no error, n
 
 | option | `tracks` | `pianoroll` | `tracks+pianoroll` | `falling` |
 |---|:-:|:-:|:-:|:-:|
-| content (`midi`, `notes`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`, `beatSource`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
+| content (`midi`, `notes`, `audio`, `progressiveAudio`, `title`, `parse`, `trackOverrides`, `beatGrid`, `beatSource`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
 | `theme`, `trackColor(s)`, `colorPicker`, `loop`, `metronome`, `mediaSession`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
-| `transport` (`items`, `tempoSource`, `title`, `download`) | ✅ | ✅ | ✅ | ⚠️ ² |
+| `transport` (`items`, `tempoSource`, `title`, `download`, `bufferingSpinner`) | ✅ | ✅ | ✅ | ⚠️ ² |
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
 | `viewport`, `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
-| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
+| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
@@ -189,7 +190,10 @@ player.on("timeupdate", ({ time }) => …);
 | `pause()`, `stop()`, `toggle()`, `seek(seconds)` | Transport. |
 | `currentTime: number` | Position in seconds (smoothed, latency-compensated). |
 | `duration: number` | Max of MIDI end and audio ends. |
-| `playing: boolean` | True while playing or starting. |
+| `playing: boolean` | True while playing, starting, or buffering. |
+| `buffering: boolean` | True while playback waits for audio at the playhead to load ([progressive loading](#progressive-audio-loading)). |
+| `audioLoaded(): Promise<void>` | Resolves once every progressively loaded audio track is complete (or failed). Export waits for it. |
+| `audioLoadProgress → { loaded, total }` | Bytes of progressively loaded audio downloaded so far (`total` null while unknown). |
 | `following: boolean` | True while paused but mirroring a linked player that plays ([`syncTime`](#syncing-several-players)): the position advances with that clock, views follow the playhead and glow sounding notes. |
 | `playbackRate` | Speed. Audio tracks are resampled, so their pitch shifts. |
 | `loop: boolean` | |
@@ -236,7 +240,10 @@ player.on("timeupdate", ({ time }) => …);
 | `grid` | `{ beatGrid, beatSource }` (beat grid or beat source changed) |
 | `metronome` | `{ metronome }` (settings changed) |
 | `notes` | `{ trackId, notes }` (appended at runtime) |
-| `audio` | `{ trackId, start, end }` (PCM appended to a streaming audio track; timeline seconds) |
+| `audio` | `{ trackId, start, end, refresh? }` (PCM appended to a streaming audio track; timeline seconds) |
+| `audio` (progressive) | same payload: a chunk of a progressively loaded track arrived; `refresh: true` when nothing new arrived and the audio was only re-laid out (positions corrected, or consolidated when the track finished) |
+| `buffering` | `{ buffering }` (playback waits for / resumes after missing audio at the playhead) |
+| `audioloaded` | `{ trackId }` (a progressively loaded track is complete; `track.loading` is now false) |
 | `tracks` | `{ tracks, added }` (track added at runtime) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `soundfont` | `{ loaded, total, done }` (soundfont download progress in bytes, relayed from the engine; `total` is `null` without a Content-Length) |
@@ -300,6 +307,7 @@ interface PlayerSource {
   bpm?: number;                      // for `notes`; optional: without it rulers show seconds (MIDI written at 120)
   timeSignature?: [number, number];  // for `notes`; default [4, 4]
   minDuration?: number;              // total length if known: the view stays fixed at 0 → it; without it the view shows 0 → content end
+  progressiveAudio?: boolean | { concurrency?: number /* 3 */; chunkSeconds?: number /* 4 */; preload?: "auto" | "metadata" }; // default true
 }
 interface NoteTrackInput {
   name?: string;        // default: GM instrument name / "Drums"
@@ -342,6 +350,43 @@ for await (const pcm of audioModelStream) {          // Float32Array / Int16Arra
 A streaming track's `buffer` is rebuilt from everything appended so far whenever it is read (playback restarts,
 export), so seeking, mute / solo and WAV / MP3 export work while and after it streams. Playback ends if it catches up
 with the end of the content, as with streamed notes; start playback once some audio is buffered.
+
+#### Progressive audio loading
+
+Audio given as an http(s) URL loads **progressively** by default (`progressiveAudio: true`):
+
+- `load()` resolves once each file's header is read (a few small range requests), so the tracks, their durations and
+  the views are there right away; the audio itself arrives afterwards in byte-range chunks (~`chunkSeconds` of audio).
+- Chunks of all tracks are **interleaved**: the next request always goes to the track whose loaded audio runs out
+  soonest after the playhead, so every track becomes playable at the current time together, instead of one file after
+  another. While audio at the playhead is missing, only those chunks are requested (no bandwidth goes to look-ahead).
+- After a **seek**, chunks at the new position come first; requests far from it are cancelled.
+- `preload: "metadata"` (like `<audio preload>`): `load()` only reads the headers, so the tracks show with their
+  lengths, and nothing more is downloaded until the first `play()` or `seek()`. Default `"auto"` (start right away).
+- When everything after the playhead is loaded, the rest follows in time order, until the files are complete.
+- Playback **buffers** like a video player: `play()` / a seek into audio that isn't there yet waits (`buffering` is
+  true, `"buffering"` event, "Buffering…" in the transport status) until ~2 s are loaded on every track, then all
+  tracks start together. If playback catches up with the loaded audio it waits again.
+- Waveforms fill in as chunks arrive (unloaded parts are blank). `track.loading` is true until a track is complete;
+  until then `track.buffer` holds what is loaded with silence in the gaps.
+
+Formats that play while loading: **WAV** (PCM 8/16/24/32-bit, float), **MP3** (CBR / VBR), **FLAC**, **Ogg Vorbis**,
+**Ogg Opus** and **M4A / MP4 (AAC, non-fragmented, audio only)**. The decoded audio is sample-identical to decoding
+the whole file. Any other format, or a server that doesn't answer range requests, still takes part in the scheduling
+but only plays once fully downloaded (it gets priority, as nothing can play before it is complete).
+
+Requirements: the server must support `Range` requests (most static hosts and CDNs do). Cross-origin files need CORS,
+and `Access-Control-Expose-Headers: Content-Range` (otherwise the size comes from a `HEAD` request). In-memory
+sources (bytes, `File`, `Blob`, `AudioBuffer`), `blob:` and `data:` URLs load as before. `progressiveAudio: false`
+downloads and decodes every file before `load()` resolves.
+
+```ts
+await player.load({ midi: "song.mid", audio: ["drums.mp3", "bass.mp3", "vocals.mp3"] }); // resolves after the headers
+player.on("buffering", ({ buffering }) => spinner.hidden = !buffering);
+await player.play();          // starts as soon as ~2 s of every stem are in
+player.seek(95);              // the 95 s region of every stem is fetched next
+await player.audioLoaded();   // everything downloaded
+```
 
 ```ts
 interface AudioSource {
@@ -438,9 +483,11 @@ AudioEngine.configureShared({
 |---|---|
 | `AudioEngine.shared()` | The global engine. |
 | `AudioEngine.configureShared(opts)` | Replace the global engine's options (before first use). |
-| `init(): Promise<void>` | Initialise (done automatically by `play()`). |
+| `init(): Promise<void>` | Initialise everything: AudioContext, synthesizer, soundfont (done automatically by `play()` when there is MIDI). |
+| `initAudio(): Promise<void>` | Only the AudioContext and `output`, no synthesizer or soundfont. A player with **audio tracks only** uses this, so it plays without waiting for (or downloading) the soundfont; if MIDI is added later while it plays, `init()` runs in the background and the notes join in. Call it from a user gesture if you start playback yourself. |
+| `audioReady` | True once the AudioContext exists. |
 | `status` | `"idle" \| "loading" \| "ready" \| "error"`; plus a `status` event. |
-| `context`, `synth`, `sequencer`, `output` | Raw SpessaSynth / Web Audio objects after init (`output` is a GainNode before the destination, good for analysers). |
+| `context`, `synth`, `sequencer`, `output` | Raw SpessaSynth / Web Audio objects after init (`output` is a GainNode before the destination, good for analysers). After `initAudio()` only `context` and `output` are set. |
 | `prefetchSoundFont()` | Start downloading early. |
 | `soundFontProgress` | `{ loaded, total, done } \| null`: latest soundfont download progress (bytes; `total` is `null` without a Content-Length); plus a `soundfont` event. Also fires during `preload`, before `init()`. The transport `"status"` item shows it as "Loading soundfont… 42%". |
 | `destroy()` | |
@@ -469,9 +516,10 @@ AudioEngine.configureShared({
 | `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiCanvas`, a corner transport moves to its own row when this squeezes the header under 200 px. |
 | `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); the name gets the first line, instrument and M/S share the second. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
-| `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
+| `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. Audio tracks always get one box spanning the file, except with `"none"`: no boxes at all, notes and waveforms drawn directly on the lane. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
 | `clipAnimation` | `number` | `280` | ms; when notes are added at runtime, clip boxes grow / extend smoothly instead of jumping. While the view is fitted, boxes also never extend past the right edge: they grow together with the timeline as it eases out. 0 = instant. |
+| `waveformAnimation` | `number` | `450` | ms; when audio arrives (a piece of a progressively loaded track, or `appendAudio`), the new part of the waveform grows out of the center line, sweeping left to right across the arrived range, instead of popping in. 0 = instant. |
 | `snapClipsToBars` | `boolean` | `true` | |
 | `clipLabel` | `(track, i, n) => string` | track name | |
 | `clipHeaderHeight` | `number` | `22` | `0` = no title bar; shorter than the label font (e.g. `6`) = plain color strip without text. |
@@ -480,7 +528,7 @@ AudioEngine.configureShared({
 | `minPitchSpan` | `number` | `12` | Min span for "fit". |
 | `maxNoteHeight` | `number` | `5` | px. |
 | `velocityOpacity` | `boolean` | `false` | |
-| `waveform` | `{ style?: "mirror"\|"bars"\|"line", normalize?: boolean, gain?: number }` | `mirror, true, 0.9` | |
+| `waveform` | `{ style?: "mirror"\|"bars"\|"line", normalize?: boolean, gain?: number, unloaded?: "hatch"\|"none" }` | `mirror, true, 0.9, "hatch"` | `unloaded`: how not-yet-loaded parts of a [progressively loaded](#progressive-audio-loading) track are drawn. |
 | `selectable` | `boolean` | `true` | Click headers/clips to select. |
 | `selectedTrackId` | `string \| null` | – | Initial selection. |
 | `onTrackSelect` | `(track \| null) => void` | – | |

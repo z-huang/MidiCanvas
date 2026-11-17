@@ -37,5 +37,6 @@ export { metronomeClicks, type MetronomeOptions, type MetronomeSource, type Metr
 export { TempoMap, type TempoEvent, type TimeSignatureEvent, type GridLine } from "./core/tempo";
 export { Peaks, loadBinary, decodeAudio, type BinarySource, type LoadBinaryOptions, type LoadProgress } from "./core/audio";
 export { AudioStream, type AudioChunk } from "./core/audiostream";
+export { type ProgressiveAudioOptions } from "./core/audioloader";
 export { GM_PROGRAM_NAMES, GM_DRUM_NAMES, noteName, isBlackKey } from "./core/gm";
 export { Emitter, type Unsubscribe } from "./core/emitter";

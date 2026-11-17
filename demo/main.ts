@@ -1,7 +1,8 @@
-import { createMidiCanvas, linkHighlight, Player, syncTime, type LayoutName, type MidiCanvas, type MidiCanvasOptions } from "../src/index";
+import { createMidiCanvas, formatTime, linkHighlight, Player, syncTime, type LayoutName, type MidiCanvas, type MidiCanvasOptions } from "../src/index";
 import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
 import { setupEngine, setupThemeSwitch } from "./shared";
+import { installThrottle, type ThrottledRequest } from "./throttle";
 
 const engine = setupEngine();
 const all: MidiCanvas[] = [];
@@ -227,6 +228,97 @@ for (const s of samples) {
   syncTime(gen, gt);
   linkHighlight(gen, gt);
   all.push(gen, gt);
+}
+
+// 10 — progressive loading: the six stems of a real song over a simulated slow link (demo/throttle.ts wraps fetch
+// for them). The headers load with the page (preload "metadata"), so the tracks show before anything plays.
+{
+  const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
+  const DIR = "./media/stems/";
+  const throttle = installThrottle((u) => u.includes("/media/stems/") && u.includes(".opus"), { kbps: 3000 });
+  const mc = createMidiCanvas("#demo-prog", {
+    engine,
+    layout: "tracks",
+    timeUnit: "seconds", // ruler in time (the beat grid still drives the bar.beat position and tempo display)
+    transport: ["play", "stop", "time"], // the play button spins while waiting for audio
+    tracks: { laneHeight: 44, clipMode: "none", emptyText: "Reading the file headers…", emptyHeaderText: "" },
+  });
+  all.push(mc);
+  const p = mc.player;
+  const btn = document.getElementById("prog-btn") as HTMLButtonElement;
+  const status = document.getElementById("prog-status")!;
+  segment("prog-bw", "kbps", (v) => (throttle.kbps = Number(v)));
+
+  // beat annotations of the song (time \t beat-in-bar): ruler in bars, tempo display
+  const beatGrid = fetch(`${DIR}beats.tsv`).then((r) => r.text()).then((text) => {
+    const rows = text.trim().split("\n").map((l) => l.split("\t").map(Number));
+    return { beats: rows.map((r) => r[0]), downbeats: rows.filter((r) => r[1] === 1).map((r) => r[0]) };
+  }).catch(() => undefined);
+
+  // file sizes, for the downloaded / total figure
+  const sizes = new Map<string, number>();
+  void Promise.all(STEMS.map(async (f) => {
+    const r = await fetch(`${DIR}${f}.opus`, { method: "HEAD" });
+    sizes.set(f, Number(r.headers.get("content-length")) || 0);
+  }));
+  // downloaded bytes, for the status line
+  let downloaded = 0; // finished requests
+  const inflight = new Set<ThrottledRequest>();
+  const fmtKB = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const resetCount = () => {
+    downloaded = 0;
+    inflight.clear();
+  };
+  throttle.onRequest = (req) => inflight.add(req);
+  throttle.onDone = (req) => {
+    if (inflight.delete(req)) downloaded += req.received;
+  };
+
+  // status line: downloaded bytes, time from pressing play to the first sound
+  let t0 = 0, firstSound = 0, run = 0;
+  const showStatus = () => {
+    if (!t0) return;
+    let inFlight = 0;
+    for (const r of inflight) inFlight += r.received;
+    const total = [...sizes.values()].reduce((a, b) => a + b, 0);
+    const parts = [`Downloaded ${fmtKB(downloaded + inFlight)}${total ? ` / ${fmtKB(total)}` : ""}`];
+    if (firstSound) parts.push(`first sound after ${((firstSound - t0) / 1000).toFixed(1)} s`);
+    else parts.push(`waiting ${((performance.now() - t0) / 1000).toFixed(1)} s…`);
+    if (p.buffering) parts.push("buffering");
+    status.textContent = parts.join(" · ");
+  };
+  setInterval(showStatus, 200);
+  p.on("play", () => {
+    if (!t0) t0 = performance.now(); // also when started with the widget's own play button
+  });
+  p.on("timeupdate", () => {
+    if (t0 && !firstSound && p.playing && !p.buffering && p.currentTime > 0) firstSound = performance.now();
+  });
+
+  /** (Re)load the stems: only the file headers; the audio downloads from the first play / seek. */
+  const loadStems = async () => {
+    // a query string per load, so nothing comes from the browser cache of an earlier run
+    const v = Date.now();
+    const audio = STEMS.map((f) => ({ src: `${DIR}${f}.opus?v=${v}`, name: f, subtitle: "Opus" }));
+    await mc.load({
+      audio,
+      title: "Stems",
+      beatGrid: await beatGrid,
+      progressiveAudio: { preload: "metadata" },
+    });
+  };
+  void loadStems().then(() => (status.textContent = `${p.tracks.length} tracks · ${formatTime(p.duration)} · only the file headers are loaded: press play`));
+
+  btn.onclick = async () => {
+    const my = ++run;
+    void engine.initAudio(); // inside the click (autoplay policy); audio only, so no soundfont is needed
+    p.pause();
+    resetCount();
+    t0 = performance.now();
+    firstSound = 0;
+    await loadStems();
+    if (my === run) await mc.play();
+  };
 }
 
 // Theme switch (the choice is shared with the playground page).

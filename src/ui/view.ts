@@ -140,7 +140,7 @@ export abstract class BaseView {
       this.player.on("timeupdate", ({ time }) => this.onTime(time)),
       this.player.on("tracks", ({ added }) => { this.onTrackAdded(added); this.syncDuration(); }),
       this.player.on("notes", ({ trackId, notes }) => { this.onNotes(trackId, notes); this.syncDuration(); }),
-      this.player.on("audio", ({ trackId }) => { this.onAudio(trackId); this.syncDuration(); }),
+      this.player.on("audio", (ev) => { this.onAudio(ev.trackId, ev); this.syncDuration(); }),
     );
     this.ro = new ResizeObserver(() => this.relayout());
     queueMicrotask(() => !this.destroyed && this.ro.observe(this.root));
@@ -198,7 +198,7 @@ export abstract class BaseView {
   }
 
   /** Audio was appended to a streaming audio track. Default: redraw. */
-  protected onAudio(_trackId: string): void {
+  protected onAudio(_trackId: string, _ev?: { start: number; end: number; refresh?: boolean }): void {
     this.invalidate();
   }
 

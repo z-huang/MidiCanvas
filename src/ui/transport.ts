@@ -64,6 +64,11 @@ export interface TransportOptions {
   tempoSource?: TempoSource;
   /** Formats and behaviour of the `"download"` item. */
   download?: TransportDownloadOptions;
+  /**
+   * While playback waits for audio that hasn't loaded yet (see `PlayerSource.progressiveAudio`), a ring spins
+   * around the play button. It appears only after 250 ms of waiting, so short stalls don't flicker. Default true.
+   */
+  bufferingSpinner?: boolean;
 }
 
 /** Default transport layout. */
@@ -170,6 +175,10 @@ export class TransportBar {
         this.showEngineStatus();
       }),
       p.on("soundfont", () => this.showEngineStatus()),
+      p.on("buffering", ({ buffering }) => {
+        this.showEngineStatus();
+        this.showBuffering(buffering);
+      }),
       p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error), true)),
     );
     this.refresh();
@@ -177,8 +186,26 @@ export class TransportBar {
   }
 
   private engineMessage = "";
+  private bufferTimer = 0;
 
-  /** Engine status text, with the soundfont download percentage while it downloads. */
+  /** Spinner ring around the play button while buffering (after a short delay; removed at once). */
+  private showBuffering(on: boolean) {
+    clearTimeout(this.bufferTimer);
+    const btn = this.playBtn;
+    if (!btn) return;
+    if (!on || this.opts.bufferingSpinner === false) {
+      btn.classList.remove("mc-buffering");
+      btn.removeAttribute("aria-busy");
+      return;
+    }
+    this.bufferTimer = window.setTimeout(() => {
+      if (!this.opts.player.buffering) return;
+      btn.classList.add("mc-buffering");
+      btn.setAttribute("aria-busy", "true");
+    }, 250);
+  }
+
+  /** Engine status text, with the soundfont download percentage while it downloads; "Buffering…" while audio loads. */
   private showEngineStatus() {
     if (this.exporting) return;
     const sf = this.opts.player.engine.soundFontProgress;
@@ -187,6 +214,8 @@ export class TransportBar {
         ? `${Math.floor((sf.loaded / sf.total) * 100)}%`
         : `${(sf.loaded / 1048576).toFixed(1)} MB`;
       this.setStatus(`Loading soundfont… ${amount}`, false);
+    } else if (this.opts.player.buffering) {
+      this.setStatus("Buffering…", false);
     } else {
       this.setStatus(this.engineMessage, false);
     }
@@ -365,6 +394,7 @@ export class TransportBar {
   }
 
   destroy(): void {
+    clearTimeout(this.bufferTimer);
     this.closeMenu?.();
     this.subs.forEach((u) => u());
     this.el.remove();

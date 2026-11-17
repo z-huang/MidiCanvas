@@ -13,7 +13,10 @@ const CSS = /* css */ `
 .mc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;padding:0 8px;border:0;border-radius:var(--mc-radius);background:transparent;color:var(--mc-text);cursor:pointer;opacity:.85;transition:background .12s,opacity .12s}
 @media (hover:hover){.mc-btn:hover{background:rgba(127,127,127,.16);opacity:1}}
 .mc-btn.mc-on{color:var(--mc-accent);opacity:1}
-.mc-btn-play{background:rgba(127,127,127,.14)}
+.mc-btn-play{background:rgba(127,127,127,.14);position:relative}
+.mc-btn-play.mc-buffering::after{content:"";position:absolute;top:2px;bottom:2px;left:50%;aspect-ratio:1;box-sizing:border-box;border-radius:50%;border:2px solid rgba(127,127,127,.25);border-top-color:var(--mc-accent);transform:translateX(-50%);animation:mc-spin .8s linear infinite;pointer-events:none}
+@keyframes mc-spin{to{transform:translateX(-50%) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.mc-btn-play.mc-buffering::after{animation-duration:2.4s}}
 .mc-btn svg{display:block}
 .mc-btn.mc-busy{opacity:.5;cursor:progress;animation:mc-pulse 1s ease-in-out infinite alternate}
 @keyframes mc-pulse{to{opacity:.25}}

@@ -103,7 +103,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
   /** Configure the global engine (must be called before it initialises). */
   static configureShared(options: EngineOptions): AudioEngine {
     const cur = AudioEngine.sharedInstance;
-    if (cur && cur.status !== "idle") {
+    if (cur && (cur.status !== "idle" || cur.context)) {
       console.warn("[midicanvas] configureShared() called after the shared engine started; options ignored.");
       return cur;
     }
@@ -166,7 +166,10 @@ export class AudioEngine extends Emitter<EngineEvents> {
     unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
   }
 
-  /** Initialise lazily. Safe to call many times. Should be triggered by a user gesture (autoplay policy). */
+  /**
+   * Initialise everything: the AudioContext and the synthesizer with its soundfont. Lazy, safe to call many times.
+   * Should be triggered by a user gesture (autoplay policy).
+   */
   init(): Promise<void> {
     return (this.initPromise ??= this.doInit().catch((error) => {
       this.initPromise = null;
@@ -175,22 +178,40 @@ export class AudioEngine extends Emitter<EngineEvents> {
     }));
   }
 
+  /**
+   * Initialise only the AudioContext and `output`: enough to play audio tracks, without loading the synthesizer
+   * or downloading the soundfont (players with audio only use this). {@link init} completes the rest later.
+   * Safe to call many times; call it from a user gesture.
+   */
+  initAudio(): Promise<void> {
+    if (!this.context) {
+      const ctx = this.options.audioContext ?? new AudioContext({ latencyHint: "interactive" });
+      this.context = ctx;
+      ctx.addEventListener("statechange", () => this.owner?.contextStateChanged?.(ctx.state));
+      // resume synchronously within the gesture where possible
+      if (ctx.state === "suspended") void ctx.resume();
+      unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
+      this.output = ctx.createGain();
+      this.output.gain.value = this.options.masterGain ?? 1;
+      this.output.connect(ctx.destination);
+    }
+    return Promise.resolve();
+  }
+
+  /** True once {@link initAudio} (or {@link init}) has created the AudioContext. */
+  get audioReady(): boolean {
+    return this.context !== null;
+  }
+
   private async doInit(): Promise<void> {
     this.setStatus("loading", "Starting audio…");
-    const ctx = this.options.audioContext ?? new AudioContext({ latencyHint: "interactive" });
-    this.context = ctx;
-    ctx.addEventListener("statechange", () => this.owner?.contextStateChanged?.(ctx.state));
-    // resume synchronously within the gesture where possible
-    if (ctx.state === "suspended") void ctx.resume();
-    unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
+    await this.initAudio();
+    const ctx = this.context!;
     const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
     const sfPromise = this.prefetchSoundFont();
     await ctx.audioWorklet.addModule(url);
-    this.output = ctx.createGain();
-    this.output.gain.value = this.options.masterGain ?? 1;
-    this.output.connect(ctx.destination);
     const synth = new WorkletSynthesizer(ctx, this.options.synthConfig);
-    synth.connect(this.output);
+    synth.connect(this.output!);
     this.setStatus("loading", "Loading soundfont…");
     const sf = await sfPromise;
     await synth.soundBankManager.addSoundBank(sf.slice(0), "main");
@@ -291,6 +312,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
     this.synth?.destroy();
     if (!this.options.audioContext) void this.context?.close();
     this.context = null;
+    this.output = null;
     this.synth = null;
     this.sequencer = null;
     this.initPromise = null;

@@ -22,6 +22,7 @@
         <a href="#metronome">7 · Tempo &amp; metronome</a>
         <a href="#results">8 · Results grid</a>
         <a href="#compare">9 · A/B compare</a>
+        <a href="#progressive">10 · Progressive loading</a>
         <span class="toc-sep" aria-hidden="true"></span>
         <a href="#how-to">How to use</a>
         <a href="./playground.html" class="toc-out">Playground →</a>
@@ -251,10 +252,41 @@ syncTime(gen, gt);        // shared playhead
 linkHighlight(gen, gt);   // hover a legend chip: same instrument in both</code></pre></details>
       </section>
 
+      <section id="progressive">
+        <div class="sec-head">
+          <h2><span class="num">10</span> Progressive loading (audio only)</h2>
+          <p>Six audio tracks over a simulated slow connection. The audio downloads in small chunks, starting at the current time. Every track gets that part of the song before anything later is fetched, so playback can start right away. Jump to another time and that part downloads first.</p>
+        </div>
+        <div class="controls">
+          <button class="pg-btn primary" id="prog-btn">Play from the start</button>
+          <div class="seg" id="prog-bw" title="Simulated bandwidth, shared by all requests">
+            <button data-kbps="1000">1 Mbit/s</button>
+            <button data-kbps="3000" class="on">3 Mbit/s</button>
+            <button data-kbps="10000">10 Mbit/s</button>
+            <button data-kbps="0">Unthrottled</button>
+          </div>
+          <span class="gen-status" id="prog-status">Reading the file headers…</span>
+        </div>
+        <div class="demo" id="demo-prog"></div>
+        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#stems", {
+  audio: ["vocals.opus", "drums.opus", "bass.opus", "guitar.opus", "piano.opus", "other.opus"],
+  progressiveAudio: { preload: "metadata" }, // headers only: tracks show, audio downloads from the first play / seek
+  layout: "tracks",
+  timeUnit: "seconds",                       // ruler in minutes:seconds
+  tracks: { clipMode: "none" },
+  transport: ["play", "stop", "time"],      // the play button spins while it waits for audio
+  // progressiveAudio: true (default) · { concurrency, chunkSeconds, preload } · false = whole files before load() resolves
+});
+await mc.ready;            // resolves once each file's header is read: the tracks are shown
+await mc.play();           // downloading starts; plays as soon as ~2 s of every stem is in
+mc.player.on("buffering", ({ buffering }) => …);
+await mc.player.audioLoaded(); // everything downloaded</code></pre></details>
+      </section>
+
       <section id="how-to">
         <div class="sec-head">
           <h2><span class="num">?</span> How to use</h2>
-          <p>Every player above is a live widget: press ▶ to hear it (the soundfont downloads on the first play, and only one player plays at a time). Open “Code” under each demo to see how it was made, and <button class="linkish" data-open-shortcuts>Shortcuts</button> (or <kbd>?</kbd>) for the mouse &amp; keyboard controls. To add one to your own page:</p>
+          <p>Add a player to your own page:</p>
         </div>
         <ol class="steps">
           <li>
@@ -276,12 +308,6 @@ createMidiCanvas("#player", {
 });</code></pre>
           </li>
         </ol>
-        <div class="howto-grid">
-          <div class="howto-card">
-            <h3>More</h3>
-            <p>Try your own <code>.mid</code> and audio files in the <a href="./playground.html">playground</a>: it has a control for every option and shows the code for what you changed. Full reference: <code>docs/API.md</code>, recipes: <code>docs/CUSTOMIZATION.md</code>, theming: <code>docs/THEMING.md</code>.</p>
-          </div>
-        </div>
       </section>
 
       <a class="pg-cta" href="./playground.html">

@@ -9,7 +9,7 @@ export default defineConfig({
     outDir: "../dist-demo",
     emptyOutDir: true,
     // two pages: the examples and the options playground
-    rollupOptions: { input: { main: resolve(__dirname, "demo/index.html"), playground: resolve(__dirname, "demo/playground.html") } },
+    rollupOptions: { input: { main: resolve(import.meta.dirname, "demo/index.html"), playground: resolve(import.meta.dirname, "demo/playground.html") } },
   },
   server: { port: 5173 },
 });

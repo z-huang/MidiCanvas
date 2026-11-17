@@ -15,7 +15,7 @@ export type ClipMode =
   | "single"
   /** One clip spanning the entire song. */
   | "full"
-  /** No clip boxes: notes drawn directly on the lane. */
+  /** No clip boxes: notes (and audio waveforms) drawn directly on the lane. */
   | "none";
 
 /** A clip box on a lane. */
@@ -83,13 +83,19 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   renderHeader?: (el: HTMLElement, ctx: HeaderRenderContext) => HTMLElement | void;
   /** Content of the top-left corner cell (above headers). Default: song title. */
   corner?: HTMLElement | ((el: HTMLElement) => void) | null;
-  /** Clip grouping for MIDI tracks. Default "segments". */
+  /** Clip grouping for MIDI tracks. `"none"` also drops the clip box of audio tracks. Default "segments". */
   clipMode?: ClipMode;
   /**
    * Duration (ms) of the animation when clip boxes change because notes were added at runtime
    * (`player.appendNotes()`): boxes grow / extend smoothly instead of jumping to their new size. 0 = instant. Default 280.
    */
   clipAnimation?: number;
+  /**
+   * Duration (ms) of the animation when audio arrives (a piece of a progressively loaded track, or
+   * `player.appendAudio()`): the new part of the waveform grows out of the center line, sweeping left to right,
+   * instead of popping in. 0 = instant. Default 450.
+   */
+  waveformAnimation?: number;
   /** Silence (in bars) that splits clips in `"segments"` mode. Default 2. */
   clipGapBars?: number;
   /** Snap clip edges to bar lines. Default true. */
@@ -116,6 +122,11 @@ export interface ArrangementViewOptions extends BaseViewOptions {
     normalize?: boolean;
     /** Extra vertical gain. Default 0.9. */
     gain?: number;
+    /**
+     * How parts of a progressively loaded track that haven't arrived yet are drawn: `"hatch"` (diagonal stripes,
+     * so they stand apart from loaded silence) or `"none"` (left blank). Default "hatch".
+     */
+    unloaded?: "hatch" | "none";
   };
   /** Allow selecting tracks by clicking. Default true. */
   selectable?: boolean;
@@ -431,8 +442,8 @@ export class ArrangementView extends BaseView {
   computeClips(track: Track): Clip[] {
     const p = this.player;
     const label = (i: number, n: number) => this.opts.clipLabel?.(track, i, n) ?? track.name;
-    if (track.kind === "audio") return [{ start: track.offset, end: track.offset + track.duration, label: label(0, 1) }];
     const mode = this.opts.clipMode ?? "segments";
+    if (track.kind === "audio") return mode === "none" ? [] : [{ start: track.offset, end: track.offset + track.duration, label: label(0, 1) }];
     if (mode === "none" || !track.notes.length) return [];
     let spans: [number, number][];
     if (mode === "full") spans = [[0, this.player.duration]];
@@ -510,11 +521,15 @@ export class ArrangementView extends BaseView {
     const pad = 3;
     const headerH = this.opts.clipHeaderHeight ?? 22;
     const r = theme.radius;
-    const clips = shown.length || track.kind === "audio" ? shown : null;
+    const clips = shown.length || (track.kind === "audio" && this.opts.clipMode !== "none") ? shown : null;
 
     if (!clips) {
-      // clipMode "none": draw notes directly
+      // clipMode "none": draw notes / the waveform directly on the lane
       if (track.kind === "midi") this.drawNotes(ctx, track, color, 0, width, pad, height - pad * 2);
+      else {
+        const x0 = vp.timeToX(track.offset), x1 = vp.timeToX(track.offset + track.duration);
+        if (x1 > 0 && x0 < width) this.drawWave(ctx, track, color, Math.max(0, x0), Math.min(width, x1), pad, height - pad * 2);
+      }
     } else {
       for (const clip of clips) {
         const x0 = vp.timeToX(clip.start), x1 = vp.timeToX(clip.end);
@@ -648,8 +663,49 @@ export class ArrangementView extends BaseView {
     this.refreshClips(trackId);
   }
 
-  protected onAudio(trackId: string): void {
+  protected onAudio(trackId: string, ev?: { start: number; end: number; refresh?: boolean }): void {
+    const ms = this.opts.waveformAnimation ?? 450;
+    if (ev && !ev.refresh && ms > 0 && ev.end > ev.start) {
+      const list = this.waveAnims.get(trackId) ?? [];
+      list.push({ start: ev.start, end: ev.end, t0: performance.now() });
+      this.waveAnims.set(trackId, list);
+    }
     this.refreshClips(trackId);
+  }
+
+  /** Waveform ranges (timeline seconds) still growing in, per track id. */
+  private waveAnims = new Map<string, { start: number; end: number; t0: number }[]>();
+
+  /**
+   * Per-column amplitude factor (0..1) for a track's waveform: < 1 where audio arrived less than
+   * `waveformAnimation` ms ago (the reveal sweeps left to right across each arrived range). Null when settled.
+   */
+  private waveReveal(trackId: string, t0: number, t1: number, cols: number): Float32Array | null {
+    const list = this.waveAnims.get(trackId);
+    if (!list) return null;
+    const ms = Math.max(1, this.opts.waveformAnimation ?? 450);
+    const now = performance.now();
+    const live = list.filter((a) => now - a.t0 < ms * 1.6);
+    if (!live.length) {
+      this.waveAnims.delete(trackId);
+      return null;
+    }
+    this.waveAnims.set(trackId, live);
+    this.keepAnimating();
+    const f = new Float32Array(cols).fill(1);
+    const dt = (t1 - t0) / cols;
+    for (const a of live) {
+      const i0 = Math.max(0, Math.floor((a.start - t0) / dt)), i1 = Math.min(cols, Math.ceil((a.end - t0) / dt));
+      const span = Math.max(1e-9, a.end - a.start);
+      for (let i = i0; i < i1; i++) {
+        // the sweep: the right end of the range starts 60% of the duration later than the left end
+        const lag = Math.min(1, Math.max(0, (t0 + i * dt - a.start) / span)) * 0.6;
+        const p = Math.min(1, Math.max(0, (now - a.t0) / ms - lag));
+        const e = 1 - Math.pow(1 - p, 3);
+        if (e < f[i]) f[i] = e;
+      }
+    }
+    return f;
   }
 
   /** Recompute a row's clips after its content grew, easing the boxes to their new extent. */
@@ -711,6 +767,9 @@ export class ArrangementView extends BaseView {
     const { min, max } = track.peaks.range(t0, t1, cols);
     const scale = (cfg.normalize === false ? 1 : 1 / track.peaks.absMax) * (cfg.gain ?? 0.9) * (h / 2);
     const mid = y + h / 2;
+    const grow = this.waveReveal(track.id, t0 + track.offset, t1 + track.offset, cols);
+    if (grow) for (let i = 0; i < cols; i++) if (grow[i] < 1 && !isNaN(max[i])) { max[i] *= grow[i]; min[i] *= grow[i]; }
+    if (track.loading && (cfg.unloaded ?? "hatch") === "hatch") this.drawUnloaded(ctx, max, t0, t1, cols, track.duration, color, x0, y, h);
     ctx.fillStyle = color.light;
     ctx.strokeStyle = color.light;
     if (style === "line") {
@@ -736,24 +795,57 @@ export class ArrangementView extends BaseView {
       }
       return;
     }
-    // mirror: filled envelope
+    // mirror: filled envelope, one shape per run of loaded columns (audio still loading leaves gaps)
     ctx.beginPath();
-    let started = false;
-    for (let i = 0; i < cols; i++) {
-      if (isNaN(max[i])) continue;
-      const yy = mid - Math.max(0.5, max[i] * scale);
-      if (!started) { ctx.moveTo(x0 + i, yy); started = true; }
-      else ctx.lineTo(x0 + i, yy);
+    for (let i = 0; i < cols; ) {
+      if (isNaN(max[i])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < cols && !isNaN(max[j])) j++;
+      ctx.moveTo(x0 + i, mid - Math.max(0.5, max[i] * scale));
+      for (let k = i + 1; k < j; k++) ctx.lineTo(x0 + k, mid - Math.max(0.5, max[k] * scale));
+      for (let k = j - 1; k >= i; k--) ctx.lineTo(x0 + k, mid - Math.min(-0.5, min[k] * scale));
+      ctx.closePath();
+      i = j;
     }
-    for (let i = cols - 1; i >= 0; i--) {
-      if (isNaN(min[i])) continue;
-      ctx.lineTo(x0 + i, mid - Math.min(-0.5, min[i] * scale));
-    }
-    ctx.closePath();
     ctx.fill();
     ctx.globalAlpha *= 0.5;
     ctx.fillStyle = alpha(color.light, 0.6);
     ctx.fillRect(x0, mid - 0.5, cols, 1);
+  }
+
+  /** Diagonal stripes over the columns of a still-loading track whose audio hasn't arrived. */
+  private drawUnloaded(ctx: CanvasRenderingContext2D, max: Float32Array, t0: number, t1: number, cols: number, duration: number, color: TrackColor, x0: number, y: number, h: number) {
+    const dt = (t1 - t0) / cols;
+    ctx.save();
+    ctx.beginPath();
+    let any = false;
+    for (let i = 0; i < cols; ) {
+      const t = t0 + i * dt;
+      if (!isNaN(max[i]) || t < 0 || t >= duration) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < cols && isNaN(max[j]) && t0 + j * dt < duration) j++;
+      ctx.rect(x0 + i, y, j - i, h);
+      any = true;
+      i = j;
+    }
+    if (any) {
+      ctx.clip();
+      ctx.beginPath();
+      for (let x = x0 - h; x < x0 + cols; x += 7) {
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x + h, y);
+      }
+      ctx.strokeStyle = alpha(color.light, 0.16);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   protected drawFrame(time: number): void {
