@@ -31,6 +31,14 @@ const playground = createPlayground({
 // The hint covers the timeline area: right of the track headers / keyboard, below the ruler.
 function placeHint() {
   const s = stage.getBoundingClientRect();
+  // narrow (phones): the timeline column is too small for the hint; cover the whole widget below the transport
+  stage.classList.toggle("pg-narrow", s.width < 600);
+  if (s.width < 600) {
+    const tr = stage.querySelector<HTMLElement>(".mc-transport");
+    stage.style.setProperty("--pg-hint-left", "0px");
+    stage.style.setProperty("--pg-hint-top", (tr && tr.offsetHeight ? tr.getBoundingClientRect().bottom - s.top : 0) + "px");
+    return;
+  }
   const ruler = [...stage.querySelectorAll<HTMLElement>(".mc-ruler-wrap")].find((el) => el.offsetHeight > 0);
   const area = ruler ?? stage.querySelector<HTMLElement>(".mc-empty, .mc-pr-grid");
   const r = area?.getBoundingClientRect();
@@ -77,6 +85,15 @@ stage.addEventListener("drop", (e) => {
   if (files.length) loadPlayground(files);
 });
 splitEl.addEventListener("change", () => lastSource && loadPlayground(lastSource));
+
+// Narrow screens: the options panel is below the player. Keep the player pinned at the top while scrolling the
+// options (so changes are visible), as long as it leaves ~45% of the screen for them.
+const main = document.querySelector<HTMLElement>(".pg-main")!;
+const narrow = matchMedia("(max-width: 960px)");
+const syncStick = () => main.classList.toggle("pg-stick", narrow.matches && main.offsetHeight <= innerHeight * 0.55);
+new ResizeObserver(syncStick).observe(main);
+narrow.addEventListener("change", syncStick);
+addEventListener("resize", syncStick);
 
 // Expose for console tinkering.
 Object.assign(window, { midicanvas: { all, engine, playground } });

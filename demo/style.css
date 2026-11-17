@@ -183,6 +183,29 @@ kbd { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 
 @media (max-width: 960px) {
   .pg { grid-template-columns: 1fr; }
   .pg-main { position: static; }
+  /* player pinned above the options while it is short enough (set from JS) */
+  .pg-main.pg-stick { position: sticky; z-index: 20; background: var(--bg); padding-bottom: 8px; margin-bottom: -8px; box-shadow: 0 -21px 0 var(--bg), 0 10px 12px -10px rgba(0, 0, 0, .35); }
+}
+.pg-stage.pg-narrow .pg-empty { z-index: 10; }
+.pg-stage.pg-narrow .pg-empty-inner { background: var(--bg); }
+.pg-for-touch { display: none; }
+@media (pointer: coarse) {
+  .pg-for-touch { display: block; }
+  .pg-for-mouse { display: none; }
+  .pg-btn { padding: 10px 16px; font-size: 15px; }
+  .pg-reset { padding: 8px 14px; font-size: 14px; }
+  .pg-src .linkish { padding: 6px 0; }
+  .pg-group summary { padding: 12px 0; }
+  .pg-row { padding: 8px 0; min-height: 44px; }
+  .pg-name { font-size: 13px; }
+  .pg-hint { font-size: 12px; }
+  /* 16px: iOS zooms the page when focusing a smaller form control */
+  .pg-ctl select { font-size: 16px; padding: 6px 8px; max-width: 170px; }
+  .pg-ctl input[type="range"] { width: 140px; height: 28px; }
+  .pg-switch { width: 22px; height: 22px; }
+  .pg-chips { gap: 6px; }
+  .pg-chips button { padding: 6px 10px; font-size: 13px; }
+  .pg-empty-btns { flex-wrap: wrap; justify-content: center; }
 }
 @media (max-width: 720px) {
   .wrap { padding: 0 16px; }

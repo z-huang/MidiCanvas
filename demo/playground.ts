@@ -48,6 +48,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "followCatchUp", label: "followCatchUp", scope: "root", def: 1, range: [0.05, 3, 0.05], hint: "follow: anchor", layouts: NOT_FALLING },
       { key: "loop", label: "loop", scope: "root", def: false },
       { key: "wheelZoom", label: "wheelZoom", scope: "root", def: "modifier", options: { modifier: "modifier", always: "always", off: "off" } },
+      { key: "touchGestures", label: "touchGestures", scope: "root", def: true, remount: true, hint: "touch: drag pans, pinch zooms, tap seeks" },
       { key: "colorPicker", label: "colorPicker", scope: "root", def: true },
     ],
   },
@@ -66,6 +67,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
     layouts: ["tracks", "tracks+pianoroll"],
     ctls: [
       { key: "headerWidth", label: "headerWidth", scope: "tracks", def: 260, range: [0, 480, 10], hint: "0 hides headers" },
+      { key: "maxHeaderFraction", label: "maxHeaderFraction", scope: "tracks", def: 0.4, range: [0.2, 1, 0.05], hint: "header ≤ this share of the width (phones); 1 = no cap" },
       { key: "resizableHeader", label: "resizableHeader", scope: "tracks", def: false, hint: "drag the header edge; double-click resets" },
       { key: "minHeaderWidth", label: "minHeaderWidth", scope: "tracks", def: 120, range: [40, 300, 10], hint: "resizableHeader" },
       { key: "narrowHeaderWidth", label: "narrowHeaderWidth", scope: "tracks", def: 210, range: [0, 400, 10], hint: "narrower: hide volume + pan" },
@@ -138,6 +140,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "hitGlow", label: "hitGlow", scope: "falling", def: true },
       { key: "hideDrums", label: "hideDrums", scope: "falling", def: false },
       { key: "dimInaudible", label: "dimInaudible", scope: "falling", def: true },
+      { key: "oneFingerScrub", label: "oneFingerScrub", scope: "falling", def: false, remount: true, hint: "touch: one finger scrubs (default: two)" },
       { key: "showLegend", label: "showLegend", scope: "falling", def: "auto", options: { auto: "auto", true: "true", false: "false" } },
     ],
   },
@@ -206,7 +209,8 @@ export function createPlayground(opts: {
   let sourceDesc = { midi: "", audio: [] as string[] }; // empty until something is loaded
 
   const layout = () => v("root", "layout") as LayoutName;
-  const TRACKS_MAX = 420; // track list height cap (px)
+  // track list height cap (px); on phones a smaller one keeps the player short enough to stay pinned above the options
+  const tracksMaxNow = () => (matchMedia("(max-width: 960px)").matches ? Math.max(170, Math.min(420, Math.round(window.innerHeight * 0.3))) : 420);
   const TRACKS_MIN = 150; // tracks+pianoroll: never squeeze the track list below this
 
   function mount() {
@@ -228,7 +232,8 @@ export function createPlayground(opts: {
       followCatchUp: root.followCatchUp as number,
       wheelZoom: root.wheelZoom as "modifier",
       colorPicker: root.colorPicker as boolean,
-      tracks: { maxHeight: TRACKS_MAX, emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
+      touchGestures: root.touchGestures as boolean,
+      tracks: { maxHeight: tracksMaxNow(), emptyHeight: 360, emptyText: "", ...scopeObject("tracks"), waveform: scopeObject("waveform"), onHeaderResize: syncHeaderWidth },
       pianoRoll: scopeObject("pianoRoll"),
       falling: scopeObject("falling"),
     });
@@ -250,7 +255,7 @@ export function createPlayground(opts: {
     const body = opts.host.querySelector<HTMLElement>(".mc-arr-body");
     if (!arr || !body) return;
     if (layout() !== "tracks+pianoroll") {
-      arr.update({ maxHeight: TRACKS_MAX });
+      arr.update({ maxHeight: tracksMaxNow() });
       return;
     }
     const pr = mc!.pianoRoll!;
