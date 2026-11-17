@@ -6,6 +6,9 @@
   "publisher": "midicanvas",
   "author": { "name": "Zion Huang" },
   "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/z-huang/MidiCanvas.git", "directory": "vscode-extension" },
+  "homepage": "https://github.com/z-huang/MidiCanvas/tree/master/vscode-extension#readme",
+  "bugs": { "url": "https://github.com/z-huang/MidiCanvas/issues" },
   "icon": "icon.png",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Visualization", "Other"],
@@ -51,10 +54,10 @@
   },
   "scripts": {
     "build": "npm run build:webview && npm run build:ext && npm run copy:soundfont",
-    "build:webview": "tsc -p webview/tsconfig.json && vite build --config vite.webview.config.ts",
+    "build:webview": "tsc -p webview/tsconfig.json && vite build --config vite.webview.config.mts",
     "build:ext": "tsc -p tsconfig.json",
     "copy:soundfont": "node -e \"require('fs').copyFileSync('../demo/public/soundfonts/GeneralUserGS.sf3','media/GeneralUserGS.sf3')\"",
-    "watch:webview": "vite build --watch --config vite.webview.config.ts",
+    "watch:webview": "vite build --watch --config vite.webview.config.mts",
     "package": "npm run build && vsce package --no-dependencies"
   },
   "devDependencies": {

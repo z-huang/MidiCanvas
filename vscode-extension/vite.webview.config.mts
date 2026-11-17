@@ -1,5 +1,8 @@
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // Bundles the webview (MidiCanvas from ../src + spessasynth + the inlined worklet) into one script.
 export default defineConfig({

@@ -2,6 +2,7 @@ src/**
 webview/**
 node_modules/**
 tsconfig.json
-vite.webview.config.ts
+vite.webview.config.mts
 **/*.map
 .vscode/**
+.gitignore
