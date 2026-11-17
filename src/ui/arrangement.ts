@@ -61,7 +61,10 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   narrowHeaderWidth?: number;
   /** Called while the header is resized by dragging. */
   onHeaderResize?: (width: number) => void;
-  /** Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio). */
+  /**
+   * Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio).
+   * Rows under 48 px get compact headers: the second row (instrument name, fader, pan) is hidden.
+   */
   laneHeight?: number | ((track: Track) => number);
   /** Max height of the scrollable track area (px). Default: unlimited (grows with tracks). */
   maxHeight?: number;

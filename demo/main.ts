@@ -123,7 +123,7 @@ all.push(genMc);
   };
 }
 
-// Custom beat grid & colors. Simulated beat-tracker output for a rubato performance:
+// Beat grid. Simulated beat-tracker output for a rubato performance:
 // the MIDI is at a steady 96 BPM, but the "performed" beats drift (slow start, push in the middle).
 // We warp the MIDI timing on the grid only, so it is visibly different from the tempo-map grid.
 const beats: number[] = [];
@@ -136,22 +136,15 @@ const downbeats: number[] = [];
     t += 0.625 * (1 + 0.12 * Math.sin(i / 6)); // 96 BPM ± 12 %
   }
 }
-const palettes: Record<string, string | { base: string; light: string }>[] = [
-  { "Right hand": "#f2a65a", "Inner voice": "#d9b45f", "Left hand": "#c2675a" },
-  { "Right hand": "#9aa3ad", "Inner voice": "#6e7781", "Left hand": "#4c545c" },
-  {},
-];
 const gridDemo = createMidiCanvas("#demo-grid", {
   midi: "./media/piano-generated.mid",
   title: "Model sample #042",
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },
   transport: {
-    items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "follow", "fit", "download"],
+    items: ["play", "stop", "time", "position", "spacer", "status", "follow", "fit", "download"],
     position: "top",
-    tempoSource: "beats",
   },
-  trackColors: palettes[0],
   tracks: { laneHeight: 56 },
   pianoRoll: { height: 260 },
 });
@@ -164,14 +157,35 @@ function segment(id: string, attr: string, fn: (v: string) => void) {
     };
   });
 }
-(document.getElementById("gc-ruler") as HTMLInputElement).onchange = (e) => gridDemo.setShowRuler((e.target as HTMLInputElement).checked);
-(document.getElementById("gc-grid") as HTMLInputElement).onchange = (e) => gridDemo.setShowGrid((e.target as HTMLInputElement).checked);
-segment("gc-unit", "unit", (v) => gridDemo.updateViews({ timeUnit: v as "beats" | "bars" | "seconds" }));
-segment("gc-tempo", "tempo", (v) => (gridDemo.transport!.tempoSource = v as "beats" | "midi"));
+// "Given beats" / "MIDI tempo" switch the shared beat source (ruler, grid, bar.beat, clip edges); "Seconds" only the ruler unit.
+segment("gc-unit", "unit", (v) => {
+  if (v !== "seconds") gridDemo.setBeatSource(v as "beats" | "midi");
+  gridDemo.updateViews({ timeUnit: v === "seconds" ? "seconds" : "auto" });
+});
 segment("gc-detail", "detail", (v) => gridDemo.updateViews({ gridDetail: v as "bar" | "beat" | "sub" }));
-segment("gc-palette", "pal", (v) => {
-  for (const t of gridDemo.player.tracks) gridDemo.setTrackColor(t.id, undefined); // drop picker overrides
-  gridDemo.updateViews({ trackColors: palettes[+v] });
+
+// Tempo & metronome: same performance + beat times. Grid, bar.beat, tempo display and clicks all follow
+// the player's beatSource: the given beats or the MIDI tempo map.
+const metroDemo = createMidiCanvas("#demo-metro", {
+  midi: "./media/piano-generated.mid",
+  title: "Model sample #042",
+  beatGrid: { beats, downbeats },
+  beatSource: "beats",
+  metronome: { enabled: true },
+  transport: {
+    items: ["play", "stop", "time", "position", "tempo", "metronome", "spacer", "status", "fit"],
+    position: "top",
+  },
+  tracks: { laneHeight: 44 },
+});
+all.push(metroDemo);
+segment("mt-source", "source", (v) => metroDemo.setBeatSource(v as "beats" | "midi"));
+segment("mt-click", "click", (v) => metroDemo.player.setMetronome({ enabled: v === "on" }));
+segment("mt-sub", "sub", (v) => metroDemo.player.setMetronome({ subdivision: +v }));
+metroDemo.player.on("metronome", ({ metronome: m }) => {
+  // keep the buttons in sync with the transport toggle
+  const on = m.enabled ? "on" : "off";
+  document.querySelectorAll<HTMLButtonElement>("#mt-click button").forEach((x) => x.classList.toggle("on", x.dataset.click === on));
 });
 
 // Results grid — many compact players sharing one engine.

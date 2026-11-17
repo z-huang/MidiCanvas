@@ -9,7 +9,8 @@ import { formatTime } from "./canvas";
  * - `"bars"`: bars/beats from the MIDI tempo map.
  * - `"beats"`: the user-supplied beat/downbeat times (`beatGrid`).
  * - `"seconds"`: clock time.
- * - `"auto"` (default): `"beats"` if a beat grid was given, else `"bars"` if MIDI is loaded, else `"seconds"`.
+ * - `"auto"` (default): follows the player's `beatSource` (`"beats"` → beat grid, `"midi"` → tempo map); seconds
+ *   when that source has no data.
  */
 export type TimeUnit = "bars" | "beats" | "seconds" | "auto";
 

@@ -24,12 +24,13 @@ export { injectStyles, STYLESHEET } from "./ui/styles";
 export { HiDPICanvas, roundRect, formatTime } from "./ui/canvas";
 
 // Headless core
-export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource } from "./core/player";
+export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource, type BeatSource } from "./core/player";
 export { exportSong, renderMix, encodeWav, downloadBlob, exportFileName, EXPORT_FORMATS, EXPORT_FORMAT_LABELS, type ExportFormat, type ExportOptions } from "./core/export";
 export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus } from "./core/engine";
 export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";
 export { songFromNotes, writeMidi, type NoteInput, type NoteTrackInput, type NoteSongInput } from "./core/notes";
 export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
+export { metronomeClicks, type MetronomeOptions, type MetronomeSource, type MetronomeClick, type MetronomeState } from "./core/metronome";
 export { TempoMap, type TempoEvent, type TimeSignatureEvent, type GridLine } from "./core/tempo";
 export { Peaks, loadBinary, decodeAudio, type BinarySource } from "./core/audio";
 export { AudioStream, type AudioChunk } from "./core/audiostream";

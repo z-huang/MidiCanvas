@@ -1,4 +1,5 @@
-import { Player, type PlayerSource, type Track, type TempoSource } from "../core/player";
+import type { MetronomeOptions } from "../core/metronome";
+import { Player, type PlayerSource, type Track, type TempoSource, type BeatSource } from "../core/player";
 import type { AudioEngine } from "../core/engine";
 import type { MidiTrackData } from "../core/midi";
 import type { BeatGridInput } from "../core/beatgrid";
@@ -48,7 +49,10 @@ export interface TransportConfig {
    * Default "corner".
    */
   position?: "corner" | "top";
-  /** Where the `"tempo"` item reads the BPM: "midi", "beats" (beat grid) or "auto" (beats if given, else MIDI). Default "auto". */
+  /**
+   * Where the `"tempo"` item reads the BPM: "midi", "beats" (beat grid) or "auto" (beats if given, else MIDI).
+   * Default: the player's `beatSource` ("auto" unless changed).
+   */
   tempoSource?: TempoSource;
   /** Text of the `"title"` item. Default: player title. */
   title?: string;
@@ -105,6 +109,11 @@ export interface MidiCanvasOptions extends PlayerSource {
   trackAnimation?: number;
   /** Loop playback. Default false. */
   loop?: boolean;
+  /**
+   * Metronome for a newly created player (off by default; ignored with `player`). Toggle it with the `"metronome"`
+   * transport item or `mc.player.setMetronome()`. Its beats follow `beatSource` unless `metronome.source` is set.
+   */
+  metronome?: MetronomeOptions;
   /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
   tracks?: Partial<ArrangementViewOptions>;
   /**
@@ -171,7 +180,7 @@ export class MidiCanvas {
     host.append(this.root);
 
     this.ownsPlayer = !options.player;
-    this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop });
+    this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop, metronome: options.metronome, beatSource: options.beatSource });
     this.viewport = new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";
@@ -305,6 +314,11 @@ export class MidiCanvas {
   /** Set or clear explicit beat / downbeat times for the ruler and grid. */
   setBeatGrid(grid: BeatGridInput | null): void {
     this.player.setBeatGrid(grid);
+  }
+
+  /** Switch where beats / bars / tempo come from (ruler, bar.beat, tempo, metronome). See {@link Player.setBeatSource}. */
+  setBeatSource(source: BeatSource): void {
+    this.player.setBeatSource(source);
   }
 
   /** Show / hide the time grid in all views. */

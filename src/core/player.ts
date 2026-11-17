@@ -8,10 +8,19 @@ import { addNoteTrack, insertNotes, refreshSongBytes, songFromNotes, type NoteIn
 import { TempoMap } from "./tempo";
 import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
+import { clickGain, makeClickBuffer, metronomeClicks, METRONOME_DEFAULTS, type MetronomeClick, type MetronomeOptions, type MetronomeState } from "./metronome";
 import type { TrackColor } from "../ui/theme";
 
-/** Where a displayed tempo comes from; see {@link Player.bpmAt}. */
-export type TempoSource = "auto" | "midi" | "beats";
+/**
+ * Where beats / bars / tempo come from; see {@link Player.beatSource}.
+ * - `"midi"`: the MIDI tempo map and time signatures.
+ * - `"beats"`: the given beat / downbeat times ({@link Player.beatGrid}).
+ * - `"auto"`: `"beats"` if a beat grid is set, else `"midi"`.
+ */
+export type BeatSource = "auto" | "midi" | "beats";
+
+/** Where a displayed tempo comes from; see {@link Player.bpmAt}. Same values as {@link BeatSource}. */
+export type TempoSource = BeatSource;
 
 /** Per-track mixer state. */
 export interface MixerState {
@@ -102,6 +111,12 @@ export interface PlayerSource {
    * clip snapping follow these instead of the MIDI tempo map. Change later with {@link Player.setBeatGrid}.
    */
   beatGrid?: BeatGridInput;
+  /**
+   * Beat source for everything musical: ruler / grid (`timeUnit: "auto"`), bar.beat display, tooltips, clip
+   * snapping, the transport tempo and the metronome. Keeps the current {@link Player.beatSource} when left out
+   * (default "auto"). Change later with {@link Player.setBeatSource}.
+   */
+  beatSource?: BeatSource;
   /** Per-track overrides keyed by track id (`"midi-0"`, `"audio-1"`) or by MIDI lane index. */
   trackOverrides?: Record<string | number, Partial<Pick<Track, "name" | "color" | "meta">> & Partial<MixerState>>;
 }
@@ -114,6 +129,10 @@ export interface PlayerOptions {
   loop?: boolean;
   /** Playback speed. Default 1. (Audio tracks are resampled, i.e. pitch shifts.) */
   playbackRate?: number;
+  /** Metronome settings (off by default). Change later with {@link Player.setMetronome}. */
+  metronome?: MetronomeOptions;
+  /** Initial {@link Player.beatSource}. Default "auto". */
+  beatSource?: BeatSource;
 }
 
 export interface PlayerEvents {
@@ -130,14 +149,16 @@ export interface PlayerEvents {
   mixer: { trackId: string; state: MixerState };
   /** Track appearance (e.g. color) changed. */
   trackchange: { trackId: string };
-  /** Beat grid set / cleared. */
-  grid: { beatGrid: BeatGrid | null };
+  /** Beat grid set / cleared, or the beat source changed. */
+  grid: { beatGrid: BeatGrid | null; beatSource: BeatSource };
   /** Notes were added to a lane at runtime ({@link Player.appendNotes}). */
   notes: { trackId: string; notes: Note[] };
   /** Audio was appended to a streaming track ({@link Player.appendAudio}); `start`/`end` are timeline seconds. */
   audio: { trackId: string; start: number; end: number };
   /** A lane was added at runtime ({@link Player.addTrack} / {@link Player.addAudioTrack}). */
   tracks: { tracks: Track[]; added: Track };
+  /** Metronome settings changed ({@link Player.setMetronome}), or its source via {@link Player.setBeatSource}. */
+  metronome: { metronome: MetronomeState };
   /** Engine status relayed (soundfont loading etc.). */
   status: { status: EngineStatus; message?: string };
   error: { error: unknown };
@@ -157,8 +178,14 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   song: MidiSong | null = null;
   tracks: Track[] = [];
   tempoMap: TempoMap = new TempoMap();
-  /** User-supplied beat grid (null = use the tempo map). */
+  /** User-supplied beat grid (null = none). */
   beatGrid: BeatGrid | null = null;
+  /**
+   * Where beats / bars / tempo come from, for the ruler and grid (`timeUnit: "auto"`), bar.beat displays, tooltips,
+   * clip snapping, the transport tempo and the metronome. Each of those can still be overridden (`timeUnit`,
+   * `tempoSource`, `metronome.source`). Default "auto". Change with {@link setBeatSource}.
+   */
+  beatSource: BeatSource;
   title = "";
   /** Total length (max of MIDI and audio ends and `minDuration`). */
   duration = 0;
@@ -182,12 +209,21 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private liveStarted = new WeakSet<Note>();
   private liveOffs: { ch: number; pitch: number; at: number }[] = [];
   private liveQueued: { ch: number; pitch: number; at: number }[] = [];
+  // metronome
+  private metro: MetronomeOptions;
+  private metroTimer = 0;
+  private metroNext = 0;
+  private metroGain: GainNode | null = null;
+  private metroSrcs: AudioBufferSourceNode[] = [];
+  private metroBufs: { key: string; ctx: BaseAudioContext; normal: AudioBuffer; accent: AudioBuffer } | null = null;
 
   constructor(options: PlayerOptions = {}) {
     super();
     this.engine = options.engine ?? AudioEngine.shared();
     this.loop = options.loop ?? false;
     this._rate = options.playbackRate ?? 1;
+    this.metro = { ...METRONOME_DEFAULTS, ...stripUndefined(options.metronome) };
+    this.beatSource = options.beatSource ?? "auto";
     this.offStatus = this.engine.on("status", (s) => this.emit("status", s));
   }
 
@@ -253,6 +289,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.tempoMap = song?.tempoMap ?? new TempoMap();
       this.beatGrid = source.beatGrid ? new BeatGrid(source.beatGrid) : null;
       if (this.beatGrid?.isEmpty) this.beatGrid = null;
+      if (source.beatSource) this.beatSource = source.beatSource;
       this.tracks = [...(song?.tracks ?? []), ...audioTracks];
       this.minDuration = source.minDuration ?? 0;
       this.mixer.clear();
@@ -362,6 +399,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.startSources(t);
     this._playing = true;
     if (this.song?.live) this.startLive();
+    this.startMetronome(t);
     cancelAnimationFrame(this.raf);
     const tick = () => {
       if (!this._playing) return;
@@ -423,6 +461,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       n.srcs = [];
     }
     this.stopLive();
+    this.stopMetronome();
     if (this.engine.isOwner(this)) this.engine.sequencer?.pause();
   }
 
@@ -509,6 +548,102 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const now = engine.context.currentTime;
     for (const q of this.liveQueued) if (q.at > now) synth.noteOff(q.ch, q.pitch, { time: q.at + 0.002 });
     this.liveQueued = [];
+  }
+
+  // ---------------------------------------------------------------- metronome
+
+  /** Current metronome settings; `source` is the one in effect (its own, else {@link beatSource}). */
+  get metronome(): MetronomeState {
+    return { ...(this.metro as Omit<MetronomeState, "source">), source: this.metro.source ?? this.beatSource };
+  }
+
+  /**
+   * Change metronome settings (partial), e.g. `setMetronome({ enabled: true })`. Emits `metronome`.
+   * `source: undefined` (passed explicitly) makes the clicks follow {@link beatSource} again.
+   */
+  setMetronome(patch: MetronomeOptions): void {
+    const resetSource = "source" in patch && patch.source === undefined;
+    this.metro = { ...this.metro, ...stripUndefined(patch) };
+    if (resetSource) delete this.metro.source;
+    this.restartMetronome();
+    this.emit("metronome", { metronome: this.metronome });
+  }
+
+  /**
+   * Metronome click times in [t0, t1) for the current settings (or `source` override). Empty when the source has no
+   * data: `"midi"` needs a song with tempo, `"beats"` a beat grid. Used for playback and export.
+   */
+  metronomeClicks(t0: number, t1: number, source = this.metronome.source, subdivision = this.metronome.subdivision): MetronomeClick[] {
+    const tempoMap = this.song && this.song.hasTempo !== false ? this.tempoMap : null;
+    return metronomeClicks(t0, t1, { tempoMap, beatGrid: this.beatGrid }, source, subdivision);
+  }
+
+  /** Reschedule upcoming clicks from now (settings or beat grid changed while playing). */
+  private restartMetronome() {
+    if (!this._playing || !this.engine.isOwner(this) || !this.engine.context) return;
+    const from = this.schedTime();
+    this.stopMetronome();
+    this.startMetronome(from);
+  }
+
+  private startMetronome(t: number) {
+    window.clearInterval(this.metroTimer);
+    this.metroTimer = 0;
+    if (!this.metro.enabled || !this.engine.isOwner(this) || !this.engine.context) return;
+    const ctx = this.engine.context;
+    if (!this.metroGain || this.metroGain.context !== ctx) {
+      this.metroGain?.disconnect();
+      this.metroGain = ctx.createGain();
+      this.metroGain.connect(this.engine.output!);
+    }
+    this.metroGain.gain.setTargetAtTime(dbToGain(this.metronome.gainDb), ctx.currentTime, 0.005);
+    this.metroNext = t;
+    this.metroTick();
+    this.metroTimer = window.setInterval(() => this.metroTick(), 25);
+  }
+
+  private metroTick() {
+    if (!this._playing || !this.engine.isOwner(this) || !this.metroGain) return;
+    const ctx = this.engine.context!;
+    const rate = this._rate;
+    const horizon = Math.min(this.schedTime() + LIVE_LOOKAHEAD * rate, this.duration);
+    if (horizon <= this.metroNext) return;
+    const clicks = this.metronomeClicks(this.metroNext, horizon);
+    this.metroNext = horizon;
+    if (!clicks.length) return;
+    const m = this.metronome;
+    const key = `${ctx.sampleRate}:${m.frequency}:${m.accentFrequency}`;
+    if (!this.metroBufs || this.metroBufs.ctx !== ctx || this.metroBufs.key !== key) {
+      this.metroBufs = { key, ctx, normal: makeClickBuffer(ctx, m.frequency), accent: makeClickBuffer(ctx, m.accentFrequency) };
+    }
+    for (const c of clicks) {
+      const at = this.runStartCtx + (c.time - this.position) / rate;
+      if (at < ctx.currentTime - 0.01) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = c.level === 0 && m.accent ? this.metroBufs.accent : this.metroBufs.normal;
+      const g = ctx.createGain();
+      g.gain.value = clickGain(c.level, m.accent);
+      src.connect(g).connect(this.metroGain);
+      src.start(Math.max(at, ctx.currentTime));
+      this.metroSrcs.push(src);
+      src.onended = () => {
+        const i = this.metroSrcs.indexOf(src);
+        if (i >= 0) this.metroSrcs.splice(i, 1);
+        g.disconnect();
+      };
+    }
+  }
+
+  private stopMetronome() {
+    window.clearInterval(this.metroTimer);
+    this.metroTimer = 0;
+    for (const src of this.metroSrcs) {
+      try {
+        src.stop();
+      } catch {}
+      src.disconnect();
+    }
+    this.metroSrcs = [];
   }
 
   // ---------------------------------------------------------------- streaming content
@@ -720,52 +855,97 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   setBeatGrid(input: BeatGridInput | null): void {
     const g = input ? new BeatGrid(input) : null;
     this.beatGrid = g && !g.isEmpty ? g : null;
-    this.emit("grid", { beatGrid: this.beatGrid });
+    this.restartMetronome();
+    this.emit("grid", { beatGrid: this.beatGrid, beatSource: this.beatSource });
   }
 
-  /** Bar / beat (1-based) at `time`, from the beat grid if set, else the tempo map. */
-  positionAt(time: number): { bar: number; beat: number } {
-    if (this.beatGrid) return this.beatGrid.positionAt(time);
+  /**
+   * Switch the shared beat source (see {@link beatSource}): ruler / grid, bar.beat display, tooltips, clip snapping,
+   * transport tempo and metronome follow it unless overridden. Emits `grid` (and `metronome`).
+   */
+  setBeatSource(source: BeatSource): void {
+    if (source === this.beatSource) return;
+    this.beatSource = source;
+    this.restartMetronome();
+    this.emit("grid", { beatGrid: this.beatGrid, beatSource: source });
+    this.emit("metronome", { metronome: this.metronome });
+  }
+
+  /** The beat source in effect: `"beats"` / `"midi"` after resolving `"auto"` (default: {@link beatSource}). */
+  resolveBeatSource(source: BeatSource = this.beatSource): "midi" | "beats" {
+    return source === "auto" ? (this.beatGrid ? "beats" : "midi") : source;
+  }
+
+  /** True when the MIDI tempo map is meaningful (a song with tempo; not notes without `bpm` or audio only). */
+  get hasMidiTempo(): boolean {
+    return !!this.song && this.song.hasTempo !== false;
+  }
+
+  /** The beat grid when the (resolved) source is `"beats"`, else null. */
+  private gridFor(source?: BeatSource): BeatGrid | null {
+    return this.resolveBeatSource(source) === "beats" ? this.beatGrid : null;
+  }
+
+  /**
+   * Bar / beat (1-based) at `time` from the beat source. `bar` is 0 when there is no bar data (before the first
+   * downbeat, or `"beats"` without a beat grid).
+   */
+  positionAt(time: number, source?: BeatSource): { bar: number; beat: number } {
+    const g = this.gridFor(source);
+    if (g) return g.positionAt(time);
+    if (this.resolveBeatSource(source) === "beats") return { bar: 0, beat: 0 };
     const p = this.tempoMap.positionAt(time);
     return { bar: p.bar, beat: p.beat };
   }
 
-  /** True when musical (bar) positions are available. */
-  get hasBars(): boolean {
-    return this.beatGrid ? this.beatGrid.hasBars : !!this.song && this.song.hasTempo !== false;
+  /** True when musical (bar) positions are available from the beat source. */
+  hasBarsFor(source?: BeatSource): boolean {
+    const g = this.gridFor(source);
+    if (g) return g.hasBars;
+    return this.resolveBeatSource(source) === "midi" && this.hasMidiTempo;
   }
 
-  /** Start of the bar containing `time`. */
+  /** True when musical (bar) positions are available from {@link beatSource}. */
+  get hasBars(): boolean {
+    return this.hasBarsFor();
+  }
+
+  /** Start of the bar containing `time` (from the beat source). */
   barStart(time: number): number {
-    if (this.beatGrid) return this.beatGrid.barStart(time);
+    const g = this.gridFor();
+    if (g) return g.barStart(time);
+    if (this.resolveBeatSource() === "beats") return time;
     return this.tempoMap.barToTime(this.tempoMap.positionAt(time).bar);
   }
 
-  /** Start of the next bar after the one containing `time`. */
+  /** Start of the next bar after the one containing `time` (from the beat source). */
   barEnd(time: number): number {
-    if (this.beatGrid) return this.beatGrid.barEnd(time);
+    const g = this.gridFor();
+    if (g) return g.barEnd(time);
+    if (this.resolveBeatSource() === "beats") return time;
     return this.tempoMap.barToTime(this.tempoMap.positionAt(time).bar + 1);
   }
 
   /**
-   * Tempo (BPM) at `time`, or `null` when the chosen source has no data.
+   * Tempo (BPM) at `time`, or `null` when the source has no data.
    * - `"midi"`: the MIDI tempo map.
    * - `"beats"`: the spacing of the beat grid around `time`.
-   * - `"auto"` (default): `"beats"` if a beat grid is set, else `"midi"`.
+   * - `"auto"`: `"beats"` if a beat grid is set, else `"midi"`.
+   * Default: {@link beatSource}.
    */
-  bpmAt(time: number, source: TempoSource = "auto"): number | null {
-    if (source !== "midi" && this.beatGrid) {
-      const bpm = this.beatGrid.bpmAt(time);
-      if (Number.isFinite(bpm)) return bpm;
+  bpmAt(time: number, source: TempoSource = this.beatSource): number | null {
+    if (this.resolveBeatSource(source) === "beats") {
+      const bpm = this.beatGrid?.bpmAt(time) ?? NaN;
+      return Number.isFinite(bpm) ? bpm : null;
     }
-    if (source === "beats" || !this.song || this.song.hasTempo === false) return null;
-    return this.tempoMap.bpmAt(time);
+    return this.hasMidiTempo ? this.tempoMap.bpmAt(time) : null;
   }
 
   /** Approximate bar length (seconds) at `time`. */
   secondsPerBarAt(time: number): number {
-    if (this.beatGrid?.hasBars) {
-      const s = this.beatGrid.spacingAt(time, "bar");
+    const g = this.gridFor();
+    if (g?.hasBars) {
+      const s = g.spacingAt(time, "bar");
       if (Number.isFinite(s)) return s;
     }
     return this.tempoMap.secondsPerBarAt(time);
@@ -900,6 +1080,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   destroy(): void {
     this.pause();
     this.disposeAudioNodes();
+    this.metroGain?.disconnect();
+    this.metroGain = null;
     this.engine.release(this);
     this.offStatus();
     this.removeAllListeners();
@@ -910,4 +1092,10 @@ function normalizeAudioSource(a: AudioSource | BinarySource): AudioSource {
   const binary = typeof a === "string" || a instanceof URL || a instanceof ArrayBuffer || ArrayBuffer.isView(a) || a instanceof Blob;
   if (!binary && typeof a === "object" && a !== null) return a as AudioSource;
   return { src: a as BinarySource };
+}
+
+function stripUndefined<T extends object>(o: T | undefined): Partial<T> {
+  const out: Partial<T> = {};
+  for (const k in o) if (o[k] !== undefined) out[k] = o[k];
+  return out;
 }

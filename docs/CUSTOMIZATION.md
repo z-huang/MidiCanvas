@@ -119,9 +119,11 @@ createMidiCanvas(el, { midi: "sample_017.mid", audio: ["sample_017.wav"], beatGr
 // only downbeats, fill 3 beats per bar:
 createMidiCanvas(el, { midi, beatGrid: { downbeats, beatsPerBar: 3 } });
 
-// switch between given grid and MIDI tempo grid:
-mc.updateViews({ timeUnit: "bars" });   // tempo map
-mc.updateViews({ timeUnit: "beats" });  // given grid
+// switch between the given beats and the MIDI tempo map (grid, bar.beat, tempo, metronome together):
+mc.setBeatSource("midi");    // tempo map
+mc.setBeatSource("beats");   // given beats
+// or only the ruler / grid:
+mc.updateViews({ timeUnit: "bars" });
 ```
 
 ## Look

@@ -20,6 +20,7 @@ export type TransportItem =
   | "zoomIn"
   | "zoomOut"
   | "fit"
+  | "metronome"
   | "download";
 
 /** Options of the `"download"` transport item. */
@@ -56,7 +57,9 @@ export interface TransportOptions {
   title?: string;
   /**
    * Where the `"tempo"` item reads the BPM: `"midi"` (tempo map), `"beats"` (spacing of the beat grid)
-   * or `"auto"` (beat grid if set, else MIDI). Hidden when the source has no data. Default "auto".
+   * or `"auto"` (beat grid if set, else MIDI). Hidden when the source has no data.
+   * Default: the player's `beatSource` ("auto" unless changed), shared with the ruler, bar.beat display and
+   * metronome, so the shown tempo always matches them.
    */
   tempoSource?: TempoSource;
   /** Formats and behaviour of the `"download"` item. */
@@ -79,6 +82,7 @@ export class TransportBar {
   private followBtn?: HTMLButtonElement;
   private lastFollow: FollowMode = "anchor";
   private loopBtn?: HTMLButtonElement;
+  private metroBtn?: HTMLButtonElement;
   private downloadBtn?: HTMLButtonElement;
   private exporting = false;
   private closeMenu?: () => void;
@@ -122,6 +126,10 @@ export class TransportBar {
           this.loopBtn = btn(icons.loop, "Loop", () => { p.loop = !p.loop; this.refresh(); });
           this.el.append(this.loopBtn);
           break;
+        case "metronome":
+          this.metroBtn = btn(icons.metronome, "Metronome", () => p.setMetronome({ enabled: !p.metronome.enabled }));
+          this.el.append(this.metroBtn);
+          break;
         case "follow":
           if (!vp) break;
           this.followBtn = btn(icons.follow, "Follow playhead", () => { if (vp.follow !== "off") this.lastFollow = vp.follow; vp.follow = vp.follow === "off" ? this.lastFollow : "off"; this.refresh(); });
@@ -153,6 +161,7 @@ export class TransportBar {
       p.on("pause", () => this.refresh()),
       p.on("load", () => this.refresh()),
       p.on("grid", () => this.refresh()),
+      p.on("metronome", () => this.refresh()),
       p.on("tracks", () => this.refresh()),
       p.on("notes", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("audio", () => !p.playing && this.updateTime(p.currentTime)),
@@ -185,11 +194,14 @@ export class TransportBar {
     }
   }
 
-  /** Current tempo source of the `"tempo"` item (see {@link TransportOptions.tempoSource}). */
+  /**
+   * Current tempo source of the `"tempo"` item (see {@link TransportOptions.tempoSource}). Set `undefined` to follow
+   * the player's `beatSource` again.
+   */
   get tempoSource(): TempoSource {
-    return this.opts.tempoSource ?? "auto";
+    return this.opts.tempoSource ?? this.opts.player.beatSource;
   }
-  set tempoSource(source: TempoSource) {
+  set tempoSource(source: TempoSource | undefined) {
     this.opts.tempoSource = source;
     this.refresh();
   }
@@ -320,6 +332,14 @@ export class TransportBar {
     }
     this.followBtn?.classList.toggle("mc-on", this.opts.viewport?.follow !== "off");
     this.loopBtn?.classList.toggle("mc-on", p.loop);
+    if (this.metroBtn) {
+      const on = p.metronome.enabled;
+      this.metroBtn.classList.toggle("mc-on", on);
+      this.metroBtn.setAttribute("aria-pressed", String(on));
+      // dim when the chosen source has nothing to click on (e.g. "beats" without a beat grid)
+      const span = Math.max(4, p.duration);
+      this.metroBtn.style.opacity = p.metronomeClicks(0, span).length ? "" : "0.45";
+    }
     this.updateTime(p.currentTime);
   }
 

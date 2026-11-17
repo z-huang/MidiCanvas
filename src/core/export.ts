@@ -1,3 +1,4 @@
+import { clickGain, clickSamples } from "./metronome";
 import { BasicMIDI, SoundBankLoader, SpessaSynthProcessor, SpessaSynthSequencer, type BasicSoundBank } from "spessasynth_core";
 import type { Player } from "./player";
 
@@ -32,6 +33,12 @@ export interface ExportOptions {
   mp3Bitrate?: number;
   /** Opus bitrate in bits/s. Default 128000. */
   opusBitrate?: number;
+  /**
+   * Mix in the metronome clicks (audio formats only), with the player's metronome source / volume / accent /
+   * subdivision. `true` exports them even when the metronome is switched off; `"auto"` only when it is on.
+   * Default false.
+   */
+  metronome?: boolean | "auto";
   /** Progress callback, 0…1 (audio formats only). */
   onProgress?: (fraction: number) => void;
   /** Abort a long render. */
@@ -178,6 +185,23 @@ export async function renderMix(player: Player, options: ExportOptions = {}): Pr
     const out = await ctx.startRendering();
     out.copyFromChannel(left, 0);
     out.copyFromChannel(right, 1);
+  }
+
+  const m = player.metronome;
+  if (options.metronome === true || (options.metronome === "auto" && m.enabled)) {
+    const normal = clickSamples(sampleRate, m.frequency);
+    const accent = clickSamples(sampleRate, m.accentFrequency);
+    const master = Math.pow(10, m.gainDb / 20);
+    for (const c of player.metronomeClicks(0, player.duration)) {
+      const buf = c.level === 0 && m.accent ? accent : normal;
+      const g = master * clickGain(c.level, m.accent);
+      const start = Math.round(c.time * sampleRate);
+      const n = Math.min(buf.length, length - start);
+      for (let k = 0; k < n; k++) {
+        left[start + k] += buf[k] * g;
+        right[start + k] += buf[k] * g;
+      }
+    }
   }
 
   let peak = 0;

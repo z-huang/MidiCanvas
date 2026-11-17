@@ -41,6 +41,7 @@ Content (same fields as [`PlayerSource`](#playersource)):
 | `parse` | `ParseMidiOptions` | – | How MIDI becomes lanes (`splitBy`, `skipEmptyTracks`, `trackName`). |
 | `trackOverrides` | `Record<id \| index, {name,color,meta,muted,solo,gainDb,pan}>` | – | Per-track overrides, keyed by id (`"midi-2"`, `"audio-0"`) or MIDI lane index. |
 | `beatGrid` | `BeatGridInput` | – | Explicit `{ beats?, downbeats?, beatsPerBar?, firstBar? }` in seconds. The ruler and grid follow it. See [BeatGrid](#beatgrid). |
+| `beatSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Shared beat source: ruler / grid (`timeUnit: "auto"`), bar.beat display, tooltips, clip snapping, transport tempo and metronome. `auto` = beat grid if given, else MIDI. See [Beat source](#beat-source). |
 
 Layout and behaviour:
 
@@ -49,7 +50,7 @@ Layout and behaviour:
 | `layout` | `"tracks" \| "pianoroll" \| "tracks+pianoroll" \| "falling"` | `"tracks"` | Layout preset. `"falling"` = notes fall onto a horizontal keyboard (Synthesia style). |
 | `theme` | `"dark" \| "light" \| Partial<Theme> & {extends?}` | `"dark"` | See [THEMING.md](THEMING.md). |
 | `transport` | `boolean \| (TransportItem \| HTMLElement)[] \| TransportConfig` | `true` | `false` hides it; an array picks items; an object configures it (below). |
-| `timeUnit` | `"auto" \| "bars" \| "beats" \| "seconds"` | `"auto"` | Ruler/grid unit. `auto` = `beats` if `beatGrid` was given, else `bars` if MIDI is present, else `seconds`. |
+| `timeUnit` | `"auto" \| "bars" \| "beats" \| "seconds"` | `"auto"` | Ruler/grid unit. `auto` follows `beatSource` (beat grid → `beats`, MIDI → `bars`), `seconds` when that source has no data. `bars` / `beats` override it for the ruler and grid only. |
 | `showGrid` | `boolean` | `true` | Draw the time grid in lanes and piano roll (`falling`: horizontal bar / beat lines). |
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
@@ -63,6 +64,7 @@ Layout and behaviour:
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
+| `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
 | `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
 | `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
@@ -80,14 +82,14 @@ Layout and behaviour:
 |---|---|---|---|
 | `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"` and `"fit"` are left out even when listed (they act on the horizontal viewport). |
 | `position` | `"corner" \| "top"` | `"corner"` | `"corner"` only exists in `tracks` / `tracks+pianoroll`. `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts. |
-| `tempoSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Where the `"tempo"` item reads the BPM. Change later with `mc.transport.tempoSource = …`. |
+| `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `mc.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
 | `title` | `string` | player title | Text of the `"title"` item. |
 | `download` | `TransportDownloadOptions` | all formats, menu | The `"download"` item; see [TransportBar](#transportbar). |
 
 ```ts
 createMidiCanvas(el, {
   midi, beatGrid,
-  transport: { items: ["play", "stop", "time", "position", "tempo", "spacer", "fit"], position: "top", tempoSource: "beats" },
+  transport: { items: ["play", "stop", "time", "position", "tempo", "spacer", "fit"], position: "top" },
 });
 ```
 
@@ -101,8 +103,8 @@ Options that don't apply to the current layout are ignored silently (no error, n
 
 | option | `tracks` | `pianoroll` | `tracks+pianoroll` | `falling` |
 |---|:-:|:-:|:-:|:-:|
-| content (`midi`, `notes`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
-| `theme`, `trackColor(s)`, `colorPicker`, `loop`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
+| content (`midi`, `notes`, `audio`, `title`, `parse`, `trackOverrides`, `beatGrid`, `beatSource`) | ✅ | ⚠️ ¹ | ✅ | ⚠️ ¹ |
+| `theme`, `trackColor(s)`, `colorPicker`, `loop`, `metronome`, `player`, `engine`, callbacks | ✅ | ✅ | ✅ | ✅ |
 | `transport` (`items`, `tempoSource`, `title`, `download`) | ✅ | ✅ | ✅ | ⚠️ ² |
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
@@ -153,6 +155,7 @@ line, and seeking is done with the wheel or the transport).
 | `setDetailMode("selected" \| "all")` | `tracks+pianoroll` only. |
 | `setTrackColor(id, color \| undefined)` | Change a track color (`undefined` = back to `trackColors` / palette). |
 | `setBeatGrid(input \| null)` | Set / clear explicit beat & downbeat times. |
+| `setBeatSource("auto" \| "midi" \| "beats")` | Switch the shared beat source (see [Beat source](#beat-source)). |
 | `setShowGrid(bool)` | Toggle the grid in all views. |
 | `setShowRuler(bool)` | Toggle the time ruler in all views. |
 | `updateViews(patch)` | Update shared view options at runtime, e.g. `{ timeUnit, gridDetail, trackColors, showGrid, showRuler }`. |
@@ -166,7 +169,7 @@ line, and seeking is done with the wheel or the transport).
 Headless: loads content, owns the clock and the mixer state, and drives the engine. Use it with no UI or with custom views.
 
 ```ts
-const player = new Player({ engine?, loop?, playbackRate? });
+const player = new Player({ engine?, loop?, playbackRate?, metronome?, beatSource? });
 await player.load({ midi: "a.mid", audio: ["a.wav"] });
 await player.play();          // must be called from a user gesture the first time
 player.on("timeupdate", ({ time }) => …);
@@ -187,9 +190,14 @@ player.on("timeupdate", ({ time }) => …);
 | `tempoMap: TempoMap` | Ticks ↔ seconds ↔ bars. |
 | `beatGrid: BeatGrid \| null` | User-supplied grid (from `source.beatGrid` / `setBeatGrid`). |
 | `setBeatGrid(input \| null)` | Set or clear it (emits `grid`). |
-| `positionAt(t) → { bar, beat }` | From the beat grid if set, else the tempo map. `bar` is 0 before the first downbeat. |
-| `hasBars`, `barStart(t)`, `barEnd(t)`, `secondsPerBarAt(t)` | Bar helpers (used for clip snapping). |
-| `bpmAt(t, source = "auto") → number \| null` | Tempo from `"midi"` (tempo map), `"beats"` (beat grid spacing) or `"auto"` (beat grid if set, else MIDI). `null` when the source has no data. |
+| `beatSource`, `setBeatSource(source)` | Shared beat source, see [Beat source](#beat-source) (emits `grid` and `metronome`). |
+| `resolveBeatSource(source?) → "midi" \| "beats"` | `"auto"` resolved (beat grid if set, else MIDI). |
+| `hasMidiTempo` | True for a song with tempo (not notes without `bpm`, not audio only). |
+| `positionAt(t, source?) → { bar, beat }` | From the beat source. `bar` is 0 when there is no bar data (before the first downbeat, `"beats"` without a grid). |
+| `hasBars`, `hasBarsFor(source?)`, `barStart(t)`, `barEnd(t)`, `secondsPerBarAt(t)` | Bar helpers from the beat source (used for clip snapping). |
+| `bpmAt(t, source = beatSource) → number \| null` | Tempo from `"midi"` (tempo map), `"beats"` (beat grid spacing) or `"auto"` (beat grid if set, else MIDI). `null` when the source has no data. |
+| `metronome`, `setMetronome(patch)` | Metronome settings / change them (partial; emits `metronome`). See [Metronome](#metronome). |
+| `metronomeClicks(t0, t1, source?, subdivision?) → { time, level }[]` | Click times in [t0, t1) for the current settings. `level`: 0 downbeat, 1 beat, 2 subdivision. |
 | `setTrackColor(id, color \| undefined)` | Emits `trackchange`; views redraw. |
 | `title: string` | |
 | `getMixer(id)`, `setMixer(id, patch)` | Mixer state `{ muted, solo, gainDb, pan }`. |
@@ -216,12 +224,57 @@ player.on("timeupdate", ({ time }) => …);
 | `timeupdate` | `{ time }` (every animation frame while playing, and on seek) |
 | `mixer` | `{ trackId, state }` |
 | `trackchange` | `{ trackId }` (color changed) |
-| `grid` | `{ beatGrid }` |
+| `grid` | `{ beatGrid, beatSource }` (beat grid or beat source changed) |
+| `metronome` | `{ metronome }` (settings changed) |
 | `notes` | `{ trackId, notes }` (appended at runtime) |
 | `audio` | `{ trackId, start, end }` (PCM appended to a streaming audio track; timeline seconds) |
 | `tracks` | `{ tracks, added }` (track added at runtime) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `error` | `{ error }` |
+
+### Beat source
+
+One setting decides where beats, bars and tempo come from: `"midi"` (tempo map + time signatures), `"beats"` (the
+given `beatGrid`) or `"auto"` (default: beat grid if given, else MIDI). Everything musical follows it, so the grid,
+bar.beat display, tempo and clicks never disagree:
+
+| follows `beatSource` | per-feature override |
+|---|---|
+| ruler / grid | `timeUnit: "bars" \| "beats" \| "seconds"` (`"auto"` follows) |
+| bar.beat (transport `"position"`, piano-roll tooltips), clip snapping | – |
+| transport `"tempo"` | `transport.tempoSource` |
+| metronome | `metronome.source` |
+
+```ts
+createMidiCanvas(el, { midi, beatGrid: { beats, downbeats }, beatSource: "beats" });
+mc.setBeatSource("midi");   // grid, bar.beat, tempo and clicks switch together
+```
+
+A source without data shows seconds / hides bar.beat and tempo / stays silent (e.g. `"beats"` without a beat grid).
+
+### Metronome
+
+Clicks on every beat while playing, from the MIDI tempo map or from the given beat / downbeat times.
+
+```ts
+const player = new Player({ metronome: { enabled: true }, beatSource: "beats" });
+player.setMetronome({ enabled: true, gainDb: -3, subdivision: 2 });
+createMidiCanvas(el, { midi, beatGrid, beatSource: "beats", transport: { items: ["play", "stop", "time", "metronome"] } });
+```
+
+`MetronomeOptions`, all optional:
+
+| field | default | description |
+|---|---|---|
+| `enabled` | `false` | Click while playing. |
+| `source` | `beatSource` | Leave it out to follow the player's [beat source](#beat-source); set it only to click on different beats than the grid / tempo show (`setMetronome({ source: undefined })` follows again). `"midi"`: tempo map + time signatures (bar starts accented). `"beats"`: the beat grid (`beatGrid` / `setBeatGrid`; downbeats accented; a downbeats-only grid clicks once per bar unless `beatsPerBar` is set). `"auto"`: beat grid if set, else MIDI. Silent when the source has no data (`"beats"` without a beat grid, `"midi"` for notes without `bpm` or audio only). |
+| `gainDb` | `-6` | Click volume. Not part of the track mixer. |
+| `accent` | `true` | Higher, louder click on downbeats. |
+| `subdivision` | `1` | Clicks per beat (2 = eighths); extra clicks are quieter. |
+| `frequency`, `accentFrequency` | `1000`, `1600` | Click pitches (Hz). |
+
+Clicks follow `playbackRate`, seek and loop, and pick up `setBeatGrid` / `setBeatSource` / `setMetronome` changes during playback.
+They are not exported unless `ExportOptions.metronome` is set.
 
 ### PlayerSource
 
@@ -496,12 +549,16 @@ const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, c
 someEl.append(tb.el);
 ```
 
-`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download"` or any `HTMLElement`.
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download"` or any `HTMLElement`.
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
 
-`"tempo"` shows the current BPM. `tempoSource` (default `"auto"`; settable later via `tb.tempoSource = …`) picks
-where it comes from: `"midi"` = MIDI tempo map, `"beats"` = spacing of the beat grid around the playhead, `"auto"` = beat grid if set, else MIDI.
+`"tempo"` shows the current BPM. `tempoSource` (settable later via `tb.tempoSource = …`) picks
+where it comes from. Default: the player's [`beatSource`](#beat-source), so the shown tempo matches the grid, bar.beat
+and metronome; set `tempoSource` only to decouple it. Values: `"midi"` = MIDI tempo map, `"beats"` = spacing of the beat grid around the playhead, `"auto"` = beat grid if set, else MIDI.
 The item hides itself when the chosen source has no data (e.g. `"beats"` without a beat grid).
+
+`"metronome"` toggles `player.setMetronome({ enabled })` (lit when on, dimmed when the source has no beats).
+Its beats follow the player's [`beatSource`](#beat-source).
 
 `"download"` exports the song (see [Export](#export)). Configure it with `download` (`TransportDownloadOptions`):
 
@@ -541,6 +598,7 @@ createMidiCanvas(el, { midi, transport: { items: [..., "download"], download: { 
 | `normalize` | `false` | Scale the peak to -0.1 dBFS. The mix is always scaled down if it would clip. |
 | `mp3Bitrate` | `192` | kbps. |
 | `opusBitrate` | `128000` | bits/s. |
+| `metronome` | `false` | Mix in the metronome clicks (player's source / volume / accent / subdivision). `true`: always; `"auto"`: only when the metronome is on. |
 | `onProgress` | – | `(fraction 0…1) => void`. |
 | `signal` | – | `AbortSignal` to cancel. |
 
@@ -575,6 +633,7 @@ tracker on the reference audio, or beats predicted by your model.
 createMidiCanvas(el, { midi, audio: ["ref.wav"], beatGrid: { beats, downbeats } });
 mc.setBeatGrid({ downbeats, beatsPerBar: 4 });  // later / only downbeats
 mc.setBeatGrid(null);                           // back to the tempo map
+mc.setBeatSource("midi");                       // keep the grid but use the tempo map
 ```
 
 | field | description |
@@ -588,8 +647,8 @@ Behaviour:
 - **Both** given: downbeats = bar lines with numbers, the other beats = beat lines, `gridSubdivision` lines are interpolated between beats.
 - **Only downbeats**: bar lines (+ interpolated beats with `beatsPerBar`).
 - **Only beats**: every beat is a line; labels are beat numbers (thinned by zoom). There is no bar.beat display.
-- Applies to rulers, grids, transport position, tooltips and clip snapping, and to the transport tempo when `tempoSource` is `"auto"` or `"beats"`.
-- `timeUnit: "bars"` still shows the tempo-map grid; `"seconds"` shows clock time.
+- With `beatSource` `"auto"` (default) or `"beats"` it applies to rulers, grids, transport position and tempo, tooltips, clip snapping and the metronome. See [Beat source](#beat-source).
+- `timeUnit: "bars"` still shows the tempo-map grid (ruler / grid only); `"seconds"` shows clock time.
 
 `BeatGrid` class: `lines(t0, t1, pxPerSecond, subdivision)`, `positionAt(t)`, `barStart(t)`, `barEnd(t)`, `spacingAt(t, "bar" | "beat")`, `bpmAt(t)`, `downbeats`, `beats`, `allBeats`, `hasBars`, `isEmpty`.
 

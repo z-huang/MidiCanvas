@@ -142,10 +142,15 @@ export abstract class BaseView {
 
   /** Effective time unit. */
   protected get unit(): "bars" | "beats" | "seconds" {
+    const p = this.player;
     const u = this.opts.timeUnit ?? "auto";
-    const bars = this.player.hasBars;
-    if (u === "beats" && !this.player.beatGrid) return bars ? "bars" : "seconds";
-    return u === "auto" ? (this.player.beatGrid ? "beats" : bars ? "bars" : "seconds") : u;
+    if (u === "seconds") return u;
+    // "auto" follows the player's beat source; an explicit unit falls back when its source has no data
+    const want = u === "auto" ? p.resolveBeatSource() : u === "beats" ? "beats" : "midi";
+    if (want === "beats" && p.beatGrid) return "beats";
+    if (want === "midi" && p.hasMidiTempo) return "bars";
+    if (u !== "auto") return p.beatGrid ? "beats" : p.hasMidiTempo ? "bars" : "seconds";
+    return "seconds";
   }
 
   protected colorOf(track: Track): TrackColor {

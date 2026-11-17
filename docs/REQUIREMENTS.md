@@ -35,6 +35,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ One shared engine for many widgets on a page; starting one pauses the others
 - ✅ Mute / solo (exclusive solo with alt) / gain (dB) / pan per track
 - ✅ Click piano keys to audition
+- ✅ **Metronome**: clicks from the MIDI tempo map or the given beat / downbeat times (follows `beatSource`, `setMetronome`), accented downbeats, subdivisions, volume; `"metronome"` transport toggle; optional in audio export (`ExportOptions.metronome`)
 - ✅ **Streaming / live generation**: build songs from plain notes (`notes`), add lanes and notes at runtime (`addTrack`, `appendNotes`; lanes are created on an instrument's first note); notes are heard as they arrive and animate in every layout, new tracks grow in smoothly (`trackAnimation`) and clip boxes extend smoothly (`clipAnimation`); `bpm` / `minDuration` optional (no bpm → seconds ruler; length unknown → view shows 0 → content end; length known via `minDuration` → view fixed at it)
 - ✅ **Streaming audio**: audio tracks without `src` are filled at runtime with `appendAudio(track, pcm)` (Float32 / Int16 / per-channel / AudioBuffer; track created on first chunk, `addAudioTrack`); chunks are heard as soon as playback reaches them, the waveform (`Peaks.append`) and clip grow, seek / mixer / export work on what has arrived
 - ⬜ Offline render to WAV download
@@ -48,6 +49,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ Ruler in bars (tempo & time-signature aware) or seconds
 - ✅ **Time grid on/off** (`showGrid`, `showRuler`)
 - ✅ **Time grid from given beat / downbeat times** (`beats`, `downbeats`; e.g. from a beat tracker or model output)
+- ✅ **One beat source** (`beatSource: "auto" | "midi" | "beats"`, `setBeatSource`) shared by ruler / grid, bar.beat, tooltips, clip snapping, tempo display and metronome; per-feature overrides (`timeUnit`, `tempoSource`, `metronome.source`)
 - ✅ **Transport tempo display** (`"tempo"` item) from the MIDI tempo map or the given beat grid (`transport: { tempoSource: "auto" | "midi" | "beats" }`); transport in the header corner or its own row (`transport.position`)
 - ✅ **Custom track colors**: `trackColors` (array / map by id or name), `trackOverrides`, `trackColor` function, palette, in-UI color picker (popover at the click position), `setTrackColor()` at runtime
 - ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (anchor / page / center / off)
@@ -67,6 +69,8 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 |---|---|
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
+| 2026-11-17 | Shared beat source (`beatSource`, `setBeatSource`): grid, bar.beat, tempo and metronome follow one source |
+| 2026-11-17 | Metronome (`MetronomeOptions`, `setMetronome`, `"metronome"` transport item, export option) |
 | 2026-11-17 | `"falling"` layout: Synthesia-style falling notes (`FallingNotesView`) |
 | 2026-11-17 | Streaming audio (`appendAudio`, `addAudioTrack`, `audio` event) + audio stem in the "Live generation" demo |
 | 2026-11-17 | Streaming notes API (`notes` source, `addTrack`, `appendNotes`, live scheduler, note / track animations) + "Live generation" demo |

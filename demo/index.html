@@ -31,8 +31,9 @@
           <a href="#layout-4">3 · Tracks + detail</a>
           <a href="#layout-falling">4 · Falling notes</a>
           <a href="#live-gen">5 · Live generation</a>
-          <a href="#grid-colors">6 · Beat grid &amp; colors</a>
-          <a href="#results">7 · Results grid</a>
+          <a href="#beat-grid">6 · Beat grid</a>
+          <a href="#metronome">7 · Tempo &amp; metronome</a>
+          <a href="#results">8 · Results grid</a>
           <a href="./playground.html" class="toc-out">Playground →</a>
         </nav>
         <div class="seg" id="theme-seg">
@@ -140,32 +141,21 @@ for await (const pcm of audioModel.stream()) {
 }</code></pre></details>
       </section>
 
-      <section id="grid-colors">
+      <section id="beat-grid">
         <div class="sec-head">
-          <h2><span class="num">6</span> Custom beat grid &amp; track colors</h2>
-          <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Toggle the grid, pick its source and detail. The transport tempo can also read from the given beats or the MIDI tempo map (<code>transport.tempoSource</code>). Colors come from <code>trackColors</code>; click a color strip or legend dot to change one.</p>
+          <h2><span class="num">6</span> Beat grid</h2>
+          <p>Pass beat / downbeat times (e.g. from a beat tracker; here a rubato performance) and the ruler, grid, bar.beat display and clip edges follow them. Switch between the given beats and the MIDI tempo map with <code>beatSource</code>, or show seconds.</p>
         </div>
         <div class="controls">
-          <label class="opt"><input type="checkbox" id="gc-ruler" checked /> ruler</label>
-          <label class="opt"><input type="checkbox" id="gc-grid" checked /> grid</label>
           <div class="seg" id="gc-unit">
             <button data-unit="beats" class="on">Given beats</button>
-            <button data-unit="bars">MIDI tempo</button>
+            <button data-unit="midi">MIDI tempo</button>
             <button data-unit="seconds">Seconds</button>
-          </div>
-          <div class="seg" id="gc-tempo">
-            <button data-tempo="beats" class="on">Tempo: given beats</button>
-            <button data-tempo="midi">Tempo: MIDI</button>
           </div>
           <div class="seg" id="gc-detail">
             <button data-detail="bar">Bars</button>
             <button data-detail="beat">Beats</button>
             <button data-detail="sub" class="on">Subdiv.</button>
-          </div>
-          <div class="seg" id="gc-palette">
-            <button data-pal="0" class="on">Warm</button>
-            <button data-pal="1">Mono</button>
-            <button data-pal="2">Palette</button>
           </div>
         </div>
         <div class="demo" id="demo-grid"></div>
@@ -174,22 +164,52 @@ for await (const pcm of audioModel.stream()) {
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },          // seconds, e.g. from madmom / beat_this
   transport: {
-    items: ["play", "stop", "time", "position", "tempo", "spacer", "follow", "fit"],
+    items: ["play", "stop", "time", "position", "spacer", "follow", "fit"],
     position: "top",                       // own row; "corner" = above the track headers
-    tempoSource: "beats",                  // or "midi" / "auto"
   },
-  trackColors: { "Right hand": "#f2a65a", "Inner voice": "#e5c07b", "Left hand": "#c2675a" },
 });
-mc.setShowGrid(false);
+mc.setBeatSource("midi");                // ruler, grid, bar.beat and clip edges from the MIDI tempo map
 mc.updateViews({ timeUnit: "seconds", gridDetail: "beat" });
-mc.transport.tempoSource = "midi";
-mc.setTrackColor("midi-0", "#4fb6c9");
 mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
+      </section>
+
+      <section id="metronome">
+        <div class="sec-head">
+          <h2><span class="num">7</span> Tempo &amp; metronome</h2>
+          <p>Same performance and beat times as above. Grid, bar.beat, transport tempo and metronome clicks all follow one beat source: the given beat / downbeat times or the MIDI tempo map (<code>beatSource</code>). With the given beats you hear the click drift with the rubato; with MIDI it stays at a steady 96 BPM. Downbeats are accented.</p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="mt-source">
+            <button data-source="beats" class="on">Beats: given</button>
+            <button data-source="midi">Beats: MIDI</button>
+          </div>
+          <div class="seg" id="mt-click">
+            <button data-click="on" class="on">Click on</button>
+            <button data-click="off">Click off</button>
+          </div>
+          <div class="seg" id="mt-sub">
+            <button data-sub="1" class="on">Quarters</button>
+            <button data-sub="2">Eighths</button>
+          </div>
+        </div>
+        <div class="demo" id="demo-metro"></div>
+        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#demo-metro", {
+  midi: "media/piano-generated.mid",
+  beatGrid: { beats, downbeats },
+  beatSource: "beats",                     // or "midi" / "auto": grid, bar.beat, tempo and clicks follow it
+  metronome: { enabled: true },
+  transport: {
+    items: ["play", "stop", "time", "position", "tempo", "metronome", "spacer", "fit"],
+    position: "top",
+  },
+});
+mc.setBeatSource("midi");                // everything switches together
+mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
       </section>
 
       <section id="results">
         <div class="sec-head">
-          <h2><span class="num">7</span> Experiment results grid</h2>
+          <h2><span class="num">8</span> Experiment results grid</h2>
           <p>Many compact widgets on one page share a single audio engine and soundfont. Starting one pauses the others. Light customisation: no mixer, short lanes, velocity coloring.</p>
         </div>
         <div class="results" id="results-grid"></div>
