@@ -9,6 +9,31 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
+    <div class="page">
+    <aside class="side">
+      <nav class="toc" aria-label="Sections">
+        <a href="#layout-2">1 · Multi-track</a>
+        <a href="#layout-3">2 · Combined piano roll</a>
+        <a href="#layout-4">3 · Tracks + detail</a>
+        <a href="#layout-falling">4 · Falling notes</a>
+        <a href="#live-gen">5 · Live generation</a>
+        <a href="#beat-grid">6 · Beat grid</a>
+        <a href="#metronome">7 · Tempo &amp; metronome</a>
+        <a href="#results">8 · Results grid</a>
+        <span class="toc-sep" aria-hidden="true"></span>
+        <a href="#how-to">How to use</a>
+        <a href="./playground.html" class="toc-out">Playground →</a>
+      </nav>
+      <div class="side-tools">
+        <button class="side-btn" id="shortcuts-btn" title="Mouse &amp; keyboard shortcuts (?)"><kbd>?</kbd> Shortcuts</button>
+        <div class="seg" id="theme-seg">
+          <button data-theme="dark" class="on">Dark</button>
+          <button data-theme="light">Light</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="page-main">
     <header class="hero">
       <div class="wrap">
         <div class="brand">
@@ -22,26 +47,6 @@
         <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
       </div>
     </header>
-
-    <div class="topbar">
-      <div class="wrap topbar-inner">
-        <nav class="toc">
-          <a href="#layout-2">1 · Multi-track</a>
-          <a href="#layout-3">2 · Combined piano roll</a>
-          <a href="#layout-4">3 · Tracks + detail</a>
-          <a href="#layout-falling">4 · Falling notes</a>
-          <a href="#live-gen">5 · Live generation</a>
-          <a href="#beat-grid">6 · Beat grid</a>
-          <a href="#metronome">7 · Tempo &amp; metronome</a>
-          <a href="#results">8 · Results grid</a>
-          <a href="./playground.html" class="toc-out">Playground →</a>
-        </nav>
-        <div class="seg" id="theme-seg">
-          <button data-theme="dark" class="on">Dark</button>
-          <button data-theme="light">Light</button>
-        </div>
-      </div>
-    </div>
 
     <main class="wrap">
       <section id="layout-2">
@@ -104,7 +109,7 @@
       <section id="live-gen">
         <div class="sec-head">
           <h2><span class="num">5</span> Live generation (streaming notes &amp; audio)</h2>
-          <p>Simulates a model that streams multi-instrument MIDI. The song starts with no instruments: each generated note is pushed with <code>player.appendNotes(instrument, notes)</code>, which creates the instrument's track the first time it appears (Drums and Lead come in at bar 3, a Pad at bar 9). With “Audio stem” on, the model also renders audio (a plucked arpeggio from bar 5) and streams the PCM with <code>player.appendAudio(track, samples)</code>: the audio track appears on its first chunk, its waveform grows as chunks arrive, and chunks are heard as soon as playback reaches them. The track area and the timeline grow smoothly and notes pop in. <b>Length</b>: when unknown, the view shows 0 → as far as the model has generated; when given (<code>minDuration</code>), the view stays fixed at that length. With “Play along” on, playback starts after a short buffer. Press play anytime, mute / solo work while generating, and when it finishes you can download the result.</p>
+          <p>Simulates a model streaming multi-instrument MIDI and audio into an empty song. Tracks appear as each instrument starts playing. You can press play, mute or solo while it generates.</p>
         </div>
         <div class="controls">
           <button class="pg-btn primary" id="gen-btn">Generate</button>
@@ -224,6 +229,39 @@ mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
 }</code></pre></details>
       </section>
 
+      <section id="how-to">
+        <div class="sec-head">
+          <h2><span class="num">?</span> How to use</h2>
+          <p>Every player above is a live widget: press ▶ to hear it (the soundfont downloads on the first play, and only one player plays at a time). Open “Code” under each demo to see how it was made, and <button class="linkish" data-open-shortcuts>Shortcuts</button> (or <kbd>?</kbd>) for the mouse &amp; keyboard controls. To add one to your own page:</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <strong>Install</strong>
+            <pre><code>npm install midicanvas</code></pre>
+          </li>
+          <li>
+            <strong>Add a container</strong>
+            <pre><code>&lt;div id="player"&gt;&lt;/div&gt;</code></pre>
+          </li>
+          <li>
+            <strong>Create a player</strong>
+            <pre><code>import { createMidiCanvas } from "midicanvas";
+
+createMidiCanvas("#player", {
+  midi: "song.mid",          // URL, ArrayBuffer, Blob or File
+  layout: "tracks",          // "pianoroll" | "tracks+pianoroll" | "falling"
+  audio: ["vocals.wav"],     // optional audio stems
+});</code></pre>
+          </li>
+        </ol>
+        <div class="howto-grid">
+          <div class="howto-card">
+            <h3>More</h3>
+            <p>Try your own <code>.mid</code> and audio files in the <a href="./playground.html">playground</a>: it has a control for every option and shows the code for what you changed. Full reference: <code>docs/API.md</code>, recipes: <code>docs/CUSTOMIZATION.md</code>, theming: <code>docs/THEMING.md</code>.</p>
+          </div>
+        </div>
+      </section>
+
       <a class="pg-cta" href="./playground.html">
         <span>
           <strong>Try it on your own files</strong>
@@ -236,6 +274,40 @@ mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
     <footer class="wrap foot">
       Rendering by <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a>. Default soundfont: GeneralUser GS by S. Christian Collins.
     </footer>
+    </div>
+    </div>
+
+    <dialog class="sc-dlg" id="shortcuts-dlg" aria-labelledby="sc-title">
+      <div class="sc-head">
+        <h2 id="sc-title">Shortcuts</h2>
+        <button class="pg-btn" data-close aria-label="Close">Close</button>
+      </div>
+      <div class="sc-body">
+        <div class="howto-card">
+          <h3>Mouse</h3>
+          <dl class="keys">
+            <dt>Click / drag ruler</dt><dd>Seek</dd>
+            <dt>⌘/ctrl + wheel</dt><dd>Zoom time (falling notes: fall speed)</dd>
+            <dt>shift + wheel, trackpad swipe</dt><dd>Scroll</dd>
+            <dt>⌥/alt + wheel</dt><dd>Key height (piano roll)</dd>
+            <dt>M / S on a track, legend chip</dt><dd>Mute / solo (⌥/alt-click = solo only this)</dd>
+            <dt>Click a key</dt><dd>Audition the note</dd>
+            <dt>Hover a note</dt><dd>Pitch, velocity, position, length</dd>
+            <dt>Click a track</dt><dd>Show it in the detail piano roll</dd>
+          </dl>
+        </div>
+        <div class="howto-card">
+          <h3>Keyboard <span>(click a player first)</span></h3>
+          <dl class="keys">
+            <dt><kbd>Space</kbd></dt><dd>Play / pause</dd>
+            <dt><kbd>Home</kbd></dt><dd>Back to start</dd>
+            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Jump 2 s</dd>
+            <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Zoom in / out</dd>
+            <dt><kbd>0</kbd></dt><dd>Fit the whole song</dd>
+          </dl>
+        </div>
+      </div>
+    </dialog>
 
     <script type="module" src="./main.ts"></script>
   </body>

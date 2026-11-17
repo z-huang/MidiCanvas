@@ -218,7 +218,7 @@ for (const s of samples) {
 const theme = setupThemeSwitch(all);
 if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
 
-// Highlight the section link for whatever is currently under the sticky bar.
+// Highlight the sidebar link for the section at the top of the viewport.
 {
   const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
   const sections = links.map((a) => document.querySelector<HTMLElement>(a.hash)!);
@@ -240,6 +240,22 @@ if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
   };
   window.addEventListener("scroll", update, { passive: true });
   update();
+}
+
+// Shortcuts dialog: sidebar button, "Shortcuts" links, or the ? key.
+{
+  const dlg = document.getElementById("shortcuts-dlg") as HTMLDialogElement;
+  const open = () => { if (!dlg.open) dlg.showModal(); };
+  document.getElementById("shortcuts-btn")!.addEventListener("click", open);
+  document.querySelectorAll("[data-open-shortcuts]").forEach((b) => b.addEventListener("click", open));
+  dlg.querySelector("[data-close]")!.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // backdrop
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) return;
+    e.preventDefault();
+    dlg.open ? dlg.close() : open();
+  });
 }
 
 highlightAll();
