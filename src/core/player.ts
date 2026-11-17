@@ -202,6 +202,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   private mixer = new Map<string, MixerState>();
   private _playing = false;
+  /** Paused because the OS suspended the audio context (resume when it runs again). */
+  private interrupted = false;
   private _pending = false;
   private position = 0; // paused position or start position of the current run
   private runStartCtx = 0;
@@ -352,6 +354,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Start / resume playback. Initialises the engine on first call (needs a user gesture). */
   async play(): Promise<void> {
+    this.interrupted = false;
     if (this._playing || this._pending) return;
     if (!this.tracks.length) return;
     this._pending = true;
@@ -378,6 +381,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Pause, keeping the position. */
   pause(): void {
+    this.interrupted = false;
     if (!this._playing && !this._pending) return;
     const t = this.currentTime;
     this._pending = false;
@@ -407,6 +411,19 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     else this.position = t;
     this.emit("seek", { time: t });
     this.emit("timeupdate", { time: t });
+  }
+
+  /**
+   * @internal Engine callback: the OS suspended the audio context (Dynamic Island / lock-screen pause, phone call,
+   * Siri…) or resumed it. Keep the clock in step with what is audible: pause, and play again when it resumes.
+   */
+  contextStateChanged(state: string): void {
+    if (state === "running") {
+      if (this.interrupted) void this.play();
+    } else if (this._playing) {
+      this.pause();
+      this.interrupted = true;
+    }
   }
 
   /** @internal Engine callback: another player took over. */

@@ -70,6 +70,11 @@ interface EngineEvents {
 export interface EngineClient {
   /** Called when another client takes over the engine. Must stop playback. */
   releaseEngine(): void;
+  /**
+   * Called when the AudioContext's state changes while this client owns the engine (e.g. iOS suspends it when
+   * the OS media controls / Dynamic Island pause, a phone call interrupts, or resumes it again).
+   */
+  contextStateChanged?(state: string): void;
 }
 
 /**
@@ -146,6 +151,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
     this.setStatus("loading", "Starting audio…");
     const ctx = this.options.audioContext ?? new AudioContext({ latencyHint: "interactive" });
     this.context = ctx;
+    ctx.addEventListener("statechange", () => this.owner?.contextStateChanged?.(ctx.state));
     // resume synchronously within the gesture where possible
     if (ctx.state === "suspended") void ctx.resume();
     unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
@@ -242,6 +248,8 @@ export class AudioEngine extends Emitter<EngineEvents> {
   now(): number {
     const ctx = this.context;
     if (!ctx) return 0;
+    // suspended / interrupted: the clock is frozen, don't extrapolate with wall time
+    if (ctx.state !== "running") return ctx.currentTime;
     const ts = ctx.getOutputTimestamp?.();
     if (ts && ts.contextTime !== undefined && ts.performanceTime !== undefined && ts.contextTime > 0) {
       return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
