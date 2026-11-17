@@ -44,7 +44,8 @@ export interface TransportConfig {
   items?: (TransportItem | HTMLElement)[];
   /**
    * `"corner"`: in the cell above the track headers, left of the ruler. Falls back to `"top"` when that cell
-   * is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts.
+   * is hidden (`showRuler: false`, `headerWidth: 0`) or squeezed under 200 px by `tracks.maxHeaderFraction` (e.g. on
+   * phones), and in the "pianoroll" / "falling" layouts.
    * `"top"`: its own full-width row above the views (room for more items).
    * Default "corner".
    */
@@ -98,6 +99,11 @@ export interface MidiCanvasOptions extends PlayerSource {
   /** Show rulers. Default true. "falling" has no ruler: `false` only hides the bar numbers on its grid lines. */
   showRuler?: boolean;
   wheelZoom?: "modifier" | "always" | "off";
+  /**
+   * Touch gestures on timelines: drag pans (with momentum), pinch zooms, tap seeks, drag on the ruler scrubs.
+   * Ignored by "falling". Default true. See {@link BaseViewOptions.touchGestures}.
+   */
+  touchGestures?: boolean;
   /**
    * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit (when the widget has focus). Default true.
    * In "falling", +/- change the fall speed and 0 does nothing.
@@ -199,6 +205,7 @@ export class MidiCanvas {
       gridSubdivision: options.gridSubdivision,
       showRuler: options.showRuler,
       wheelZoom: options.wheelZoom,
+      touchGestures: options.touchGestures,
       noteAnimation: options.noteAnimation,
       trackAnimation: options.trackAnimation,
     };
@@ -270,6 +277,12 @@ export class MidiCanvas {
     }
 
     this.placeTransport();
+    if (this.arrangement) {
+      // the header (and so the corner) shrinks in narrow containers: move the transport out when it can't fit
+      const ro = new ResizeObserver(() => requestAnimationFrame(() => this.placeTransport()));
+      ro.observe(this.root);
+      this.unsubs.push(() => ro.disconnect());
+    }
     if (options.keyboardShortcuts !== false) this.bindKeys();
     const onLoaded = () => {
       if (this.arrangement && !this.arrangement.selectedTrack) {
@@ -376,7 +389,8 @@ export class MidiCanvas {
 
   /** The arrangement's corner cell is on screen (needs the ruler row and track headers). */
   private get cornerVisible(): boolean {
-    return !!this.arrangement && this.showRuler && this.arrangement.headerWidth > 0;
+    const a = this.arrangement;
+    return !!a && this.showRuler && a.headerWidth > 0 && !(a.headerCapped && a.headerWidth < 200);
   }
 
   /** The arrangement corner shows the song title, so the detail crumb leaves it out. */

@@ -185,7 +185,7 @@ export class PianoRollView extends BaseView {
     this.legend = h("div", { class: "mc-legend" });
     // delegated: chips are re-created on every mixer change
     this.legend.addEventListener("pointerover", (ev) => {
-      if (!this.opts.legendHoverHighlight) return;
+      if (!this.opts.legendHoverHighlight || ev.pointerType === "touch") return;
       const chip = (ev.target as HTMLElement).closest<HTMLElement>(".mc-chip");
       this.highlightTrack(chip?.dataset.trackId ?? null);
     });
@@ -201,7 +201,23 @@ export class PianoRollView extends BaseView {
     this.root.append(top, this.body, this.legend, this.playheadClip);
 
     this.bindTimeline(this.rulerWrap, { scrub: true });
-    this.bindTimeline(this.gridWrap);
+    this.bindTimeline(this.gridWrap, {
+      panY: (dy) => {
+        const maxScroll = Math.max(0, this.rowCount * this.rowH - this.bodyH);
+        const next = Math.max(0, Math.min(maxScroll, this.scrollY + dy));
+        if (next === this.scrollY) return false;
+        this.scrollY = next;
+        this.invalidate();
+        return true;
+      },
+      // touch has no hover: a tap on a note shows its tooltip for a moment
+      onTap: (ev) => {
+        if (this.opts.tooltip === false) return;
+        this.hover(ev);
+        clearTimeout(this.tipTimer);
+        this.tipTimer = setTimeout(this.hideTooltip, 2500);
+      },
+    });
     // vertical scroll / zoom
     const onWheel = (ev: WheelEvent) => {
       if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
@@ -234,8 +250,8 @@ export class PianoRollView extends BaseView {
       setTimeout(() => this.drawFrame(this.player.currentTime), 260);
     });
     if (this.opts.tooltip !== false) {
-      this.gridWrap.addEventListener("pointermove", (ev) => this.hover(ev));
-      this.gridWrap.addEventListener("pointerleave", () => (this.tooltipEl.style.display = "none"));
+      this.gridWrap.addEventListener("pointermove", (ev) => ev.pointerType !== "touch" && this.hover(ev));
+      this.gridWrap.addEventListener("pointerleave", (ev) => ev.pointerType !== "touch" && (this.tooltipEl.style.display = "none"));
       // fixed positioning would leave it floating if the page scrolls under a stationary cursor
       window.addEventListener("scroll", this.hideTooltip, { passive: true, capture: true });
       this.subs.push(() => window.removeEventListener("scroll", this.hideTooltip, true));
@@ -243,6 +259,7 @@ export class PianoRollView extends BaseView {
   }
 
   private flashKey: { pitch: number; until: number } | null = null;
+  private tipTimer?: ReturnType<typeof setTimeout>;
   private hideTooltip = () => {
     if (this.tooltipEl) this.tooltipEl.style.display = "none";
   };
@@ -454,6 +471,8 @@ export class PianoRollView extends BaseView {
     if (this.opts.noteHeight === undefined && this.rowH > fit && fit >= (this.opts.minNoteHeight ?? 5)) this.rowH = fit;
     const maxScroll = Math.max(0, keys * this.rowH - this.bodyH);
     if (this.scrollY > maxScroll) this.scrollY = maxScroll;
+    // touch: drag scrolls the pitch rows only when they overflow; otherwise vertical swipes scroll the page
+    if (this.opts.touchGestures !== false) this.gridWrap.style.touchAction = maxScroll > 0 ? "none" : "pan-y";
     this.notesCanvas.resize(w, this.bodyH);
     this.overlay.resize(w, this.bodyH);
     this.keys.resize(this.kw, this.bodyH);

@@ -57,6 +57,11 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   minHeaderWidth?: number;
   /** Max width when dragging the header edge. Default 480. */
   maxHeaderWidth?: number;
+  /**
+   * The header never takes more than this fraction of the widget's width (but at least 80 px), so the timeline
+   * stays usable on phones and in narrow containers. 1 = no cap. Default 0.4.
+   */
+  maxHeaderFraction?: number;
   /** Below this header width, hide the mixer (volume + pan); name, instrument and M/S remain. 0 = never. Default 210. */
   narrowHeaderWidth?: number;
   /** Called while the header is resized by dragging. */
@@ -173,7 +178,28 @@ export class ArrangementView extends BaseView {
 
   /** Current header width in px (0 = headers hidden). */
   get headerWidth(): number {
-    return this.opts.headerWidth ?? 260;
+    const w = this.opts.headerWidth ?? 260;
+    const f = this.opts.maxHeaderFraction ?? 0.4;
+    if (!w || !this.rootWidth || f >= 1) return w;
+    return Math.round(Math.min(w, Math.max(80, this.rootWidth * f)));
+  }
+  /** True when the header is narrower than `headerWidth` because of `maxHeaderFraction`. */
+  get headerCapped(): boolean {
+    return this.headerWidth < (this.opts.headerWidth ?? 260);
+  }
+  private rootWidth = 0;
+  private appliedHeaderWidth = -1;
+
+  /** Push the (effective) header width to the DOM. */
+  private applyHeaderWidth(): void {
+    const w = this.headerWidth;
+    if (w === this.appliedHeaderWidth) return;
+    this.appliedHeaderWidth = w;
+    this.cornerEl.style.width = w + "px";
+    for (const r of this.rows) r.header.style.width = w + "px";
+    this.body.querySelectorAll<HTMLElement>(".mc-empty-row > .mc-header").forEach((el) => (el.style.width = w + "px"));
+    this.playheadClip.style.left = w + "px";
+    this.syncResizer();
   }
 
   private buildChrome() {
@@ -233,11 +259,7 @@ export class ArrangementView extends BaseView {
     const w = Math.round(Math.max(min, Math.min(max, width)));
     if (w === this.headerWidth) return;
     this.opts.headerWidth = w;
-    this.cornerEl.style.width = w + "px";
-    for (const r of this.rows) r.header.style.width = w + "px";
-    this.body.querySelectorAll<HTMLElement>(".mc-empty-row > .mc-header").forEach((el) => (el.style.width = w + "px"));
-    this.playheadClip.style.left = w + "px";
-    this.syncResizer();
+    this.applyHeaderWidth();
     this.relayout();
     this.opts.onHeaderResize?.(w);
   }
@@ -453,6 +475,8 @@ export class ArrangementView extends BaseView {
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
     this.top.style.height = rh + "px";
     this.top.style.display = rh ? "" : "none";
+    this.rootWidth = this.root.clientWidth;
+    this.applyHeaderWidth();
     const width = this.rulerWrap.clientWidth || this.root.clientWidth - this.headerWidth;
     this.ownContentWidth = width;
     this.viewport.reportWidth(this, width);
@@ -768,9 +792,11 @@ function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void,
     const up = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   });
   el.addEventListener("dblclick", reset);
 }

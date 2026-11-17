@@ -62,6 +62,7 @@ Layout and behaviour:
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
+| `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). `false` = touches behave like a mouse. Ignored by `falling`. |
 | `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -112,6 +113,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
 | streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
+| `touchGestures` | ✅ | ✅ | ✅ | – |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `tracks: {…}` | ✅ | – | ✅ ⁵ | – |
 | `pianoRoll: {…}` | – | ✅ | ⚠️ ⁶ | – |
@@ -133,7 +135,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
    Use `detailMode` / `arrangement.select(id)` instead. `pianoRoll.topBar` replaces the built-in Selected / All tracks bar.
    `pianoRoll.height` defaults to 320 here (380 in `pianoroll`).
 
-View-level options that `falling` ignores: `clickToSeek`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
+View-level options that `falling` ignores: `clickToSeek`, `touchGestures`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
 line, and seeking is done with the wheel or the transport).
 
 `mc.updateViews(patch)` forwards the patch to every view the layout has, under the same rules.
@@ -405,7 +407,8 @@ AudioEngine.configureShared({
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
 | `resizableHeader` | `boolean` | `false` | Drag the header column's right edge to resize; double-click resets. |
 | `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
-| `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); name, instrument and M/S stay. `0` = never. |
+| `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiCanvas`, a corner transport moves to its own row when this squeezes the header under 200 px. |
+| `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); the name gets the first line, instrument and M/S share the second. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
 | `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
@@ -530,6 +533,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `rulerHeight` | `34` | Ignored by `FallingNotesView` (no ruler row). |
 | `clickToSeek` | `true` | Click/drag the ruler; click lanes. Ignored by `FallingNotesView`. |
 | `wheelZoom` | `"modifier"` | |
+| `touchGestures` | `true` | Drag pans (momentum), pinch zooms, tap seeks, ruler drag scrubs; vertical swipes scroll the page. Ignored by `FallingNotesView`. |
 | `follow` | `"anchor"` | Used only when the view creates its own viewport. Ignored by `FallingNotesView`. |
 | `followAnchor` | `0.25` | Same condition. Ignored by `FallingNotesView`. |
 | `showPlayhead` | `true` | Ignored by `FallingNotesView` (the keyboard edge is the playhead). |

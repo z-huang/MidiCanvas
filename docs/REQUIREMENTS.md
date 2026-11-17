@@ -53,6 +53,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Transport tempo display** (`"tempo"` item) from the MIDI tempo map or the given beat grid (`transport: { tempoSource: "auto" | "midi" | "beats" }`); transport in the header corner or its own row (`transport.position`)
 - ✅ **Custom track colors**: `trackColors` (array / map by id or name), `trackOverrides`, `trackColor` function, palette, in-UI color picker (popover at the click position), `setTrackColor()` at runtime
 - ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (anchor / page / center / off)
+- ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`); arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner and scrolls sideways when crowded; bigger hit targets and no sticky hover on coarse pointers
 - ✅ Dark / light theme, all tokens overridable, CSS variables
 - ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0)
 
@@ -69,6 +70,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 |---|---|
 | 2026-11-16 | Initial version: engine, player, layouts 1–3 + tracks/detail, theming, docs, demo |
 | 2026-11-16 | Grid toggle at widget level; custom beat/downbeat grids; custom track colors (`trackColors`, color picker, `setTrackColor`) |
+| 2026-11-17 | Mobile / touch: `touchGestures`, `maxHeaderFraction`, narrow header layout, scrollable transport, coarse-pointer CSS |
 | 2026-11-17 | Shared beat source (`beatSource`, `setBeatSource`): grid, bar.beat, tempo and metronome follow one source |
 | 2026-11-17 | Metronome (`MetronomeOptions`, `setMetronome`, `"metronome"` transport item, export option) |
 | 2026-11-17 | `"falling"` layout: Synthesia-style falling notes (`FallingNotesView`) |

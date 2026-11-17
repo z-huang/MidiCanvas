@@ -31,6 +31,13 @@ export interface BaseViewOptions {
   /** Click/drag on the ruler or empty lane area to seek. Default true. */
   clickToSeek?: boolean;
   /**
+   * Touch gestures on timelines: one-finger horizontal drag pans (with momentum), two-finger pinch zooms, tap
+   * seeks; dragging on the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch
+   * rows first when they overflow). `false` = touches act like a mouse (touch-down seeks). Ignored by
+   * `FallingNotesView`. Default true.
+   */
+  touchGestures?: boolean;
+  /**
    * Mouse-wheel behaviour: `"modifier"` (default) = ctrl/⌘+wheel zooms, shift+wheel / trackpad
    * horizontal swipe scrolls; `"always"` = plain wheel zooms; `"off"` = no wheel handling.
    */
@@ -295,8 +302,14 @@ export abstract class BaseView {
   /**
    * Attach wheel zoom/scroll + click-to-seek to an element whose left edge is time `scrollTime`.
    * `onClickEmpty` receives the time (return true to suppress seeking).
+   *
+   * Touch (see {@link bindTouch}): one-finger horizontal drag pans (with momentum), two-finger pinch zooms, a tap
+   * seeks / clicks. On a `scrub` element (the ruler) a one-finger drag scrubs the playhead instead of panning.
    */
-  protected bindTimeline(el: HTMLElement, options: { seek?: boolean; scrub?: boolean; onClick?: (time: number, ev: PointerEvent) => boolean | void } = {}): void {
+  protected bindTimeline(
+    el: HTMLElement,
+    options: { seek?: boolean; scrub?: boolean; onClick?: (time: number, ev: PointerEvent) => boolean | void; onTap?: (ev: PointerEvent) => void; panY?: (dy: number) => boolean } = {},
+  ): void {
     const mode = this.opts.wheelZoom ?? "modifier";
     if (mode !== "off") {
       el.addEventListener(
@@ -320,15 +333,29 @@ export abstract class BaseView {
         { passive: false },
       );
     }
-    if (options.seek === false || this.opts.clickToSeek === false) {
+    const seek = options.seek !== false && this.opts.clickToSeek !== false;
+    if (this.opts.touchGestures !== false) {
+      this.bindTouch(el, {
+        scrub: seek && options.scrub ? (x) => this.player.seek(this.viewport.xToTime(x)) : undefined,
+        panY: options.panY,
+        onTap: (ev) => {
+          const t = this.viewport.xToTime(ev.clientX - el.getBoundingClientRect().left);
+          options.onTap?.(ev);
+          if (options.onClick?.(t, ev) === true || !seek) return;
+          this.player.seek(t);
+        },
+      });
+    }
+    if (!seek) {
       if (options.onClick) el.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "touch" && this.opts.touchGestures !== false) return;
         const rect = el.getBoundingClientRect();
         options.onClick!(this.viewport.xToTime(ev.clientX - rect.left), ev);
       });
       return;
     }
     el.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0) return;
+      if (ev.button !== 0 || (ev.pointerType === "touch" && this.opts.touchGestures !== false)) return;
       const rect = el.getBoundingClientRect();
       const t = this.viewport.xToTime(ev.clientX - rect.left);
       if (options.onClick?.(t, ev) === true) return;
@@ -339,10 +366,126 @@ export abstract class BaseView {
       const up = () => {
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
       };
       el.addEventListener("pointermove", move);
       el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
     });
+  }
+
+  /**
+   * Touch gestures on a timeline element: tap, one-finger pan (horizontal; vertical too if `panY` is given and
+   * returns true while it can scroll) with momentum, or one-finger scrub (`scrub`), and two-finger pinch zoom.
+   * Without `panY` the element keeps native vertical page scrolling (`touch-action: pan-y`).
+   */
+  protected bindTouch(
+    el: HTMLElement,
+    o: { onTap?: (ev: PointerEvent) => void; scrub?: (x: number) => void; panY?: (dy: number) => boolean },
+  ): void {
+    el.style.touchAction = o.panY || o.scrub ? "none" : "pan-y";
+    const vp = this.viewport;
+    const pts = new Map<number, { x: number; y: number }>();
+    let moved = false;
+    let pinch: { dist: number; mid: number } | null = null;
+    let samples: { t: number; x: number }[] = [];
+    let fling = 0;
+    let caught = false; // this touch stopped a fling: not a tap
+    const stopFling = () => {
+      caught = fling !== 0;
+      if (fling) cancelAnimationFrame(fling);
+      fling = 0;
+    };
+    const left = () => el.getBoundingClientRect().left;
+    const pinchState = () => {
+      const [a, b] = [...pts.values()];
+      return { dist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mid: (a.x + b.x) / 2 - left() };
+    };
+    const end = (ev: PointerEvent) => {
+      if (!pts.has(ev.pointerId)) return;
+      pts.delete(ev.pointerId);
+      if (pts.size === 1) {
+        // pinch → one finger: continue as a pan from here, never a tap
+        pinch = null;
+        moved = true;
+        samples = [];
+        return;
+      }
+      if (pts.size) return;
+      vp.interacting = false;
+      if (ev.type === "pointercancel") return;
+      if (!moved && !pinch) {
+        if (!caught) o.onTap?.(ev);
+        return;
+      }
+      if (o.scrub || pinch) return;
+      // momentum: velocity over the last ~80 ms
+      const now = performance.now();
+      const recent = samples.filter((s) => now - s.t < 80);
+      if (recent.length < 2) return;
+      const dt = recent[recent.length - 1].t - recent[0].t;
+      let v = dt > 0 ? (recent[recent.length - 1].x - recent[0].x) / dt : 0; // px/ms
+      if (Math.abs(v) < 0.15) return;
+      let last = now;
+      const step = () => {
+        const t = performance.now();
+        const d = t - last;
+        last = t;
+        const before = vp.scrollTime;
+        vp.scrollBy(-v * d);
+        v *= Math.pow(0.995, d);
+        fling = Math.abs(v) > 0.02 && vp.scrollTime !== before ? requestAnimationFrame(step) : 0;
+      };
+      fling = requestAnimationFrame(step);
+    };
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType !== "touch") return;
+      stopFling();
+      if (pts.size >= 2) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      el.setPointerCapture(ev.pointerId);
+      vp.interacting = true;
+      if (pts.size === 1) {
+        moved = false;
+        pinch = null;
+        samples = [{ t: performance.now(), x: ev.clientX }];
+        if (o.scrub) {
+          moved = true; // the ruler seeks on touch-down, like with a mouse
+          o.scrub(ev.clientX - left());
+        }
+      } else pinch = pinchState();
+    });
+    el.addEventListener("pointermove", (ev) => {
+      const p = pts.get(ev.pointerId);
+      if (!p) return;
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y;
+      if (pinch && pts.size === 2) {
+        p.x = ev.clientX;
+        p.y = ev.clientY;
+        const next = pinchState();
+        // zoom about the previous midpoint, then follow the midpoint as it moves
+        vp.zoom(next.dist / pinch.dist, vp.xToTime(pinch.mid));
+        vp.scrollBy(pinch.mid - next.mid);
+        pinch = next;
+        return;
+      }
+      if (!moved && Math.hypot(dx, dy) < 8) return;
+      moved = true;
+      p.x = ev.clientX;
+      p.y = ev.clientY;
+      if (o.scrub) {
+        o.scrub(ev.clientX - left());
+        return;
+      }
+      vp.scrollBy(-dx);
+      o.panY?.(-dy);
+      const now = performance.now();
+      samples.push({ t: now, x: ev.clientX });
+      if (samples.length > 8) samples.shift();
+    });
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    this.subs.push(stopFling);
   }
 
   /** Remove DOM and listeners. */

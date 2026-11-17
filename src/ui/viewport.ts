@@ -42,6 +42,8 @@ export class Viewport extends Emitter<{ change: void }> {
   followAnchor: number;
   /** See {@link ViewportOptions.followCatchUp} (mutable). */
   followCatchUp: number;
+  /** True while the user is touching / dragging a timeline; following the playhead is paused meanwhile. */
+  interacting = false;
   readonly maxPxPerSecond: number;
   readonly tailPadding: number;
   private fitted = true; // a fresh viewport shows the whole (empty) timeline
@@ -256,7 +258,7 @@ export class Viewport extends Emitter<{ change: void }> {
   /** Keep `time` visible according to {@link follow}. Returns true if the view moved. */
   followTime(time: number): boolean {
     // fitted (or easing toward fit): the whole timeline is the view, nothing to follow
-    if (this.follow === "off" || !this.width || this.fitted) return false;
+    if (this.follow === "off" || !this.width || this.fitted || this.interacting) return false;
     const visible = this.width / this.pxPerSecond;
     if (visible >= this.duration + this.tailPadding - 1e-6) return false;
     const prev = this.scrollTime;
