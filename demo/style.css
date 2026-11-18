@@ -90,6 +90,11 @@ details.code pre { background: var(--card); border: 1px solid var(--line); borde
 .steps li:last-child { grid-column: span 2; }
 .steps strong::before { content: counter(step) ". "; color: var(--dim); font-weight: 400; }
 .steps pre { margin: 8px 0 0; overflow: auto; font-size: 12.5px; line-height: 1.6; }
+.steps .step-note { margin: 8px 0 0; color: var(--dim); font-size: 12.5px; }
+.steps-stack { grid-template-columns: 1fr; }
+.steps-stack li:last-child { grid-column: auto; }
+.howto-sub { margin-top: 24px; }
+.howto-sub h3 { font-size: 15px; margin: 0 0 4px; }
 .howto-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; }
 .howto-card h3 { font-size: 14px; margin: 0 0 8px; }
 .howto-card h3 span { color: var(--dim); font-weight: 400; font-size: 12.5px; }

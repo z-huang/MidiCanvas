@@ -2,6 +2,7 @@
 
 Everything is exported from `midicanvas` (`src/index.ts`). All options are optional unless marked **required**.
 Types are fully declared in TypeScript; your editor shows the same docs on hover.
+Without a bundler, import the same API from `dist/standalone/midicanvas.standalone.js` (all dependencies bundled, see the README).
 
 - [createMidiCanvas / MidiCanvas](#createmidicanvas--midicanvas)
   - [Options by layout](#options-by-layout) (what is ignored where)

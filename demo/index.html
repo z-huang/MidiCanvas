@@ -308,6 +308,32 @@ createMidiCanvas("#player", {
 });</code></pre>
           </li>
         </ol>
+
+        <div class="sec-head howto-sub" id="standalone">
+          <h3>Without a bundler (static pages)</h3>
+          <p>
+            The standalone build has every dependency bundled, so a plain <code>&lt;script type="module"&gt;</code> works
+            without npm and without an import map.
+          </p>
+        </div>
+        <ol class="steps steps-stack">
+          <li>
+            <strong>Copy the folder next to your page</strong>
+            <pre><code>npm run build:standalone
+cp -r dist/standalone my-site/midicanvas</code></pre>
+            <p class="step-note">Copy the whole folder: the audio processor and the MP3 encoder load from next to the main file.</p>
+          </li>
+          <li>
+            <strong>Create a player</strong>
+            <pre><code>&lt;!-- my-site/index.html --&gt;
+&lt;div id="player" style="height: 400px"&gt;&lt;/div&gt;
+&lt;script type="module"&gt;
+  import { createMidiCanvas } from "./midicanvas/midicanvas.standalone.js";
+  createMidiCanvas("#player", { midi: "song.mid", layout: "tracks" });
+&lt;/script&gt;</code></pre>
+            <p class="step-note">Serve it over HTTP (any static host); <code>file://</code> pages cannot load ES modules.</p>
+          </li>
+        </ol>
       </section>
 
       <a class="pg-cta" href="./playground.html">

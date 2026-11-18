@@ -85,3 +85,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-17 | `"falling"` layout: Synthesia-style falling notes (`FallingNotesView`) |
 | 2026-11-17 | Streaming audio (`appendAudio`, `addAudioTrack`, `audio` event) + audio stem in the "Live generation" demo |
 | 2026-11-17 | Streaming notes API (`notes` source, `addTrack`, `appendNotes`, live scheduler, note / track animations) + "Live generation" demo |
+| 2026-11-18 | Standalone build (`dist/standalone/`, `npm run build:standalone`): dependencies bundled, no bare imports, usable from a plain `<script type="module">` (static pages) |

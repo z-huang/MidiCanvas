@@ -48,6 +48,24 @@ npm run build          # library → dist/ (ESM + .d.ts)
 npm run gen:demo-media # regenerate demo MIDI/WAV files
 ```
 
+## Without a bundler (static pages)
+
+`npm run build` also writes `dist/standalone/`: the same API with every dependency bundled and no bare imports, so a
+plain `<script type="module">` works without npm and without an import map. Copy the **whole folder** next to your page
+(the AudioWorklet processor and the MP3 encoder are lazy chunks loaded from next to `midicanvas.standalone.js`):
+
+```html
+<!-- my-site/index.html, with dist/standalone copied to my-site/midicanvas -->
+<div id="player" style="height: 400px"></div>
+<script type="module">
+  import { createMidiCanvas } from "./midicanvas/midicanvas.standalone.js";
+  createMidiCanvas("#player", { midi: "song.mid", layout: "tracks" });
+</script>
+```
+
+Serve it over HTTP (any static host); `file://` pages cannot load ES modules. To build only this folder:
+`npm run build:standalone`.
+
 ## Key features
 
 - **Realtime synthesis** with SpessaSynth (SF2/SF3/DLS). Default soundfont: GeneralUser GS from a CDN; override with `AudioEngine.configureShared({ soundFont })`.
