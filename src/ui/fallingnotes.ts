@@ -107,6 +107,11 @@ export class FallingNotesView extends BaseView {
     this.root.append(this.body, this.legend);
 
     if ((this.opts.wheelZoom ?? "modifier") !== "off") {
+      let wheelScrub: ReturnType<typeof setTimeout> | 0 = 0;
+      this.subs.push(() => {
+        if (wheelScrub) this.player.endScrub();
+        clearTimeout(wheelScrub);
+      });
       this.area.addEventListener("wheel", (ev) => {
         const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
         if (ev.ctrlKey || ev.metaKey || this.opts.wheelZoom === "always") {
@@ -116,6 +121,13 @@ export class FallingNotesView extends BaseView {
         }
         if (Math.abs(dy) <= Math.abs(ev.deltaX) || !this.player.duration) return;
         ev.preventDefault();
+        // hold playback while the wheel keeps turning (no restart per tick); resume shortly after it stops
+        if (!wheelScrub) this.player.beginScrub();
+        clearTimeout(wheelScrub);
+        wheelScrub = setTimeout(() => {
+          wheelScrub = 0;
+          this.player.endScrub();
+        }, 200);
         // wheel down = notes move down = time advances
         this.player.seek(this.player.currentTime + (dy / Math.max(1, this.areaH)) * this.lookahead);
       }, { passive: false });
@@ -150,7 +162,17 @@ export class FallingNotesView extends BaseView {
       const [a, b] = [ts[0], ts[1]];
       return { y: (a.clientY + b.clientY) / 2, dist: Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) };
     };
-    const reset = (ev: TouchEvent) => (last = state(ev.touches));
+    let scrubbing = false;
+    const scrubEnd = () => {
+      if (!scrubbing) return;
+      scrubbing = false;
+      this.player.endScrub();
+    };
+    this.subs.push(scrubEnd);
+    const reset = (ev: TouchEvent) => {
+      last = state(ev.touches);
+      if (!last) scrubEnd();
+    };
     area.addEventListener("touchstart", reset, { passive: true });
     area.addEventListener("touchend", reset, { passive: true });
     area.addEventListener("touchcancel", reset, { passive: true });
@@ -164,6 +186,10 @@ export class FallingNotesView extends BaseView {
           return;
         }
         ev.preventDefault();
+        if (!scrubbing) {
+          scrubbing = true;
+          this.player.beginScrub();
+        }
         if (s.dist && last.dist) this.zoom(s.dist / last.dist);
         const dy = s.y - last.y; // fingers down = notes move down = time advances
         if (dy && this.player.duration) this.player.seek(Math.max(0, this.player.currentTime + (dy / Math.max(1, this.areaH)) * this.lookahead));

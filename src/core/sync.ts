@@ -12,6 +12,7 @@ const playerOf = (t: SyncTarget): Player => ("player" in t ? t.player : t);
  * - Seeking any member seeks all of them.
  * - While one member plays, the paused members mirror its clock: their playheads, transports and views move along
  *   (views follow and glow sounding notes, see {@link Player.following}).
+ * - Scrubbing (dragging the playhead of) any member holds the playing one silent until the drag ends.
  * - Pressing play on another member hands playback over at the current position: with the shared
  *   {@link AudioEngine} only one player sounds at a time, so the one that was playing pauses and follows.
  *
@@ -21,6 +22,8 @@ export class TimeSync {
   private readonly subs = new Map<Player, Unsubscribe[]>();
   /** Re-entrancy guard: events caused by our own seeks / mirrors are not relayed again. */
   private busy = false;
+  /** Members held by another member's scrub (released when it ends, or when either is removed). */
+  private held = new Set<Player>();
 
   constructor(targets: Iterable<SyncTarget> = []) {
     for (const t of targets) this.add(t);
@@ -44,6 +47,16 @@ export class TimeSync {
         if (!this.leader()) this.relay(p, (q) => q.mirrorTime(p.currentTime, false));
       }),
       p.on("seek", ({ time }) => this.relay(p, (q) => q.seek(time))),
+      // a drag on one member holds the playing one too, so its seeks don't restart the sound on every move
+      p.on("scrub", ({ active }) => {
+        if (this.busy) return;
+        if (active) this.relay(p, (q) => {
+          if (this.held.has(q)) return;
+          this.held.add(q);
+          q.beginScrub();
+        });
+        else this.releaseHeld();
+      }),
     ]);
     if (ref && !p.playing) this.guard(() => p.mirrorTime(ref.currentTime, ref.playing));
   }
@@ -55,6 +68,8 @@ export class TimeSync {
     if (!offs) return;
     for (const off of offs) off();
     this.subs.delete(p);
+    if (this.held.delete(p)) p.endScrub();
+    else if (p.scrubbing) this.releaseHeld();
     if (p.following) p.mirrorTime(p.currentTime, false);
   }
 
@@ -67,6 +82,12 @@ export class TimeSync {
   leader(): Player | null {
     for (const p of this.subs.keys()) if (p.playing) return p;
     return null;
+  }
+
+  private releaseHeld() {
+    const held = [...this.held];
+    this.held.clear();
+    this.guard(() => held.forEach((q) => q.endScrub()));
   }
 
   private relay(from: Player, fn: (q: Player) => void) {

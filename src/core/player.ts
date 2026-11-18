@@ -167,6 +167,8 @@ export interface PlayerEvents {
   pause: void;
   /** User seek or programmatic `seek()`. */
   seek: { time: number };
+  /** A scrub started (`active: true`) or ended ({@link Player.beginScrub} / {@link Player.endScrub}). */
+  scrub: { active: boolean };
   /** Fired every animation frame while playing. */
   timeupdate: { time: number };
   ended: void;
@@ -239,6 +241,10 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Paused because the OS suspended the audio context (resume when it runs again). */
   private interrupted = false;
   private _pending = false;
+  /** Nesting depth of {@link beginScrub} / {@link endScrub}. */
+  private scrubDepth = 0;
+  /** Playback was paused for a scrub (or play was pressed during one): resume when it ends. */
+  private scrubResume = false;
   /** Mirroring a linked player's running clock ({@link syncTime}). */
   private _following = false;
   private position = 0; // paused position or start position of the current run
@@ -310,7 +316,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** True while playing (or about to: while the engine loads, or while {@link buffering}). */
   get playing(): boolean {
-    return this._playing || this._pending || this._buffering;
+    return this._playing || this._pending || this._buffering || this.scrubResume;
   }
 
   /** True while playback waits for audio at the playhead to load (see {@link PlayerSource.progressiveAudio}). */
@@ -452,6 +458,14 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Start / resume playback. Initialises the engine on first call (needs a user gesture). */
   async play(): Promise<void> {
     this.interrupted = false;
+    if (this.scrubDepth) {
+      // resume once the scrub ends
+      if (!this.scrubResume && this.tracks.length) {
+        this.scrubResume = true;
+        this.emit("play", undefined);
+      }
+      return;
+    }
     if (this._playing || this._pending) return;
     if (!this.tracks.length) return;
     this._following = false;
@@ -483,6 +497,13 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   /** Pause, keeping the position. */
   pause(): void {
     this.interrupted = false;
+    if (this.scrubResume) {
+      this.scrubResume = false;
+      if (!this._playing && !this._pending && !this._buffering) {
+        this.emit("pause", undefined);
+        return;
+      }
+    }
     if (!this._playing && !this._pending && !this._buffering) return;
     const t = this.currentTime;
     this._pending = false;
@@ -504,6 +525,34 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   stop(): void {
     this.pause();
     this.seek(0);
+  }
+
+  /**
+   * Start a scrub (e.g. dragging the playhead): playback is held silent so the repeated {@link seek}s don't
+   * restart the synthesizer and audio over and over (clicks and pops), and resumes at {@link endScrub}.
+   * `playing` stays true meanwhile. Calls nest.
+   */
+  beginScrub(): void {
+    if (this.scrubDepth++) return;
+    const resume = this._playing || this._pending || this._buffering;
+    if (resume) this.pause();
+    this.scrubResume = resume;
+    this.emit("scrub", { active: true });
+  }
+
+  /** End a scrub started with {@link beginScrub}; playback resumes at the new position if it was playing. */
+  endScrub(): void {
+    if (!this.scrubDepth || --this.scrubDepth) return;
+    if (this.scrubResume) {
+      this.scrubResume = false;
+      void this.play();
+    }
+    this.emit("scrub", { active: false });
+  }
+
+  /** True between {@link beginScrub} and {@link endScrub}. */
+  get scrubbing(): boolean {
+    return this.scrubDepth > 0;
   }
 
   /** Jump to a time in seconds. */

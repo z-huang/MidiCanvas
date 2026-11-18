@@ -194,6 +194,7 @@ player.on("timeupdate", ({ time }) => …);
 | `load(source: PlayerSource): Promise<void>` | Load/replace content. |
 | `play(): Promise<void>` | Start (initialises the engine on first call). |
 | `pause()`, `stop()`, `toggle()`, `seek(seconds)` | Transport. |
+| `beginScrub()`, `endScrub()`, `scrubbing` | Hold playback silent while dragging the playhead (repeated `seek`s don't restart the sound → no clicks); resumes at `endScrub()` if it was playing. `playing` stays true meanwhile. The ruler drag and the falling-notes wheel / touch scrub use it. |
 | `currentTime: number` | Position in seconds (smoothed, latency-compensated). |
 | `duration: number` | Max of MIDI end and audio ends. |
 | `playing: boolean` | True while playing, starting, or buffering. |
@@ -241,6 +242,7 @@ player.on("timeupdate", ({ time }) => …);
 | `play`, `pause`, `ended` | – |
 | `seek` | `{ time }` |
 | `timeupdate` | `{ time }` (every animation frame while playing, and on seek) |
+| `scrub` | `{ active }` (a scrub started / ended, see `beginScrub`) |
 | `mixer` | `{ trackId, state }` |
 | `trackchange` | `{ trackId }` (color changed) |
 | `grid` | `{ beatGrid, beatSource }` (beat grid or beat source changed) |
@@ -433,6 +435,7 @@ const sync = syncTime(gen, gt);
 ```
 
 - **Seek** any member (click, ruler drag, keys, `seek()`) → all members seek.
+- **Scrub** any member (ruler drag) → the playing member is held silent until the drag ends, then resumes.
 - **Play** one → the paused members mirror its clock: their playheads, time displays and views move along
   (`player.following` is true; views follow and glow sounding notes).
 - **Play another** → playback hands over at the current position. With the shared `AudioEngine` only one player

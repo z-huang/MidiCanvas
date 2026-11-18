@@ -367,11 +367,13 @@ export abstract class BaseView {
       const rect = el.getBoundingClientRect();
       const t = this.viewport.xToTime(ev.clientX - rect.left);
       if (options.onClick?.(t, ev) === true) return;
+      if (options.scrub) this.player.beginScrub();
       this.player.seek(t);
       if (!options.scrub) return;
       el.setPointerCapture(ev.pointerId);
       const move = (e: PointerEvent) => this.player.seek(this.viewport.xToTime(e.clientX - rect.left));
       const up = () => {
+        this.player.endScrub();
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
         el.removeEventListener("pointercancel", up);
@@ -409,6 +411,20 @@ export abstract class BaseView {
     el: HTMLElement,
     o: { onTap?: (ev: PointerEvent) => void; scrub?: (x: number) => void; panY?: (dy: number) => boolean },
   ): void {
+    let scrubbing = false;
+    const scrubTo = (x: number) => {
+      if (!scrubbing) {
+        scrubbing = true;
+        this.player.beginScrub();
+      }
+      o.scrub!(x);
+    };
+    const scrubEnd = () => {
+      if (!scrubbing) return;
+      scrubbing = false;
+      this.player.endScrub();
+    };
+    this.subs.push(scrubEnd);
     el.style.touchAction = o.panY || o.scrub ? "none" : "pan-y";
     const vp = this.viewport;
     const pts = new Map<number, { x: number; y: number }>();
@@ -439,6 +455,7 @@ export abstract class BaseView {
       }
       if (pts.size) return;
       vp.interacting = false;
+      scrubEnd();
       if (ev.type === "pointercancel") return;
       if (!moved && !pinch) {
         if (!caught) o.onTap?.(ev);
@@ -477,7 +494,7 @@ export abstract class BaseView {
         samples = [{ t: performance.now(), x: ev.clientX }];
         if (o.scrub) {
           moved = true; // the ruler seeks on touch-down, like with a mouse
-          o.scrub(ev.clientX - left());
+          scrubTo(ev.clientX - left());
         }
       } else pinch = pinchState();
     });
@@ -500,7 +517,7 @@ export abstract class BaseView {
       p.x = ev.clientX;
       p.y = ev.clientY;
       if (o.scrub) {
-        o.scrub(ev.clientX - left());
+        scrubTo(ev.clientX - left());
         return;
       }
       vp.scrollBy(-dx);
