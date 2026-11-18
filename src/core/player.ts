@@ -504,6 +504,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         return;
       }
     }
+    this.halt();
+  }
+
+  /** Stop the sound and keep the position; emits "pause" (with `playing` still true while a scrub holds it). */
+  private halt(): void {
     if (!this._playing && !this._pending && !this._buffering) return;
     const t = this.currentTime;
     this._pending = false;
@@ -535,8 +540,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   beginScrub(): void {
     if (this.scrubDepth++) return;
     const resume = this._playing || this._pending || this._buffering;
-    if (resume) this.pause();
-    this.scrubResume = resume;
+    this.interrupted = false;
+    this.scrubResume = resume; // first, so listeners of the "pause" below still see `playing`
+    if (resume) this.halt();
     this.emit("scrub", { active: true });
   }
 
