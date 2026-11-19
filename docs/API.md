@@ -544,7 +544,7 @@ AudioEngine.configureShared({
 | `minPitchSpan` | `number` | `12` | Min span for "fit". |
 | `maxNoteHeight` | `number` | `5` | px. |
 | `velocityOpacity` | `boolean` | `false` | |
-| `waveform` | `{ style?: "mirror"\|"bars"\|"line", normalize?: boolean, gain?: number, unloaded?: "hatch"\|"none" }` | `mirror, true, 0.9, "hatch"` | `unloaded`: how not-yet-loaded parts of a [progressively loaded](#progressive-audio-loading) track are drawn. |
+| `waveform` | `{ style?: "mirror"\|"bars"\|"line", symmetric?: boolean, normalize?: boolean, gain?: number, unloaded?: "hatch"\|"none" }` | `mirror, —, true, 0.9, "hatch"` | `style`: `"mirror"` = filled envelope, `"bars"` = rounded bars, `"line"` = one stroke per pixel column. `symmetric`: draw each column's absolute peak above and below the center line instead of the actual positive / negative peaks (default `true` for `"bars"`, `false` otherwise). `unloaded`: how not-yet-loaded parts of a [progressively loaded](#progressive-audio-loading) track are drawn. |
 | `selectable` | `boolean` | `true` | Click headers/clips to select. |
 | `selectedTrackId` | `string \| null` | – | Initial selection. |
 | `onTrackSelect` | `(track \| null) => void` | – | |

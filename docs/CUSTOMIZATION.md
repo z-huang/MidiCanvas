@@ -209,6 +209,12 @@ tracks: { clipMode: "full", clipLabel: (t) => `${t.name} · ${t.kind === "midi" 
 tracks: { waveform: { style: "bars", normalize: true, gain: 0.8 } }
 ```
 
+Filled envelope, symmetric about the center line (absolute peak above and below):
+
+```ts
+tracks: { waveform: { style: "mirror", symmetric: true } }
+```
+
 ### Custom header (e.g. metrics per track)
 
 ```ts

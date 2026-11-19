@@ -135,8 +135,17 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   velocityOpacity?: boolean;
   /** Waveform rendering. */
   waveform?: {
-    /** Default "mirror". */
+    /**
+     * `"mirror"`: filled envelope; `"bars"`: rounded bars; `"line"`: one min→max stroke per pixel column.
+     * Default "mirror".
+     */
     style?: "mirror" | "bars" | "line";
+    /**
+     * Draw the waveform symmetric about the center line, using each column's absolute peak
+     * (`max(|max|, |min|)`) above and below, instead of the actual positive / negative peaks.
+     * Default false for `"mirror"` and `"line"`, true for `"bars"`.
+     */
+    symmetric?: boolean;
     /** Scale to the file's peak. Default true. */
     normalize?: boolean;
     /** Extra vertical gain. Default 0.9. */
@@ -773,6 +782,14 @@ export class ArrangementView extends BaseView {
     const mid = y + h / 2;
     const grow = this.waveReveal(track.id, t0 + track.offset, t1 + track.offset, cols);
     if (grow) for (let i = 0; i < cols; i++) if (grow[i] < 1 && !isNaN(max[i])) { max[i] *= grow[i]; min[i] *= grow[i]; }
+    if (cfg.symmetric ?? style === "bars") {
+      for (let i = 0; i < cols; i++) {
+        if (isNaN(max[i])) continue;
+        const a = Math.max(max[i], -min[i]);
+        max[i] = a;
+        min[i] = -a;
+      }
+    }
     if (track.loading && (cfg.unloaded ?? "hatch") === "hatch") this.drawUnloaded(ctx, max, t0, t1, cols, track.duration, color, x0, y, h);
     ctx.fillStyle = color.light;
     ctx.strokeStyle = color.light;
@@ -790,11 +807,15 @@ export class ArrangementView extends BaseView {
     if (style === "bars") {
       const bw = 2, gap = 1;
       for (let i = 0; i < cols; i += bw + gap) {
-        let a = 0;
-        for (let k = i; k < Math.min(cols, i + bw + gap); k++) if (!isNaN(max[k])) a = Math.max(a, max[k], -min[k]);
-        if (!a) continue;
-        const bh = Math.max(1, a * scale);
-        roundRect(ctx, x0 + i, mid - bh, bw, bh * 2, 1);
+        let hi = 0, lo = 0;
+        for (let k = i; k < Math.min(cols, i + bw + gap); k++) {
+          if (isNaN(max[k])) continue;
+          hi = Math.max(hi, max[k]);
+          lo = Math.max(lo, -min[k]);
+        }
+        if (!hi && !lo) continue;
+        const top = Math.max(0.5, hi * scale), bottom = Math.max(0.5, lo * scale);
+        roundRect(ctx, x0 + i, mid - top, bw, top + bottom, 1);
         ctx.fill();
       }
       return;
