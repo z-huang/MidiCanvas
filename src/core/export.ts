@@ -1,6 +1,7 @@
 import { clickGain, clickSamples } from "./metronome";
 import { BasicMIDI, SoundBankLoader, SpessaSynthProcessor, SpessaSynthSequencer, type BasicSoundBank } from "spessasynth_core";
 import type { Player } from "./player";
+import { fileChannel } from "./notes";
 
 /** File formats {@link exportSong} can produce. */
 export type ExportFormat = "wav" | "mp3" | "opus" | "midi";
@@ -136,7 +137,8 @@ export async function renderMix(player: Player, options: ExportOptions = {}): Pr
     seq.loadNewSongList([BasicMIDI.fromArrayBuffer(player.song.bytes.slice(0))]);
     seq.play();
     if (useMixer) {
-      for (const [ch, s] of player.channelMix()) {
+      for (const [abs, s] of player.channelMix()) {
+        const ch = fileChannel(player.song, abs);
         while (synth.midiChannels.length <= ch) synth.createMIDIChannel();
         const c = synth.midiChannels[ch];
         c.setSystemParameter("isMuted", s.muted);

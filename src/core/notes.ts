@@ -27,7 +27,10 @@ export interface NoteTrackInput {
   program?: number;
   /** Percussion lane (plays on channel 10). Default false. */
   isDrum?: boolean;
-  /** Synth channel 0-15. Default: the next free melodic channel (channel 9 / "10" is reserved for drums). */
+  /**
+   * Synth channel. Default: the next free melodic channel: 0-15 first, then 16-31 (MIDI port 2), and so on.
+   * Channels 9, 25, 41… ("10" on each port) are percussion channels and are skipped for melodic lanes.
+   */
   channel?: number;
   /** Initial notes. */
   notes?: NoteInput[];
@@ -80,7 +83,9 @@ export function addNoteTrack(song: MidiSong, input: NoteTrackInput): MidiTrackDa
   if (channel === undefined) {
     if (isDrum) channel = 9;
     else {
-      channel = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15].find((c) => !used.has(c)) ?? song.tracks.length % 16;
+      // next free non-percussion channel; past 15 this continues on further MIDI ports (exported with port prefixes)
+      channel = 0;
+      while (channel % 16 === 9 || used.has(channel)) channel++;
     }
   }
   const program = isDrum ? 0 : Math.max(0, Math.min(127, input.program ?? 0));
@@ -95,7 +100,7 @@ export function addNoteTrack(song: MidiSong, input: NoteTrackInput): MidiTrackDa
     smfTracks: [index + 1],
     channels: [channel],
     program,
-    isDrum: isDrum || channel === 9,
+    isDrum: isDrum || channel % 16 === 9,
     instrumentName,
     notes: [],
     pitchRange: [60, 60],
@@ -163,6 +168,17 @@ export function refreshSongBytes(song: MidiSong): void {
   song.stale = false;
 }
 
+/**
+ * Synth channel that absolute channel `ch` of a runtime-built song plays on when its written bytes
+ * (`song.bytes`) are loaded into a sequencer. Ports get channel offsets in order of first appearance,
+ * so this is the identity unless the lanes' ports appear out of order. Loaded files are returned as is.
+ * @internal
+ */
+export function fileChannel(song: MidiSong, ch: number): number {
+  if (!song.live) return ch;
+  return (song.basicMIDI?.portChannelOffsetMap?.[ch >> 4] ?? 0) + (ch & 15);
+}
+
 /** Write the song's lanes (notes + program) and tempo map as a format-1 Standard MIDI File. */
 export function writeMidi(song: MidiSong): ArrayBuffer {
   const tm = song.tempoMap;
@@ -181,10 +197,16 @@ export function writeMidi(song: MidiSong): ArrayBuffer {
   }
   chunks.push(trackChunk(conductor));
 
+  // Lanes on channels >= 16 need MIDI port prefixes. Then every track gets one, since a track without a prefix
+  // would default to the lowest port in the file. Readers map ports to channel offsets in order of first
+  // appearance, so use fileChannel() to find a lane's channel in the written file.
+  const multiPort = song.tracks.some((t) => (t.channels[0] ?? 0) >= 16);
   for (const t of song.tracks) {
-    const ch = (t.channels[0] ?? 0) & 15;
+    const abs = t.channels[0] ?? 0;
+    const ch = abs & 15;
     const name = enc.encode(t.smfTrackName || t.name);
     const evs: Ev[] = [{ tick: 0, order: 0, data: [0xff, 0x03, ...vlq(name.length), ...name] }];
+    if (multiPort) evs.push({ tick: 0, order: 0, data: [0xff, 0x21, 0x01, (abs >> 4) & 127] });
     if (!t.isDrum) evs.push({ tick: 0, order: 1, data: [0xc0 | ch, t.program & 127] });
     for (const n of t.notes) {
       // note-offs sort before note-ons at the same tick so repeated pitches retrigger
