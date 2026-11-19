@@ -388,12 +388,15 @@ and `Access-Control-Expose-Headers: Content-Range` (otherwise the size comes fro
 sources (bytes, `File`, `Blob`, `AudioBuffer`), `blob:` and `data:` URLs load as before. `progressiveAudio: false`
 downloads and decodes every file before `load()` resolves.
 
+Progressive loading is on by default; nothing beyond `load()` is required. The other lines show optional hooks:
+
 ```ts
-await player.load({ midi: "song.mid", audio: ["drums.mp3", "bass.mp3", "vocals.mp3"] }); // resolves after the headers
-player.on("buffering", ({ buffering }) => spinner.hidden = !buffering);
+await player.load({ midi: "song.mid", audio: ["drums.mp3", "bass.mp3", "vocals.mp3"] }); // resolves after the headers;
+                              // downloading starts now (preload "auto", the default)
+player.on("buffering", ({ buffering }) => spinner.hidden = !buffering); // optional: your own spinner
 await player.play();          // starts as soon as ~2 s of every stem are in
 player.seek(95);              // the 95 s region of every stem is fetched next
-await player.audioLoaded();   // everything downloaded
+await player.audioLoaded();   // optional: everything downloaded (export already waits for this)
 ```
 
 ```ts

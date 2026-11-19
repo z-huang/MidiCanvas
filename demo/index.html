@@ -277,10 +277,12 @@ linkHighlight(gen, gt);   // hover a legend chip: same instrument in both</code>
   transport: ["play", "stop", "time"],      // the play button spins while it waits for audio
   // progressiveAudio: true (default) · { concurrency, chunkSeconds, preload } · false = whole files before load() resolves
 });
-await mc.ready;            // resolves once each file's header is read: the tracks are shown
-await mc.play();           // downloading starts; plays as soon as ~2 s of every stem is in
-mc.player.on("buffering", ({ buffering }) => …);
-await mc.player.audioLoaded(); // everything downloaded</code></pre></details>
+// Nothing more is needed: the play button works as is. Optional hooks:
+await mc.ready;            // the file headers are read and the tracks are shown
+mc.player.on("buffering", ({ buffering }) => …); // e.g. your own spinner
+await mc.play();           // same as the play button: with preload "metadata", downloading starts here;
+                           // playback begins once ~2 s of every stem is in
+await mc.player.audioLoaded(); // everything downloaded (export already waits for this)</code></pre></details>
       </section>
 
       <section id="how-to">
