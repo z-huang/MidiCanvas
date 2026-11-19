@@ -59,7 +59,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`; playback is held during a scrub and resumes on release, `Player.beginScrub/endScrub`); falling notes: two-finger scrub + pinch fall speed (`oneFingerScrub`); key audition on tap; arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner and scrolls sideways when crowded; bigger hit targets and no sticky hover on coarse pointers
 - ✅ **Track sidebar** in `tracks`, `pianoroll` and `tracks+pianoroll` (`sidebar`, `setSidebar` / `toggleSidebar`, `"sidebar"` transport item): arrangement header column, or a track list left of the piano roll (`PianoRollView.sidebar`)
 - ✅ Dark / light theme, all tokens overridable, CSS variables
-- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0)
+- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0, M/S on the selected track)
 
 ### Customisation & docs
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer

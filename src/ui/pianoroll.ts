@@ -414,6 +414,11 @@ export class PianoRollView extends BaseView {
     return () => this.highlightFns.delete(fn);
   }
 
+  /** Track drawn on top / chosen in the sidebar ({@link PianoRollViewOptions.focusTrackId}), or null. */
+  get focusTrackId(): string | null {
+    return this.opts.focusTrackId ?? null;
+  }
+
   /** Track currently emphasized via {@link highlightTrack} / legend hover. */
   get highlightedTrackId(): string | null {
     return this.hoveredId;

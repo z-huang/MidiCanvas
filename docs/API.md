@@ -66,7 +66,7 @@ Layout and behaviour:
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
-| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom). In `falling`, + / − change the fall speed and 0 does nothing. |
+| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom), M / S (mute / solo the selected track; alt+S = exclusive solo). The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar). In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -136,7 +136,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 3. `falling` draws the grid as horizontal lines that fall with the notes. It has no ruler row: `showRuler: false`
    only hides the bar numbers on those lines, and the shared `rulerHeight` doesn't apply.
 4. In `falling`: the plain wheel scrubs time; ⌘/ctrl + wheel (`"modifier"`) or the plain wheel (`"always"`) changes the
-   fall speed; `"off"` disables both. Shortcuts: + / − change the fall speed, `0` (fit) does nothing.
+   fall speed; `"off"` disables both. Shortcuts: + / − change the fall speed, `0` (fit) and M / S do nothing.
 5. In `tracks` / `tracks+pianoroll`, `tracks.corner` is shown only while the transport is not in the corner
    (`transport.position: "top"`, `transport: false`, …).
 6. In `tracks+pianoroll` the widget drives the bottom roll from the track selection, so it **overwrites**
@@ -608,7 +608,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `cornerText` | `string` | `""` | |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
-Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover; an id that isn't shown fades every track), `highlightedTrackId`, `onHighlightChange((id, track) => …) → unsubscribe` (emphasis changed; see [`linkHighlight`](#linked-legend-hover)), `setTheme`, `invalidate`, `destroy`.
+Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover; an id that isn't shown fades every track), `highlightedTrackId`, `focusTrackId` (the focused track or null), `onHighlightChange((id, track) => …) → unsubscribe` (emphasis changed; see [`linkHighlight`](#linked-legend-hover)), `setTheme`, `invalidate`, `destroy`.
 
 Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘/ctrl + wheel zooms time.
 

@@ -117,7 +117,9 @@ export interface MidiCanvasOptions extends PlayerSource {
   touchGestures?: boolean;
   /**
    * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit (when the widget has focus). Default true.
-   * In "falling", +/- change the fall speed and 0 does nothing.
+   * M / S = mute / solo the selected track (alt+S: solo it exclusively); the selected track is the arrangement's
+   * selected row, or the piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
+   * 0 does nothing and M / S do nothing (no track selection).
    */
   keyboardShortcuts?: boolean;
   /** Pop-in duration (ms) for appended notes. 0 = off. Default 450. */
@@ -518,6 +520,17 @@ export class MidiCanvas {
     this.root.addEventListener("keydown", (ev) => {
       if ((ev.target as HTMLElement).closest("input,textarea,select")) return;
       const p = this.player;
+      if ((ev.code === "KeyM" || ev.code === "KeyS") && !ev.ctrlKey && !ev.metaKey) {
+        // ev.code, not ev.key: alt+S types "ß" on macOS
+        const id = this.arrangement?.selectedTrack?.id ?? this.pianoRoll?.focusTrackId ?? null;
+        if (!id || !p.tracks.some((t) => t.id === id)) return;
+        ev.preventDefault();
+        const m = p.getMixer(id);
+        if (ev.code === "KeyM") p.setMuted(id, !m.muted);
+        else if (ev.altKey) p.soloOnly(m.solo ? null : id);
+        else p.setSolo(id, !m.solo);
+        return;
+      }
       switch (ev.key) {
         case " ": ev.preventDefault(); void p.toggle(); break;
         case "Home": ev.preventDefault(); p.seek(0); break;
