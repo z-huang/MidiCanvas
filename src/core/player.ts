@@ -1461,6 +1461,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.engine.acquire(this);
       if (this.song && !this.song.live) await this.engine.loadMidi(this.song.bytes);
       const ch = t.channels[0];
+      this.engine.ensureChannels(ch + 1); // channels >= 16 exist only once playback set them up
       this.engine.synth!.programChange(ch, t.program);
       this.engine.previewNote(ch, pitch, velocity);
     } else {

@@ -25,7 +25,7 @@ export interface NoteTrackInput {
   name?: string;
   /** GM program 0-127. Default 0 (Acoustic Grand Piano). Ignored for drums. */
   program?: number;
-  /** Percussion lane (plays on channel 10). Default false. */
+  /** Percussion lane (plays on channel 10: synth channel 9, or 25, 41… when earlier drum lanes took 9). Default false. */
   isDrum?: boolean;
   /**
    * Synth channel. Default: the next free melodic channel: 0-15 first, then 16-31 (MIDI port 2), and so on.
@@ -81,8 +81,11 @@ export function addNoteTrack(song: MidiSong, input: NoteTrackInput): MidiTrackDa
   const used = new Set(song.tracks.flatMap((t) => t.channels));
   let channel = input.channel;
   if (channel === undefined) {
-    if (isDrum) channel = 9;
-    else {
+    if (isDrum) {
+      // a percussion channel of its own (9, then 25, 41… on further MIDI ports) so drum lanes mute/solo separately
+      channel = 9;
+      while (used.has(channel)) channel += 16;
+    } else {
       // next free non-percussion channel; past 15 this continues on further MIDI ports (exported with port prefixes)
       channel = 0;
       while (channel % 16 === 9 || used.has(channel)) channel++;

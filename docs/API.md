@@ -320,7 +320,7 @@ interface PlayerSource {
 interface NoteTrackInput {
   name?: string;        // default: GM instrument name / "Drums"
   program?: number;     // GM program, default 0
-  isDrum?: boolean;     // plays on channel 10
+  isDrum?: boolean;     // plays on channel 10 (each drum lane gets its own: synth channel 9, 25, 41…)
   channel?: number;     // default: next free melodic channel (0-15, then 16-31 on MIDI port 2, …; 9, 25, … are drums)
   notes?: NoteInput[];
   color?: string | TrackColor;
