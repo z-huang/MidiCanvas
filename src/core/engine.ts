@@ -124,6 +124,8 @@ export class AudioEngine extends Emitter<EngineEvents> {
   private initPromise: Promise<void> | null = null;
   private owner: EngineClient | null = null;
   private loadedBytes: ArrayBuffer | null = null;
+  /** Synth channels asked for with addNewChannel() (they appear in `synth.midiChannels` a round trip later). */
+  private channelsRequested = 0;
   private soundFontBytes: Promise<ArrayBuffer> | null = null;
 
   constructor(options: EngineOptions = {}) {
@@ -217,6 +219,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
     await synth.soundBankManager.addSoundBank(sf.slice(0), "main");
     await synth.isReady;
     this.synth = synth;
+    this.channelsRequested = 0;
     const seq = new Sequencer(synth, { skipToFirstNoteOn: false });
     seq.loopCount = 0;
     this.sequencer = seq;
@@ -272,6 +275,20 @@ export class AudioEngine extends Emitter<EngineEvents> {
     });
     seq.pause();
     this.loadedBytes = bytes;
+  }
+
+  /**
+   * Make sure the synth has at least `count` channels. Channels are created in the worklet: MIDI messages sent after
+   * this call may already use them, but their `synth.midiChannels` entries (needed for setSystemParameter) appear only
+   * once the worklet confirms. Returns true if all `count` are there already.
+   */
+  ensureChannels(count: number): boolean {
+    const synth = this.synth;
+    if (!synth) return false;
+    const have = Math.max(synth.midiChannels.length, this.channelsRequested);
+    for (let i = have; i < count; i++) synth.addNewChannel();
+    this.channelsRequested = Math.max(have, count);
+    return synth.midiChannels.length >= count;
   }
 
   /** Unmute and reset gain/pan on every synth channel. */

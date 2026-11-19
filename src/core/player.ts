@@ -251,6 +251,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private runStartCtx = 0;
   private raf = 0;
   private _rate: number;
+  /** `synth.midiChannels.length` when applyMixer last ran (to catch channels created since). */
+  private mixedChannels = 0;
   private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; srcs: AudioBufferSourceNode[] }>();
   private streams = new WeakMap<Track, AudioStream>();
   private progressive = new WeakMap<Track, ProgressiveAudio>();
@@ -793,8 +795,12 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const ctx = this.engine.context!;
     for (const t of this.tracks) {
       if (t.kind !== "audio" || this.audioNodes.has(t.id)) continue;
+      // start at the mixer's values: applyMixer() only reaches nodes that already exist, and the first play
+      // creates them after it has run (a muted track would otherwise sound at full gain until the next mixer change)
       const gain = ctx.createGain();
+      gain.gain.value = this.audioGain(t.id);
       const pan = ctx.createStereoPanner();
+      pan.pan.value = this.mixer.get(t.id)?.pan ?? 0;
       gain.connect(pan).connect(this.engine.output!);
       this.audioNodes.set(t.id, { gain, pan, srcs: [] });
     }
@@ -860,8 +866,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   private setupLiveChannels(t: MidiTrackData, reset: boolean) {
     const synth = this.engine.synth!;
+    // the worklet creates missing channels before handling the messages below (same port, in order)
+    this.engine.ensureChannels(Math.max(0, ...t.channels) + 1);
     for (const ch of t.channels) {
-      while (synth.midiChannels.length <= ch) synth.addNewChannel();
       if (reset) synth.controllerChange(ch, 121 as never, 0); // reset controllers left over from a previous file
       if (!t.isDrum) synth.programChange(ch, t.program);
     }
@@ -877,6 +884,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const horizon = now + LIVE_LOOKAHEAD * rate;
     const toCtx = (songTime: number) => this.runStartCtx + (songTime - this.position) / rate;
     const minCtx = ctx.currentTime;
+    // channels requested by setupLiveChannels/applyMixer arrived: give them their mute/gain/pan
+    if (synth.midiChannels.length !== this.mixedChannels) this.applyMixer();
+    const ready = synth.midiChannels.length;
     if (this.liveQueued.length) this.liveQueued = this.liveQueued.filter((q) => q.at > minCtx);
     for (const t of this.tracks) {
       if (t.kind !== "midi") continue;
@@ -892,6 +902,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       for (let i = a; i < notes.length && notes[i].start < horizon; i++) {
         const n = notes[i];
         if (this.liveStarted.has(n)) continue;
+        if (n.channel >= ready) continue; // not muted yet (channel still being created): try again next tick
         this.liveStarted.add(n);
         const at = Math.max(minCtx, toCtx(n.start));
         synth.noteOn(n.channel, n.pitch, n.velocity, { time: at });
@@ -1415,12 +1426,18 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const engine = this.engine;
     if (!engine.isOwner(this) || !engine.context) return;
     const synth = engine.synth; // null while playing audio only
-    if (synth) for (const [ch, s] of this.channelMix()) {
-      while (synth.midiChannels.length <= ch) synth.addNewChannel();
-      const c = synth.midiChannels[ch];
+    if (synth) {
+      const mix = this.channelMix();
+      // channels the synth doesn't have yet are requested here and get their settings once they exist (liveTick)
+      engine.ensureChannels(Math.max(0, ...mix.keys()) + 1);
+      this.mixedChannels = synth.midiChannels.length;
+      for (const [ch, s] of mix) {
+        const c = synth.midiChannels[ch];
+        if (!c) continue;
       c.setSystemParameter("isMuted", s.muted);
       c.setSystemParameter("gain", s.gain);
-      c.setSystemParameter("pan", s.pan);
+        c.setSystemParameter("pan", s.pan);
+      }
     }
     for (const t of this.tracks) {
       if (t.kind !== "audio") continue;
