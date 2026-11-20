@@ -5,7 +5,7 @@ import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type TrackColor } from "./theme";
-import { buildTrackHeader, isHeaderControl, type TrackHeaderItem } from "./trackheader";
+import { buildTrackHeader, isHeaderControl, type FaderRange, type TrackHeaderItem } from "./trackheader";
 
 /** Minimum keys above/below the notes with keyPadding "auto". */
 const AUTO_PAD_MIN = 2;
@@ -105,6 +105,11 @@ export interface PianoRollViewOptions extends BaseViewOptions {
    * show only the first row. Default `[["name","mute","solo"],["sub","fader","pan"]]`.
    */
   headerLayout?: TrackHeaderItem[][];
+  /**
+   * Volume fader range, e.g. `{ min: -80, max: 12 }`. The far left is silence (-∞); `curve` (default 2.2) gives
+   * more resolution near the top. Default `{ min: -60, max: 6, curve: 2.2 }`.
+   */
+  faderRange?: FaderRange;
   /** Sidebar row subtitle. Default: GM instrument name. */
   subtitle?: (track: Track) => string;
   /** Called when a sidebar click changes {@link focusTrackId} (`null` = unfocused). */
@@ -536,6 +541,7 @@ export class PianoRollView extends BaseView {
           showMuteSolo: this.opts.showMuteSolo,
           subtitle: this.opts.subtitle,
           layout: this.opts.headerLayout,
+          faderRange: this.opts.faderRange,
           pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(t, anchor, ev) : undefined,
         }));
         header.addEventListener("click", (ev) => {

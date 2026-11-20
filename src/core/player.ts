@@ -212,7 +212,9 @@ const BUFFER_RESUME = 2;
 /** How far ahead (seconds) the live note scheduler queues events in the synth. */
 const LIVE_LOOKAHEAD = 0.1;
 
-const dbToGain = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20));
+/** At or below this, a gain in dB is silence (-∞). Low enough for any fader range. */
+const SILENT_DB = -120;
+const dbToGain = (db: number) => (db <= SILENT_DB ? 0 : Math.pow(10, db / 20));
 
 /**
  * Headless player: loads MIDI (+ optional audio), keeps a clock, and drives the shared

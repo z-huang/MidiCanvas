@@ -225,6 +225,13 @@ tracks: { headerLayout: [["name", "fader", "mute", "solo"], ["sub", "pan"]] }
 
 `"spacer"` pushes what follows to the right, e.g. `[["name"], ["mute", "solo", "spacer", "fader", "pan"]]`.
 
+Wider volume fader (−80 … +12 dB, linear in dB), in the headers and the piano-roll sidebar:
+
+```ts
+tracks: { faderRange: { min: -80, max: 12, curve: 1 } },
+pianoRoll: { faderRange: { min: -80, max: 12, curve: 1 } },
+```
+
 ### Custom header (e.g. metrics per track)
 
 ```ts

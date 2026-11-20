@@ -88,4 +88,5 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-18 | Standalone build (`dist/standalone/`, `npm run build:standalone`): dependencies bundled, no bare imports, usable from a plain `<script type="module">` (static pages) |
 | 2026-11-20 | `detailBar` (hide the Selected / All tracks bar in "tracks+pianoroll"); `headerLayout` for arrangement headers and piano-roll sidebar rows |
 | 2026-11-20 | `"zoomComfort"` transport item (in the defaults) + `1` shortcut: zoom to `comfortPxPerSecond` around the playhead, for long songs |
+| 2026-11-20 | `faderRange` (`{ min, max, curve }`) for the arrangement header / piano-roll sidebar volume fader; mixer silence threshold lowered from −60 to −120 dB |
 | 2026-11-20 | Animated zoom for the zoom / fit / readable-zoom buttons and + / − / 0 / 1 (`zoomAnimationMs`) |

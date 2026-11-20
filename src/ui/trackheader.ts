@@ -11,6 +11,23 @@ export const DEFAULT_HEADER_LAYOUT: TrackHeaderItem[][] = [
   ["sub", "fader", "pan"],
 ];
 
+/**
+ * Volume fader range for {@link TrackHeaderConfig.faderRange}. The far left of the fader is silence (-∞ dB); `min`
+ * is the lowest finite value it shows. Fader position = ((dB - min) / (max - min)) ^ curve, so a larger `curve`
+ * gives more resolution near the top.
+ */
+export interface FaderRange {
+  /** Lowest dB (shown as -∞, silent). Default -60. The player treats -120 dB and below as silence. */
+  min?: number;
+  /** Highest dB. Default 6. */
+  max?: number;
+  /** Exponent of the position curve; 1 = linear in dB. Default 2.2. */
+  curve?: number;
+}
+
+/** Default fader range: -60 … +6 dB, curve 2.2. */
+export const DEFAULT_FADER_RANGE: Required<FaderRange> = { min: -60, max: 6, curve: 2.2 };
+
 /** Settings for {@link buildTrackHeader}. */
 export interface TrackHeaderConfig {
   player: Player;
@@ -27,6 +44,8 @@ export interface TrackHeaderConfig {
    * fader + pan. Default {@link DEFAULT_HEADER_LAYOUT}.
    */
   layout?: TrackHeaderItem[][];
+  /** Volume fader range and curve. Default {@link DEFAULT_FADER_RANGE}. */
+  faderRange?: FaderRange;
   /** Called when the color strip is clicked; omit to make the strip not clickable. */
   pickColor?: (anchor: HTMLElement, ev: MouseEvent) => void;
 }
@@ -86,15 +105,16 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   if (cfg.layout && JSON.stringify(cfg.layout) !== JSON.stringify(DEFAULT_HEADER_LAYOUT)) main.classList.add("mc-h-custom");
   header.append(strip, main);
 
-  dragValue(fader, () => dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, posToDb(v)), 120, () => p.setGainDb(track.id, 0));
+  const fr = faderScale(cfg.faderRange);
+  dragValue(fader, () => fr.dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, fr.posToDb(v)), 120, () => p.setGainDb(track.id, 0));
   dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0));
 
   const refresh = () => {
     const m = p.getMixer(track.id);
     mute.classList.toggle("mc-on", m.muted);
     solo.classList.toggle("mc-on", m.solo);
-    fill.style.width = dbToPos(m.gainDb) * 100 + "%";
-    flabel.innerHTML = `${m.gainDb <= -60 ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1)} <i>dB</i>`;
+    fill.style.width = fr.dbToPos(m.gainDb) * 100 + "%";
+    flabel.innerHTML = `${m.gainDb <= fr.min ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1)} <i>dB</i>`;
     const pv = Math.round(m.pan * 64);
     panLabel.textContent = pv === 0 ? "C" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
     panMark.style.left = `calc(${(m.pan + 1) * 50}% - 1px)`;
@@ -110,16 +130,20 @@ export function isHeaderControl(target: EventTarget | null): boolean {
   return !!(target as HTMLElement | null)?.closest?.(".mc-tog,.mc-fader,.mc-pan,.mc-pickable");
 }
 
-// --- fader helpers: map dB [-60, +6] to [0, 1] with more resolution near 0 dB.
-const DB_MIN = -60, DB_MAX = 6;
-function dbToPos(db: number): number {
-  if (db <= DB_MIN) return 0;
-  return Math.pow((db - DB_MIN) / (DB_MAX - DB_MIN), 2.2);
-}
-function posToDb(p: number): number {
-  if (p <= 0.001) return -Infinity;
-  const db = DB_MIN + Math.pow(p, 1 / 2.2) * (DB_MAX - DB_MIN);
-  return Math.round(db * 2) / 2;
+// --- fader helpers: map dB [min, max] to [0, 1] with more resolution near the top (curve > 1).
+function faderScale(range?: FaderRange) {
+  let { min, max, curve } = { ...DEFAULT_FADER_RANGE, ...range };
+  if (!(max > min)) ({ min, max } = DEFAULT_FADER_RANGE);
+  if (!(curve > 0)) curve = DEFAULT_FADER_RANGE.curve;
+  return {
+    min,
+    dbToPos: (db: number) => (db <= min ? 0 : Math.min(1, Math.pow((db - min) / (max - min), curve))),
+    posToDb: (p: number) => {
+      if (p <= 0.001) return -Infinity;
+      const db = Math.round((min + Math.pow(p, 1 / curve) * (max - min)) * 2) / 2;
+      return db <= min ? -Infinity : db;
+    },
+  };
 }
 
 /** Horizontal drag on an element mapping to a 0..1 value. */

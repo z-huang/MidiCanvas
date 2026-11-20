@@ -526,6 +526,7 @@ AudioEngine.configureShared({
 | `showMixer` | `boolean` | `true` | dB fader + pan. |
 | `showMuteSolo` | `boolean` | `true` | M / S buttons. |
 | `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. Ignored with `renderHeader`. |
+| `faderRange` | `{ min?, max?, curve? }` | `{ min: -60, max: 6, curve: 2.2 }` | Volume fader range in dB. The far left is silence (-∞); `min` is the lowest finite value. Position = ((dB − min) / (max − min))^`curve`, so `curve` > 1 gives more resolution near the top (1 = linear in dB). The player treats −120 dB and below as silence. Only affects the built-in fader; `setGainDb` accepts any value. |
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
@@ -602,6 +603,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default. Under 48 = compact (name + M/S). |
 | `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
 | `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. |
+| `faderRange` | `{ min?, max?, curve? }` | `{ min: -60, max: 6, curve: 2.2 }` | Volume fader range in dB. The far left is silence (-∞); `min` is the lowest finite value. Position = ((dB − min) / (max − min))^`curve`, so `curve` > 1 gives more resolution near the top (1 = linear in dB). The player treats −120 dB and below as silence. Only affects the built-in fader; `setGainDb` accepts any value. |
 | `subtitle` | `(track) => string` | GM instrument | Sidebar row subtitle. |
 | `onTrackSelect` | `(track \| null) => void` | – | A sidebar click changed `focusTrackId`. |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks and no `sidebar`. Click = mute, alt-click = solo. |
