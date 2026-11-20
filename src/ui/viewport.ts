@@ -20,6 +20,16 @@ export interface ViewportOptions {
   follow?: FollowMode;
   /** Playhead position for `follow: "anchor"`, as a fraction of the view width (0–1). Default 0.25. */
   followAnchor?: number;
+  /**
+   * Zoom of {@link Viewport.zoomComfort} (the `"zoomComfort"` transport item, shortcut `1`): a scale where notes
+   * and bars are easy to read regardless of the song length, in px per second. Default 80.
+   */
+  comfortPxPerSecond?: number;
+  /**
+   * Duration (ms) of animated zooms: the zoom / fit / readable-zoom buttons and the + / − / 0 / 1 shortcuts (wheel and
+   * pinch zoom stay immediate). `0` = jump. Default 250.
+   */
+  zoomAnimationMs?: number;
   /** How fast the view glides the playhead back to the anchor: time constant in seconds. Default 1. */
   followCatchUp?: number;
 }
@@ -42,6 +52,10 @@ export class Viewport extends Emitter<{ change: void }> {
   followAnchor: number;
   /** See {@link ViewportOptions.followCatchUp} (mutable). */
   followCatchUp: number;
+  /** See {@link ViewportOptions.comfortPxPerSecond} (mutable). */
+  comfortPxPerSecond: number;
+  /** See {@link ViewportOptions.zoomAnimationMs} (mutable). */
+  zoomAnimationMs: number;
   /** True while the user is touching / dragging a timeline; following the playhead is paused meanwhile. */
   interacting = false;
   readonly maxPxPerSecond: number;
@@ -58,6 +72,8 @@ export class Viewport extends Emitter<{ change: void }> {
     this.follow = options.follow ?? "anchor";
     this.followAnchor = options.followAnchor ?? 0.25;
     this.followCatchUp = options.followCatchUp ?? 1;
+    this.comfortPxPerSecond = options.comfortPxPerSecond ?? 80;
+    this.zoomAnimationMs = options.zoomAnimationMs ?? 250;
   }
 
   /**
@@ -148,7 +164,7 @@ export class Viewport extends Emitter<{ change: void }> {
     this.emit("change", undefined);
   }
 
-  private tween: { raf: number } | null = null;
+  private tween: { raf: number; target?: { s: number; pps: number } } | null = null;
 
   /**
    * Glide zoom / scroll toward "fit the whole timeline". The target is re-read every frame, so calling this
@@ -200,8 +216,9 @@ export class Viewport extends Emitter<{ change: void }> {
   }
 
 
-  /** Zoom so the whole timeline fits. */
-  fit(emit = true): void {
+  /** Zoom so the whole timeline fits. `animate`: glide there over {@link zoomAnimationMs}. */
+  fit(emit = true, animate = false): void {
+    if (animate && emit) return this.animateTo(0, this.minPxPerSecond, true);
     this.stopTween();
     this.pxPerSecond = this.minPxPerSecond;
     this.scrollTime = 0;
@@ -209,27 +226,104 @@ export class Viewport extends Emitter<{ change: void }> {
     if (emit) this.emit("change", undefined);
   }
 
-  /** Zoom by `factor` keeping `anchorTime` under the same x. */
-  zoom(factor: number, anchorTime = this.scrollTime + this.width / this.pxPerSecond / 2): void {
+  /**
+   * Zoom to {@link comfortPxPerSecond} (or the whole timeline, when that is already closer). With `time` (e.g. the
+   * playhead), it stays where it is on screen when visible, otherwise the view scrolls to put it at
+   * {@link followAnchor}. Without it, the zoom keeps the view's center. `animate`: glide there over
+   * {@link zoomAnimationMs}.
+   */
+  zoomComfort(time?: number, animate = false): void {
+    if (!this.width) return;
+    const target = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, this.comfortPxPerSecond));
+    if (target <= this.minPxPerSecond + 1e-9) return this.fit(true, animate);
+    const { s, pps } = this.baseView(animate);
+    if (time === undefined) return this.zoom(target / pps, undefined, animate);
+    const end = s + this.width / pps;
+    const frac = time >= s && time <= end ? (time - s) / (end - s) : Math.max(0, Math.min(1, this.followAnchor));
+    this.setView(time - (frac * this.width) / target, target, animate);
+  }
+
+  /** Zoom by `factor` keeping `anchorTime` under the same x. `animate`: glide there over {@link zoomAnimationMs}. */
+  zoom(factor: number, anchorTime?: number, animate = false): void {
+    // while a zoom animation runs, step from where it is heading, so quick repeated presses add up
+    const { s, pps } = this.baseView(animate);
+    const anchor = anchorTime ?? s + this.width / pps / 2;
+    const x = (anchor - s) * pps;
+    const next = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, pps * factor));
+    if (next === pps) return;
+    const fitted = next <= this.minPxPerSecond + 1e-9;
+    const scroll = this.clampScroll(anchor - x / next, next);
+    if (animate) return this.animateTo(scroll, next, fitted);
     this.stopTween();
-    const x = this.timeToX(anchorTime);
-    const next = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, this.pxPerSecond * factor));
-    if (next === this.pxPerSecond) return;
     this.pxPerSecond = next;
-    this.scrollTime = anchorTime - x / next;
-    this.fitted = next <= this.minPxPerSecond + 1e-9;
-    this.clamp();
+    this.scrollTime = scroll;
+    this.fitted = fitted;
     this.emit("change", undefined);
   }
 
-  /** Set zoom & scroll explicitly. */
-  setView(scrollTime: number, pxPerSecond = this.pxPerSecond): void {
+  /** Set zoom & scroll explicitly. `animate`: glide there over {@link zoomAnimationMs}. */
+  setView(scrollTime: number, pxPerSecond = this.pxPerSecond, animate = false): void {
+    const pps = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, pxPerSecond));
+    const scroll = this.clampScroll(scrollTime, pps);
+    if (animate) return this.animateTo(scroll, pps, false);
     this.stopTween();
-    this.pxPerSecond = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, pxPerSecond));
-    this.scrollTime = scrollTime;
+    this.pxPerSecond = pps;
+    this.scrollTime = scroll;
     this.fitted = false;
-    this.clamp();
     this.emit("change", undefined);
+  }
+
+  /** True while an animated zoom ({@link zoom}, {@link fit}, … with `animate`) is running. */
+  get animating(): boolean {
+    return !!this.tween?.target;
+  }
+
+  /** The view a new zoom step starts from: the running animation's target, else the current view. */
+  private baseView(animate: boolean): { s: number; pps: number } {
+    const t = animate ? this.tween?.target : undefined;
+    return t ? { s: t.s, pps: t.pps } : { s: this.scrollTime, pps: this.pxPerSecond };
+  }
+
+  /**
+   * Glide to (scroll, pps). The zoom is interpolated geometrically around the point that sits at the same x in
+   * both views, so it reads as zooming into / out of that spot rather than as a zoom plus a separate pan.
+   */
+  private animateTo(s1: number, p1: number, fitted: boolean): void {
+    const ms = this.zoomAnimationMs;
+    if (!(ms > 0) || !this.width || typeof requestAnimationFrame !== "function") {
+      this.stopTween();
+      this.pxPerSecond = p1;
+      this.scrollTime = s1;
+      this.fitted = fitted;
+      this.emit("change", undefined);
+      return;
+    }
+    this.stopTween();
+    const s0 = this.scrollTime, v0 = 1 / this.pxPerSecond, v1 = 1 / p1;
+    const pan = Math.abs(v0 - v1) < v1 * 1e-6;
+    const f = pan ? 0 : (s1 * v0 - s0 * v1) / (v0 - v1); // time at the same x in both views
+    const t0 = performance.now();
+    const tw: { raf: number; target: { s: number; pps: number } } = { raf: 0, target: { s: s1, pps: p1 } };
+    this.tween = tw;
+    this.fitted = false;
+    const step = () => {
+      if (this.tween !== tw) return;
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // ease in-out cubic
+      if (k >= 1) {
+        this.tween = null;
+        this.pxPerSecond = p1;
+        this.scrollTime = s1;
+        this.fitted = fitted;
+      } else {
+        const v = v0 * Math.pow(v1 / v0, e);
+        this.pxPerSecond = 1 / v;
+        this.scrollTime = pan ? s0 + (s1 - s0) * e : f - ((f - s0) * v) / v0;
+        tw.raf = requestAnimationFrame(step);
+      }
+      this.emit("change", undefined);
+    };
+    tw.raf = requestAnimationFrame(step);
   }
 
   /** Show the range [t0, t1]. */
@@ -249,6 +343,11 @@ export class Viewport extends Emitter<{ change: void }> {
     }
   }
 
+  private clampScroll(scroll: number, pps: number): number {
+    const max = Math.max(0, this.duration + this.tailPadding - this.width / pps);
+    return Math.max(0, Math.min(max, scroll));
+  }
+
   private clamp(): void {
     const visible = this.width / this.pxPerSecond;
     const max = Math.max(0, this.duration + this.tailPadding - visible);
@@ -258,7 +357,7 @@ export class Viewport extends Emitter<{ change: void }> {
   /** Keep `time` visible according to {@link follow}. Returns true if the view moved. */
   followTime(time: number): boolean {
     // fitted (or easing toward fit): the whole timeline is the view, nothing to follow
-    if (this.follow === "off" || !this.width || this.fitted || this.interacting) return false;
+    if (this.follow === "off" || !this.width || this.fitted || this.interacting || this.animating) return false;
     const visible = this.width / this.pxPerSecond;
     if (visible >= this.duration + this.tailPadding - 1e-6) return false;
     const prev = this.scrollTime;

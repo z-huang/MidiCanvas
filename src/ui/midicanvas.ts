@@ -25,22 +25,22 @@ import type { BaseViewOptions, TrackColorMap } from "./view";
 export type LayoutName = "tracks" | "pianoroll" | "tracks+pianoroll" | "falling";
 
 /** Transport items that do nothing in the "falling" layout (no horizontal zoom / scroll, no track sidebar). */
-const VIEWPORT_ITEMS: readonly TransportItem[] = ["follow", "zoomIn", "zoomOut", "fit", "sidebar"];
+const VIEWPORT_ITEMS: readonly TransportItem[] = ["follow", "zoomIn", "zoomOut", "fit", "zoomComfort", "sidebar"];
 
 /** The layout's default transport items, or the given ones minus those that do nothing in the layout. */
 function transportItemsFor(layout: LayoutName, items?: (TransportItem | HTMLElement)[]): (TransportItem | HTMLElement)[] | undefined {
   if (layout === "falling") {
     return (items ?? ["play", "stop", "time", "position", "title", "status"]).filter((i) => typeof i !== "string" || !VIEWPORT_ITEMS.includes(i));
   }
-  return items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit"]);
+  return items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit", "zoomComfort"]);
 }
 
 /** Object form of {@link MidiCanvasOptions.transport}. */
 export interface TransportConfig {
   /**
-   * Items in order. Default: `["play", "stop", "time", "spacer", "fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll")
+   * Items in order. Default: `["play", "stop", "time", "spacer", "fit", "zoomComfort"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll")
    * or `["play", "stop", "time", "position", "title", "status"]` ("falling").
-   * "falling" leaves out `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` and `"sidebar"` even when listed (no horizontal
+   * "falling" leaves out `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"`, `"zoomComfort"` and `"sidebar"` even when listed (no horizontal
    * zoom or track sidebar there). `"sidebar"` is in no default: add it to get a button that shows / hides the sidebar.
    */
   items?: (TransportItem | HTMLElement)[];
@@ -95,6 +95,16 @@ export interface MidiCanvasOptions extends PlayerSource {
   followAnchor?: number;
   /** Glide time constant (seconds) when the playhead is right of the anchor; larger = slower. Default 1. Ignored by "falling". */
   followCatchUp?: number;
+  /**
+   * Zoom of the `"zoomComfort"` button / `1` shortcut in px per second ({@link Viewport.zoomComfort}). Default 80.
+   * Ignored by "falling" and with `viewport` (set it on that viewport).
+   */
+  comfortPxPerSecond?: number;
+  /**
+   * Duration (ms) of animated zooms: zoom / fit / readable-zoom buttons and the + / − / 0 / 1 shortcuts (wheel and
+   * pinch stay immediate). `0` = jump. Default 250. Ignored by "falling" and with `viewport` (set it on that viewport).
+   */
+  zoomAnimationMs?: number;
   /** Per-track color function (highest precedence). */
   trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
   /** Static track colors: array by track index, or map by track id / name. */
@@ -116,10 +126,10 @@ export interface MidiCanvasOptions extends PlayerSource {
    */
   touchGestures?: boolean;
   /**
-   * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit (when the widget has focus). Default true.
+   * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit, 1 = readable zoom around the playhead (when the widget has focus). Default true.
    * M / S = mute / solo the selected track (alt+S: solo it exclusively); the selected track is the arrangement's
    * selected row, or the piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
-   * 0 does nothing and M / S do nothing (no track selection).
+   * 0 / 1 do nothing and M / S do nothing (no track selection).
    */
   keyboardShortcuts?: boolean;
   /** Pop-in duration (ms) for appended notes. 0 = off. Default 450. */
@@ -228,7 +238,7 @@ export class MidiCanvas {
 
     this.ownsPlayer = !options.player;
     this.player = options.player ?? new Player({ engine: options.engine, loop: options.loop, metronome: options.metronome, beatSource: options.beatSource, mediaSession: options.mediaSession });
-    this.viewport = options.viewport ?? new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp });
+    this.viewport = options.viewport ?? new Viewport({ follow: options.follow, followAnchor: options.followAnchor, followCatchUp: options.followCatchUp, comfortPxPerSecond: options.comfortPxPerSecond, zoomAnimationMs: options.zoomAnimationMs });
     this.detailMode = options.detailMode ?? "selected";
     const layout = options.layout ?? "tracks";
     this.sidebarShown = layout !== "falling" && (options.sidebar ?? (layout === "pianoroll" ? !!options.pianoRoll?.sidebar : options.tracks?.showHeaders !== false));
@@ -543,9 +553,10 @@ export class MidiCanvas {
         case "Home": ev.preventDefault(); p.seek(0); break;
         case "ArrowLeft": ev.preventDefault(); p.seek(p.currentTime - 2); break;
         case "ArrowRight": ev.preventDefault(); p.seek(p.currentTime + 2); break;
-        case "+": case "=": this.falling ? this.falling.zoom(1.5) : this.viewport.zoom(1.5); break;
-        case "-": this.falling ? this.falling.zoom(1 / 1.5) : this.viewport.zoom(1 / 1.5); break;
-        case "0": this.viewport.fit(); break;
+        case "+": case "=": this.falling ? this.falling.zoom(1.5) : this.viewport.zoom(1.5, undefined, true); break;
+        case "-": this.falling ? this.falling.zoom(1 / 1.5) : this.viewport.zoom(1 / 1.5, undefined, true); break;
+        case "0": if (!this.falling) this.viewport.fit(true, true); break;
+        case "1": if (!this.falling) this.viewport.zoomComfort(p.currentTime, true); break;
       }
     });
     // clicking anywhere focuses the widget so shortcuts work

@@ -59,7 +59,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`; playback is held during a scrub and resumes on release, `Player.beginScrub/endScrub`); falling notes: two-finger scrub + pinch fall speed (`oneFingerScrub`); key audition on tap; arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner and scrolls sideways when crowded; bigger hit targets and no sticky hover on coarse pointers
 - ✅ **Track sidebar** in `tracks`, `pianoroll` and `tracks+pianoroll` (`sidebar`, `setSidebar` / `toggleSidebar`, `"sidebar"` transport item): arrangement header column, or a track list left of the piano roll (`PianoRollView.sidebar`); header parts rearranged with `headerLayout`
 - ✅ Dark / light theme, all tokens overridable, CSS variables
-- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0, M/S on the selected track)
+- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0, 1 = readable zoom, M/S on the selected track)
 
 ### Customisation & docs
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
@@ -87,3 +87,5 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-17 | Streaming notes API (`notes` source, `addTrack`, `appendNotes`, live scheduler, note / track animations) + "Live generation" demo |
 | 2026-11-18 | Standalone build (`dist/standalone/`, `npm run build:standalone`): dependencies bundled, no bare imports, usable from a plain `<script type="module">` (static pages) |
 | 2026-11-20 | `detailBar` (hide the Selected / All tracks bar in "tracks+pianoroll"); `headerLayout` for arrangement headers and piano-roll sidebar rows |
+| 2026-11-20 | `"zoomComfort"` transport item (in the defaults) + `1` shortcut: zoom to `comfortPxPerSecond` around the playhead, for long songs |
+| 2026-11-20 | Animated zoom for the zoom / fit / readable-zoom buttons and + / − / 0 / 1 (`zoomAnimationMs`) |

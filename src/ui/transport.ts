@@ -20,6 +20,7 @@ export type TransportItem =
   | "zoomIn"
   | "zoomOut"
   | "fit"
+  | "zoomComfort"
   | "metronome"
   | "download"
   | "sidebar";
@@ -49,7 +50,8 @@ export interface TransportOptions {
   viewport?: Viewport;
   /**
    * Items in order. Strings are built-ins; elements are inserted as-is.
-   * Default: `["play", "stop", "time", "position", "title", "status", "follow", "fit"]`.
+   * Default: `["play", "stop", "time", "position", "title", "status", "follow", "fit", "zoomComfort"]`.
+   * `"zoomComfort"` zooms to a readable scale around the playhead ({@link Viewport.zoomComfort}), handy for long songs.
    */
   items?: (TransportItem | HTMLElement)[];
   /** Extra class. */
@@ -78,7 +80,7 @@ export interface TransportOptions {
 }
 
 /** Default transport layout. */
-export const DEFAULT_TRANSPORT_ITEMS: TransportItem[] = ["play", "stop", "time", "position", "title", "status", "follow", "fit"];
+export const DEFAULT_TRANSPORT_ITEMS: TransportItem[] = ["play", "stop", "time", "position", "title", "status", "follow", "fit", "zoomComfort"];
 
 /** Play/stop/time toolbar. Can be placed anywhere (`.el`). */
 export class TransportBar {
@@ -148,13 +150,16 @@ export class TransportBar {
           this.el.append(this.followBtn);
           break;
         case "zoomIn":
-          if (vp) this.el.append(btn(icons.zoomIn, "Zoom in (⌘/ctrl + wheel)", () => vp.zoom(1.5)));
+          if (vp) this.el.append(btn(icons.zoomIn, "Zoom in (⌘/ctrl + wheel)", () => vp.zoom(1.5, undefined, true)));
           break;
         case "zoomOut":
-          if (vp) this.el.append(btn(icons.zoomOut, "Zoom out", () => vp.zoom(1 / 1.5)));
+          if (vp) this.el.append(btn(icons.zoomOut, "Zoom out", () => vp.zoom(1 / 1.5, undefined, true)));
           break;
         case "fit":
-          if (vp) this.el.append(btn(icons.fit, "Zoom to fit", () => vp.fit()));
+          if (vp) this.el.append(btn(icons.fit, "Zoom to fit (0)", () => vp.fit(true, true)));
+          break;
+        case "zoomComfort":
+          if (vp) this.el.append(btn(icons.zoomComfort, "Zoom to a readable scale (1)", () => vp.zoomComfort(p.currentTime, true)));
           break;
         case "sidebar": {
           const sb = opts.sidebar;

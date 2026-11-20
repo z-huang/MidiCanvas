@@ -64,7 +64,7 @@ const makeGen = () =>
     layout: genLayout,
     detailMode: "all",
     theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
-    transport: ["play", "stop", "time", "position", "tempo", "spacer", "status", "follow", "fit", "download"],
+    transport: ["play", "stop", "time", "position", "tempo", "spacer", "status", "follow", "fit", "zoomComfort", "download"],
     tracks: { laneHeight: 44, emptyText: "No instruments yet: press Generate", emptyHeaderText: "" },
     pianoRoll: { height: genLayout === "pianoroll" ? 380 : 260 },
     falling: { height: 420, lookahead: 4 },
@@ -143,7 +143,7 @@ const gridDemo = createMidiCanvas("#demo-grid", {
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },
   transport: {
-    items: ["play", "stop", "time", "position", "spacer", "status", "follow", "fit", "download"],
+    items: ["play", "stop", "time", "position", "spacer", "status", "follow", "fit", "zoomComfort", "download"],
     position: "top",
   },
   tracks: { laneHeight: 56 },
@@ -174,7 +174,7 @@ const metroDemo = createMidiCanvas("#demo-metro", {
   beatSource: "beats",
   metronome: { enabled: true },
   transport: {
-    items: ["play", "stop", "time", "position", "tempo", "metronome", "spacer", "status", "fit"],
+    items: ["play", "stop", "time", "position", "tempo", "metronome", "spacer", "status", "fit", "zoomComfort"],
     position: "top",
   },
   tracks: { laneHeight: 44 },
@@ -220,7 +220,7 @@ for (const s of samples) {
   const host = document.getElementById("demo-compare")!;
   const opts: MidiCanvasOptions = {
     layout: "pianoroll",
-    transport: ["play", "time", "title", "spacer", "follow", "fit"],
+    transport: ["play", "time", "title", "spacer", "follow", "fit", "zoomComfort"],
     pianoRoll: { height: 170 },
   };
   const gen = createMidiCanvas(host, { ...opts, midi: "./media/drums-generated.mid", title: "Generated" });

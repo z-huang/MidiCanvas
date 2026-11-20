@@ -61,12 +61,14 @@ Layout and behaviour:
 | `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
 | `followAnchor` | `number` | `0.25` | **Ignored by `falling`.** Playhead x for `follow: "anchor"`, as a fraction of the view width. |
 | `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
+| `zoomAnimationMs` | `number` | `250` | **Ignored by `falling` and with `viewport`.** Duration of the animated zoom of the zoom / fit / readable-zoom buttons and the + / − / 0 / 1 shortcuts (wheel and pinch stay immediate). `0` = jump. |
+| `comfortPxPerSecond` | `number` | `80` | **Ignored by `falling` and with `viewport`.** Zoom of the `"zoomComfort"` button / `1` shortcut: a readable scale for long songs (see `Viewport.zoomComfort`). |
 | `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
-| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom), M / S (mute / solo the selected track; alt+S = exclusive solo). The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar). In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. |
+| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), M / S (mute / solo the selected track; alt+S = exclusive solo). The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar). In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -89,7 +91,7 @@ Layout and behaviour:
 
 | field | type | default | description |
 |---|---|---|---|
-| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` and `"sidebar"` are left out even when listed (no horizontal viewport / track sidebar there). `"sidebar"` is in no default list. |
+| `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit","zoomComfort"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"`, `"zoomComfort"` and `"sidebar"` are left out even when listed (no horizontal viewport / track sidebar there). `"sidebar"` is in no default list. |
 | `position` | `"corner" \| "top"` | `"corner"` | `"corner"` only exists in `tracks` / `tracks+pianoroll`. `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts. |
 | `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `mc.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
 | `title` | `string` | player title | Text of the `"title"` item. |
@@ -119,7 +121,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `transport.position: "corner"` | ✅ | – (top) | ✅ | – (top) |
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
-| `viewport`, `follow`, `followAnchor`, `followCatchUp` | ✅ | ✅ | ✅ | – |
+| `viewport`, `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | ✅ | ✅ | ✅ | – |
 | streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
@@ -133,12 +135,12 @@ Options that don't apply to the current layout are ignored silently (no error, n
 
 1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
    The piano-roll and falling views show MIDI tracks only. Mute an audio track through `mc.player.setMuted(id, …)`.
-2. `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"` act on the horizontal viewport, which `falling` doesn't use, so the
+2. `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"`, `"zoomComfort"` act on the horizontal viewport, which `falling` doesn't use, so the
    widget leaves them out even when you list them. Use `falling.lookahead` / `mc.falling.zoom(f)` for the fall speed.
 3. `falling` draws the grid as horizontal lines that fall with the notes. It has no ruler row: `showRuler: false`
    only hides the bar numbers on those lines, and the shared `rulerHeight` doesn't apply.
 4. In `falling`: the plain wheel scrubs time; ⌘/ctrl + wheel (`"modifier"`) or the plain wheel (`"always"`) changes the
-   fall speed; `"off"` disables both. Shortcuts: + / − change the fall speed, `0` (fit) and M / S do nothing.
+   fall speed; `"off"` disables both. Shortcuts: + / − change the fall speed, `0` (fit), `1` (readable zoom) and M / S do nothing.
 5. In `tracks` / `tracks+pianoroll`, `tracks.corner` is shown only while the transport is not in the corner
    (`transport.position: "top"`, `transport: false`, …).
 6. In `tracks+pianoroll` the widget drives the bottom roll from the track selection, so it **overwrites**
@@ -693,10 +695,14 @@ const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, c
 someEl.append(tb.el);
 ```
 
-`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "download" | "sidebar"` or any `HTMLElement`.
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "zoomComfort" | "download" | "sidebar"` or any `HTMLElement`.
 
 `"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiCanvas` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
-Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit"]`.
+`"zoomComfort"` zooms to `viewport.comfortPxPerSecond` (default 80 px/s) around the playhead: the playhead keeps its
+x when on screen, otherwise it lands at `followAnchor`. Handy when a long song is fitted and the notes are too small.
+When the whole timeline is already wider than that scale, it fits instead.
+
+Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit","zoomComfort"]`.
 
 `"tempo"` shows the current BPM. `tempoSource` (settable later via `tb.tempoSource = …`) picks
 where it comes from. Default: the player's [`beatSource`](#beat-source), so the shown tempo matches the grid, bar.beat
@@ -759,13 +765,13 @@ Time window shared by views.
 
 | member | description |
 |---|---|
-| `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "anchor", followAnchor = 0.25, followCatchUp = 1 })` | `followCatchUp`: glide time constant (s) when the playhead is right of the anchor. |
+| `new Viewport({ maxPxPerSecond = 1500, tailPadding = 1, follow = "anchor", followAnchor = 0.25, followCatchUp = 1, comfortPxPerSecond = 80, zoomAnimationMs = 250 })` | `followCatchUp`: glide time constant (s) when the playhead is right of the anchor. `comfortPxPerSecond`: scale of `zoomComfort`. `zoomAnimationMs`: duration of animated zooms. |
 | `pxPerSecond`, `scrollTime`, `endTime`, `width`, `duration` | State. |
 | `timeToX(t)`, `xToTime(x)` | Mapping in content pixels. |
 | `setExtent(view, end, "fit" \| "grow", animateMs?)`, `revealEnd` | Views report how far their content reaches (e.g. bar-snapped clip boxes); the timeline length is the largest. `revealEnd` = right edge of the revealed timeline while fitted (Infinity when zoomed), used to keep growing content on screen while the zoom eases. |
 | `setDuration(d, keepZoom = false, animateMs = 0)` | Set the length. Re-fits unless `keepZoom` is `true` and the view is zoomed in, or `"always"`; `animateMs` eases the re-fit. |
-| `zoom(factor, anchorTime?)`, `fit()`, `setView(scrollTime, pxPerSecond?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. |
-| `follow`, `followAnchor`, `followCatchUp` | Follow settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
+| `zoom(factor, anchorTime?, animate?)`, `fit(emit?, animate?)`, `zoomComfort(time?, animate?)`, `setView(scrollTime, pxPerSecond?, animate?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. `animate = true` glides over `zoomAnimationMs` (a step during a running animation starts from its target, so quick presses add up); `animating` is true meanwhile. |
+| `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | Follow / zoom settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
 | `on("change", fn)` | |
 
 ---
