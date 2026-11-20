@@ -373,6 +373,9 @@ Audio given as an http(s) URL loads **progressively** by default (`progressiveAu
   soonest after the playhead, so every track becomes playable at the current time together, instead of one file after
   another. While audio at the playhead is missing, only those chunks are requested (no bandwidth goes to look-ahead).
 - After a **seek**, chunks at the new position come first; requests far from it are cancelled.
+- **Audible tracks first**: muted (or not soloed) tracks only get requests once the audible ones have nothing left to
+  load, and playback doesn't wait for them. Unmuting / soloing a track moves it to the front of the queue (playback
+  buffers if its audio at the playhead isn't there yet).
 - `preload: "metadata"` (like `<audio preload>`): `load()` only reads the headers, so the tracks show with their
   lengths, and nothing more is downloaded until the first `play()` or `seek()`. Default `"auto"` (start right away).
 - When everything after the playhead is loaded, the rest follows in time order, until the files are complete.

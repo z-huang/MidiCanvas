@@ -695,11 +695,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     }
   }
 
-  /** Whether every progressively loaded track can play [t, t + ahead] (timeline seconds). */
+  /** Whether every audible progressively loaded track can play [t, t + ahead] (timeline seconds). Muted tracks don't stall playback. */
   private audioReadyAt(t: number, ahead: number): boolean {
     for (const tr of this.tracks) {
       const pa = this.progressive.get(tr);
-      if (!pa || pa.complete || tr.kind !== "audio") continue;
+      if (!pa || pa.complete || tr.kind !== "audio" || !this.isAudible(tr.id)) continue;
       if (pa.format && t + ahead < tr.offset) continue;
       if (!pa.readyAt(t - tr.offset, ahead)) return false;
     }
@@ -767,7 +767,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
           this.checkResume();
         },
       };
-      loader.add(pa);
+      loader.add(pa, () => this.isAudible(t.id)); // muted tracks load after the audible ones
     }
     loader.pump();
   }
@@ -1425,6 +1425,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Push mixer state to the synth channels and audio nodes. */
   private applyMixer() {
+    // audibility decides which audio tracks load first and which ones playback waits for
+    this.loader?.pump();
+    this.checkResume();
     const engine = this.engine;
     if (!engine.isOwner(this) || !engine.context) return;
     const synth = engine.synth; // null while playing audio only

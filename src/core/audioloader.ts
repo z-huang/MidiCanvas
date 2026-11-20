@@ -365,7 +365,8 @@ export class ProgressiveAudio {
 /**
  * Schedules chunk downloads of several {@link ProgressiveAudio}s: always the next chunk of the track whose loaded
  * audio runs out soonest after the focus time (the playhead), so all tracks fill up around it together. Once
- * everything after the focus is loaded, the rest follows in time order.
+ * everything after the focus is loaded, the rest follows in time order. Audible sources (see {@link add}) go first:
+ * inaudible (muted / not soloed) ones only get requests while no audible source has anything left to load.
  */
 export class AudioLoader {
   private sources: ProgressiveAudio[] = [];
@@ -374,6 +375,7 @@ export class AudioLoader {
   /** False until {@link start} (preload "metadata"). */
   private started: boolean;
   private served = new Map<ProgressiveAudio, number>();
+  private audible = new Map<ProgressiveAudio, () => boolean>();
   private serial = 0;
   private readonly concurrency: number;
   private waiters: (() => void)[] = [];
@@ -400,8 +402,10 @@ export class AudioLoader {
     for (const s of this.sources) s.splitAt(Math.floor((t - s.offset) * s.sampleRate));
   }
 
-  add(src: ProgressiveAudio): void {
+  /** `audible`: whether the track is heard right now (default always); call {@link pump} when that changes. */
+  add(src: ProgressiveAudio, audible?: () => boolean): void {
     this.sources.push(src);
+    if (audible) this.audible.set(src, audible);
   }
 
   get done(): boolean {
@@ -448,6 +452,15 @@ export class AudioLoader {
   }
 
   private pick(): { src: ProgressiveAudio; chunk: Chunk } | null {
+    const audible: ProgressiveAudio[] = [], silent: ProgressiveAudio[] = [];
+    for (const s of this.sources) (this.audible.get(s)?.() ?? true ? audible : silent).push(s);
+    const p = this.pickFrom(audible);
+    if (p !== undefined) return p;
+    return this.pickFrom(silent) ?? null;
+  }
+
+  /** The next chunk among `sources`: null = wait (urgent requests in flight), undefined = nothing left to load. */
+  private pickFrom(sources: ProgressiveAudio[]): { src: ProgressiveAudio; chunk: Chunk } | null | undefined {
     const t = this.focus();
     let best: { src: ProgressiveAudio; chunk: Chunk; h: number; served: number } | null = null;
     const consider = (src: ProgressiveAudio, chunk: Chunk, h: number) => {
@@ -457,7 +470,7 @@ export class AudioLoader {
     // 0. urgent: what playback at the focus waits for. While any of it is missing, nothing else is requested,
     //    so it doesn't share the bandwidth with look-ahead.
     let urgentLoading = false;
-    for (const src of this.sources) {
+    for (const src of sources) {
       if (src.complete || src.failed) continue;
       if (!src.format) {
         const c = src.chunks.find((k) => k.state === State.Idle);
@@ -478,7 +491,7 @@ export class AudioLoader {
     }
     if (!best && urgentLoading) return null;
     // 1. per track, the first chunk not yet requested after the playhead: the track running out soonest wins
-    if (!best) for (const src of this.sources) {
+    if (!best) for (const src of sources) {
       if (src.complete || src.failed || !src.format) continue; // whole-file sources: phase 0
       const local = Math.max(0, (t - src.offset) * src.sampleRate);
       if (local >= src.length) continue;
@@ -490,13 +503,13 @@ export class AudioLoader {
     }
     // 2. everything after the playhead is requested: the rest, earliest first
     if (!best) {
-      for (const src of this.sources) {
+      for (const src of sources) {
         if (src.complete || src.failed || !src.format) continue;
         const c = src.chunks.find((k) => k.state === State.Idle);
         if (c) consider(src, c, src.offset + c.s0 / src.sampleRate);
       }
     }
-    if (!best) return null;
+    if (!best) return undefined;
     const b = best as { src: ProgressiveAudio; chunk: Chunk };
     this.served.set(b.src, ++this.serial);
     return b;
