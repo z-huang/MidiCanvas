@@ -5,7 +5,7 @@ import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type TrackColor } from "./theme";
-import { buildTrackHeader, isHeaderControl } from "./trackheader";
+import { buildTrackHeader, isHeaderControl, type TrackHeaderItem } from "./trackheader";
 
 /** Minimum keys above/below the notes with keyPadding "auto". */
 const AUTO_PAD_MIN = 2;
@@ -99,6 +99,12 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   showMixer?: boolean;
   /** Show M / S buttons in sidebar rows. Default true. */
   showMuteSolo?: boolean;
+  /**
+   * Order / rows of the header parts, e.g. `[["name", "fader", "mute", "solo"], ["sub", "pan"]]`. `"name"`, `"sub"`
+   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 48 px
+   * show only the first row. Default `[["name","mute","solo"],["sub","fader","pan"]]`.
+   */
+  headerLayout?: TrackHeaderItem[][];
   /** Sidebar row subtitle. Default: GM instrument name. */
   subtitle?: (track: Track) => string;
   /** Called when a sidebar click changes {@link focusTrackId} (`null` = unfocused). */
@@ -529,6 +535,7 @@ export class PianoRollView extends BaseView {
           showMixer: this.opts.showMixer,
           showMuteSolo: this.opts.showMuteSolo,
           subtitle: this.opts.subtitle,
+          layout: this.opts.headerLayout,
           pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(t, anchor, ev) : undefined,
         }));
         header.addEventListener("click", (ev) => {

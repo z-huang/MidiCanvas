@@ -68,6 +68,7 @@ const CSS = /* css */ `
 .mc-h-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-around;gap:4px}
 .mc-h-row{display:flex;align-items:center;gap:6px;min-width:0}
 .mc-h-name{flex:1;min-width:0;font-weight:600;font-size:1.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-h-spacer{flex:1}
 .mc-h-sub{flex:1;min-width:0;color:var(--mc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mc-tog{border:0;background:transparent;color:var(--mc-text-dim);font-weight:600;width:24px;height:22px;border-radius:4px;cursor:pointer;padding:0;font-size:.95em}
 @media (hover:hover){.mc-tog:hover{background:rgba(127,127,127,.18);color:var(--mc-text)}}
@@ -83,12 +84,12 @@ const CSS = /* css */ `
 .mc-compact .mc-h-main{justify-content:center}
 .mc-h-narrow .mc-fader,.mc-h-narrow .mc-pan{display:none}
 /* narrow header (mixer hidden): name gets the full first line, instrument + M/S share the second */
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-content:space-around;column-gap:4px;row-gap:2px}
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-row{display:contents}
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-name{grid-column:1/-1}
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-sub{grid-row:2;grid-column:1;align-self:center}
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-mute{grid-row:2;grid-column:2}
-.mc-h-narrow .mc-row:not(.mc-compact) .mc-solo{grid-row:2;grid-column:3}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-content:space-around;column-gap:4px;row-gap:2px}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom) .mc-h-row{display:contents}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom) .mc-h-name{grid-column:1/-1}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom) .mc-h-sub{grid-row:2;grid-column:1;align-self:center}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom) .mc-mute{grid-row:2;grid-column:2}
+.mc-h-narrow .mc-row:not(.mc-compact) .mc-h-main:not(.mc-h-custom) .mc-solo{grid-row:2;grid-column:3}
 .mc-lane{position:relative;flex:1;min-width:0;cursor:default}
 .mc-lane canvas{position:absolute;inset:0;display:block}
 .mc-playhead-clip{position:absolute;top:0;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:5}

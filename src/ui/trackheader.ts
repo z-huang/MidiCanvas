@@ -2,6 +2,15 @@ import type { Player, Track } from "../core/player";
 import { h } from "./canvas";
 import type { TrackColor } from "./theme";
 
+/** A part of the default track header, for {@link TrackHeaderConfig.layout}. `"spacer"` takes the free width. */
+export type TrackHeaderItem = "name" | "sub" | "mute" | "solo" | "fader" | "pan" | "spacer";
+
+/** Default header layout: name + M/S on top, instrument + fader + pan below. */
+export const DEFAULT_HEADER_LAYOUT: TrackHeaderItem[][] = [
+  ["name", "mute", "solo"],
+  ["sub", "fader", "pan"],
+];
+
 /** Settings for {@link buildTrackHeader}. */
 export interface TrackHeaderConfig {
   player: Player;
@@ -12,6 +21,12 @@ export interface TrackHeaderConfig {
   showMuteSolo?: boolean;
   /** Subtitle. Default: GM instrument name / "Audio". */
   subtitle?: (track: Track) => string;
+  /**
+   * Rows of header parts, top to bottom. `"name"` / `"sub"` / `"spacer"` stretch, so items after them sit at the
+   * right. Parts left out are not shown. Compact rows (under 48 px) show only the first row; narrow headers hide
+   * fader + pan. Default {@link DEFAULT_HEADER_LAYOUT}.
+   */
+  layout?: TrackHeaderItem[][];
   /** Called when the color strip is clicked; omit to make the strip not clickable. */
   pickColor?: (anchor: HTMLElement, ev: MouseEvent) => void;
 }
@@ -45,8 +60,6 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     if (ev.altKey) p.soloOnly(on ? track.id : null);
     else p.setSolo(track.id, on);
   };
-  const showMS = cfg.showMuteSolo !== false;
-  const row1 = h("div", { class: "mc-h-row" }, [name, showMS && mute, showMS && solo]);
   const fader = h("div", { class: "mc-fader", title: "Volume (drag, double-click to reset)" });
   const fill = h("div", { class: "mc-fader-fill", style: { background: color.base } });
   const flabel = h("div", { class: "mc-fader-label" });
@@ -55,9 +68,23 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   const panMark = h("div", { class: "mc-pan-mark" });
   const panLabel = h("span");
   pan.append(panMark, panLabel);
+  const showMS = cfg.showMuteSolo !== false;
   const showMixer = cfg.showMixer !== false;
-  const row2 = h("div", { class: "mc-h-row mc-h-ctrl" }, [subEl, showMixer && fader, showMixer && pan]);
-  header.append(strip, h("div", { class: "mc-h-main" }, [row1, row2]));
+  const parts: Record<TrackHeaderItem, () => HTMLElement | false> = {
+    name: () => name,
+    sub: () => subEl,
+    mute: () => showMS && mute,
+    solo: () => showMS && solo,
+    fader: () => showMixer && fader,
+    pan: () => showMixer && pan,
+    spacer: () => h("div", { class: "mc-h-spacer" }),
+  };
+  const layout = cfg.layout ?? DEFAULT_HEADER_LAYOUT;
+  const rows = layout.map((items, i) => h("div", { class: i ? "mc-h-row mc-h-ctrl" : "mc-h-row" }, items.map((it) => parts[it]?.() ?? false)));
+  const main = h("div", { class: "mc-h-main" }, rows);
+  // the narrow-header grid (styles.ts) assumes the default layout
+  if (cfg.layout && JSON.stringify(cfg.layout) !== JSON.stringify(DEFAULT_HEADER_LAYOUT)) main.classList.add("mc-h-custom");
+  header.append(strip, main);
 
   dragValue(fader, () => dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, posToDb(v)), 120, () => p.setGainDb(track.id, 0));
   dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0));

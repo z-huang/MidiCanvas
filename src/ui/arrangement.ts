@@ -6,7 +6,7 @@ import { HiDPICanvas, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
 import { alpha, mix, type Theme, type TrackColor } from "./theme";
 import type { Viewport } from "./viewport";
-import { buildTrackHeader, isHeaderControl } from "./trackheader";
+import { buildTrackHeader, isHeaderControl, type TrackHeaderItem } from "./trackheader";
 
 /** How MIDI notes are grouped into clip boxes. */
 export type ClipMode =
@@ -96,6 +96,12 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   showMixer?: boolean;
   /** Show M / S buttons. Default true. */
   showMuteSolo?: boolean;
+  /**
+   * Order / rows of the header parts, e.g. `[["name", "fader", "mute", "solo"], ["sub", "pan"]]`. `"name"`, `"sub"`
+   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 48 px
+   * show only the first row. Ignored with `renderHeader`. Default `[["name","mute","solo"],["sub","fader","pan"]]`.
+   */
+  headerLayout?: TrackHeaderItem[][];
   /** Header subtitle. Default: GM instrument name / "Audio". */
   subtitle?: (track: Track) => string;
   /** Replace the default header contents. Return an element (or mutate `el`). */
@@ -447,6 +453,7 @@ export class ArrangementView extends BaseView {
       showMixer: this.opts.showMixer,
       showMuteSolo: this.opts.showMuteSolo,
       subtitle: this.opts.subtitle,
+      layout: this.opts.headerLayout,
       pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(track, anchor, ev) : undefined,
     });
   }

@@ -78,6 +78,7 @@ Layout and behaviour:
 | `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
 | `falling` | `Partial<FallingNotesViewOptions>` | – | Forwarded to the falling-notes view. **Only `falling`.** |
 | `detailMode` | `"selected" \| "all"` | `"selected"` | **Only `tracks+pianoroll`:** what the bottom roll shows. |
+| `detailBar` | `boolean` | `true` | **Only `tracks+pianoroll`:** show the bar above the bottom roll (crumb + Selected / All tracks switch). `false` hides it; the roll still follows the selection and `setDetailMode()` still works. |
 | `player` | `Player` | new | Bring your own player (not destroyed with the widget). |
 | `engine` | `AudioEngine` | shared | Engine for the created player. |
 | `className` | `string` | – | Extra class on the root. |
@@ -127,6 +128,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `pianoRoll: {…}` | – | ✅ | ⚠️ ⁶ | – |
 | `falling: {…}` | – | – | – | ✅ |
 | `detailMode`, `setDetailMode()` | – | – | ✅ | – |
+| `detailBar` | – | – | ✅ | – |
 | `sidebar`, `setSidebar()`, `"sidebar"` item | ✅ (header column) | ✅ (track list, default off) | ✅ (header column) | – |
 
 1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
@@ -521,6 +523,7 @@ AudioEngine.configureShared({
 | `maxHeight` | `number` | – | Scroll the track area beyond this height. |
 | `showMixer` | `boolean` | `true` | dB fader + pan. |
 | `showMuteSolo` | `boolean` | `true` | M / S buttons. |
+| `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. Ignored with `renderHeader`. |
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
@@ -596,6 +599,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `onSidebarToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the sidebar. |
 | `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default. Under 48 = compact (name + M/S). |
 | `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
+| `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. |
 | `subtitle` | `(track) => string` | GM instrument | Sidebar row subtitle. |
 | `onTrackSelect` | `(track \| null) => void` | – | A sidebar click changed `focusTrackId`. |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks and no `sidebar`. Click = mute, alt-click = solo. |

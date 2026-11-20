@@ -215,6 +215,16 @@ Filled envelope, symmetric about the center line (absolute peak above and below)
 tracks: { waveform: { style: "mirror", symmetric: true } }
 ```
 
+### Rearrange the header parts
+
+Fader + M / S at the top right, instrument + pan below (same option on `pianoRoll` for its sidebar):
+
+```ts
+tracks: { headerLayout: [["name", "fader", "mute", "solo"], ["sub", "pan"]] }
+```
+
+`"spacer"` pushes what follows to the right, e.g. `[["name"], ["mute", "solo", "spacer", "fader", "pan"]]`.
+
 ### Custom header (e.g. metrics per track)
 
 ```ts
