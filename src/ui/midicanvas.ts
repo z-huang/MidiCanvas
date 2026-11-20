@@ -165,6 +165,12 @@ export interface MidiCanvasOptions extends PlayerSource {
   falling?: Partial<FallingNotesViewOptions>;
   /** What the bottom roll shows initially. Only "tracks+pianoroll". Default "selected". */
   detailMode?: "selected" | "all";
+  /**
+   * Show the bar above the bottom roll (song / track crumb + Selected / All tracks switch). Only "tracks+pianoroll".
+   * When hidden, the roll still follows the selected track; switch modes with {@link MidiCanvas.setDetailMode}.
+   * Default true.
+   */
+  detailBar?: boolean;
   /** Extra class on the root. */
   className?: string;
   /** Called after content loads. */
@@ -324,7 +330,7 @@ export class MidiCanvas {
         this.root.append(bottom);
         this.pianoRoll = new PianoRollView(bottom, {
           ...shared,
-          topBar: this.buildDetailBar(),
+          topBar: options.detailBar === false ? null : this.buildDetailBar(),
           height: 320,
           ...options.pianoRoll,
         });
@@ -503,11 +509,12 @@ export class MidiCanvas {
 
   private syncDetail() {
     const pr = this.pianoRoll;
-    if (!pr || !this.arrangement || !this.crumb) return;
+    if (!pr || !this.arrangement) return;
     const sel = this.arrangement.selectedTrack;
     const all = this.detailMode === "all" || !sel || sel.kind !== "midi";
     pr.update({ tracks: all ? undefined : [sel!.id], focusTrackId: sel?.id ?? null, keyLabels: !all && (sel as MidiTrackData).isDrum ? "all" : "c" });
     this.seg?.querySelectorAll("button").forEach((b) => b.classList.toggle("mc-on", (b as HTMLElement).dataset.mode === (all ? "all" : "selected")));
+    if (!this.crumb) return;
     const title = this.player.title;
     const label = all ? "All tracks" : sel!.name;
     this.crumb.innerHTML = "";
