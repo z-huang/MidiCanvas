@@ -622,8 +622,13 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         seq.pause();
       } else if (this.song && t < this.song.duration) {
         seq.playbackRate = this._rate;
+        // Seek, play, seek again. SpessaSynth's paused seek parks the clock on the *next* event's time
+        // (setTimeTo: `paused && (pausedTime = playedTime)`), so seek-then-play starts MIDI early by the gap
+        // to that event (up to the distance between notes); play-then-seek instead retriggers the notes that
+        // were held at pause (audible). The first seek clears those held notes, the second (running) sets `t` exactly.
         seq.currentTime = t;
         seq.play();
+        seq.currentTime = t;
       } else {
         seq.pause();
       }
