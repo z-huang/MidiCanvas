@@ -95,3 +95,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-20 | Progressive audio: audible tracks load first, muted / un-soloed tracks after them and don't stall playback; mute / solo changes reprioritise |
 | 2026-11-25 | Per-track trim: `trimDb` (`AudioSource`, `trackOverrides`, `MixerState`, `setTrimDb`), a hidden pre-fader gain for loudness normalisation |
 | 2026-11-25 | `clear()` (Player / MidiCanvas): empty every track, keep the lanes; `keyboardShortcuts: "document"` (page-wide shortcuts); fix: `load()` left the views' playheads where the old song was (no `timeupdate` for the rewind to 0) |
+| 2026-11-26 | Fix: progressive Ogg dropped a page cut off at the end of a chunk's bytes (pages bigger than the size known so far, e.g. ffmpeg's ~1 s pages at higher bitrates): about 1 s of silence after the first chunk. The chunk now fetches more and retries; the probe takes the page size from a data page cut off at the end of its window |

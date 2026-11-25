@@ -603,6 +603,9 @@ describe.skipIf(!hasFfmpeg)("progressive loading of compressed files equals the 
     ["mp3 CBR", "mp3", ["-c:a", "libmp3lame", "-b:a", "64k"], 31, 40],
     ["flac", "flac", ["-c:a", "flac"], 17, 40],
     ["opus", "opus", ["-c:a", "libopus", "-b:a", "48k"], 25, 40],
+    // ffmpeg's ~1 s Ogg pages at 160 kb/s (~19 KB, past the 16 KB the probe reads): bigger than its first guess (4 KB), so the first chunks
+    // end inside a page they own; that page was dropped (1 s of silence), now the chunk fetches more and retries
+    ["opus, pages larger than the first guess", "opus", ["-f", "lavfi", "-i", "anoisesrc=d=40:a=0.3:r=22050", "-filter_complex", "amix=inputs=2", "-c:a", "libopus", "-b:a", "160k"], 0, 40],
     ["vorbis", "ogg", ["-ac", "2", "-c:a", "vorbis", "-strict", "-2"], 19, 240],
     ["aac", "m4a", ["-c:a", "aac", "-aac_pns", "0", "-b:a", "48k"], 21, 40],
   ] as const)("%s", async (_name, ext, args, focus, seconds) => {

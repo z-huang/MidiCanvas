@@ -5,7 +5,11 @@
 //   on their own and put together equal the whole file decoded at once (docs/API.md promises that).
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { probeFormat, type AudioFormat } from "../../src/core/audioformats";
-import { ffmpegDecode, fixture, hasFfmpeg, installFakeAudio, makeWav, reader } from "./helpers";
+import { FFMPEG_BIN, ffmpegDecode, fixture, hasFfmpeg, installFakeAudio, makeWav, reader } from "./helpers";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -422,6 +426,50 @@ describe("Ogg", () => {
     installFakeAudio(() => [new Float32Array(1)]);
     const { fmt, bytes } = await probeFixture("ogg_opus.opus");
     expect(await decodeChunk(fmt, bytes, 200, 300)).toBeNull();
+  });
+  describe.skipIf(!hasFfmpeg)("pages bigger than the probe window (ffmpeg's ~1 s pages at 160 kb/s, ~19 KB)", () => {
+    /** 5 s of noise as Opus, and where its pages start. */
+    function bigPages() {
+      const dir = mkdtempSync(join(tmpdir(), "mc-ogg-"));
+      const out = join(dir, "f.opus");
+      try {
+        const r = spawnSync(FFMPEG_BIN, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anoisesrc=d=5:a=0.3:r=48000", "-c:a", "libopus", "-b:a", "160k", out]);
+        if (r.status !== 0) throw new Error(String(r.stderr));
+        const bytes = new Uint8Array(readFileSync(out));
+        const pages: { at: number; size: number }[] = [];
+        for (let i = 0; i + 27 <= bytes.length; ) {
+          const nseg = bytes[i + 26];
+          let size = 27 + nseg;
+          for (let k = 0; k < nseg; k++) size += bytes[i + 27 + k];
+          pages.push({ at: i, size });
+          i += size;
+        }
+        return { bytes, data: pages.slice(2) }; // after OpusHead + OpusTags
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    test("the probe takes the page size from the header of a data page cut off at the end of its window", async () => {
+      const { bytes, data } = bigPages();
+      expect(data[0].at + data[0].size).toBeGreaterThan(16384); // the first data page does not fit in the window
+      const { fmt } = await probe(bytes);
+      expect(fmt!.postBytes).toBeGreaterThanOrEqual(data[0].size); // enough to finish a page a chunk ends in
+    });
+
+    test("a chunk whose own page is cut off at the end of its bytes asks for more after it (throws, postBytes grows)", async () => {
+      installFakeAudio(() => [new Float32Array(1)]);
+      const { bytes, data } = bigPages();
+      const { fmt } = await probe(bytes);
+      // the chunk owns pages 0 and 1 (page 1 starts inside it) but its bytes end inside page 1
+      const a = data[0].at, b = data[1].at + 1, cut = data[1].at + 100;
+      const before = fmt!.postBytes;
+      await expect(fmt!.decode(bytes.subarray(0, cut), 0, a, b)).rejects.toThrow(/needs more data after it/);
+      expect(fmt!.postBytes).toBeGreaterThan(before);
+      // with the whole page it decodes (page 1 is not dropped: the output ends at its granule)
+      const placed = await fmt!.decode(bytes.subarray(0, data[1].at + data[1].size), 0, a, b);
+      expect(placed).not.toBeNull();
+    });
   });
 });
 

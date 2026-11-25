@@ -587,6 +587,22 @@ function oggPage(d: Uint8Array, i: number): OggPage | null {
   return { at: i, size, flags: d[i + 5], granule, serial: u32le(d, i + 14), laces, bodyAt: i + 27 + nseg };
 }
 
+/**
+ * Declared size of the page starting at `i` from its header alone (the page may be cut off at the end of `d`):
+ * null = no page starts there, -1 = a page starts there but its header is cut off too.
+ */
+function oggPageSize(d: Uint8Array, i: number): number | null {
+  const sig = [0x4f, 0x67, 0x67, 0x53];
+  for (let k = 0; k < 4; k++) if (i + k < d.length && d[i + k] !== sig[k]) return null;
+  if (i >= d.length) return null;
+  if (i + 27 > d.length) return -1;
+  const nseg = d[i + 26];
+  if (i + 27 + nseg > d.length) return -1;
+  let body = 0;
+  for (let k = 0; k < nseg; k++) body += d[i + 27 + k];
+  return 27 + nseg + body;
+}
+
 interface OggPacket {
   data: Uint8Array;
   /** Index (in the page list) of the page it completes on. */
@@ -713,9 +729,11 @@ class OggFormat implements AudioFormat {
       if (packets.length >= need) {
         const hp = packets[need - 1].page;
         const headerEnd = own[hp].at + own[hp].size;
-        // data pages seen so far give the typical page size
+        // data pages seen so far give the typical page size; so does the header of one cut off at the end of the
+        // window (ffmpeg writes ~1 s pages: at higher bitrates the first one does not fit in it)
         let maxPage = 4096;
         for (const p of own.slice(hp + 1)) maxPage = Math.max(maxPage, p.size);
+        maxPage = Math.max(maxPage, oggPageSize(d, i) ?? 0);
         // length: granule of the last page (read a small tail first, more if the last page is big)
         let lastGranule = -1;
         for (let span = 16384; lastGranule < 0; span *= 8) {
@@ -781,6 +799,17 @@ class OggFormat implements AudioFormat {
       i += pg.size;
     }
     for (const p of pages) this.sawPage(p.size);
+    // a page of ours cut off at the end of the buffer (bigger than the pages seen so far): fetch more after the
+    // chunk and retry, rather than drop it (its audio would be missing: no other chunk decodes a page we own)
+    if (pages.length && base + i < b && base + data.length < this.dataEnd) {
+      const size = oggPageSize(data, i);
+      if (size !== null) {
+        const post = this.postBytes;
+        if (size > 0) this.sawPage(size);
+        if (this.postBytes === post) this.postBytes = Math.min(512 * 1024, this.postBytes * 2);
+        throw new Error("[midicanvas] Ogg: chunk needs more data after it");
+      }
+    }
     const firstOwn = pages.findIndex((p) => base + p.at >= a && base + p.at < b);
     if (firstOwn < 0) return null;
     let lastOwn = firstOwn;
