@@ -296,9 +296,13 @@ for (const s of samples) {
 ```ts
 AudioEngine.configureShared({
   soundFont: "/assets/MyPiano.sf2",
-  workletUrl: "/assets/spessasynth_processor.min.js", // copy from node_modules/spessasynth_lib/dist
+  workletUrl: "/assets/spessasynth_processor.min.js",
 });
 ```
+
+Copy the worklet from `node_modules/midicanvas/vendor/spessasynth_lib/dist/spessasynth_processor.min.js`, not
+from `node_modules/spessasynth_lib/dist`: MidiCanvas's copy carries fixes the npm one lacks (notes from `notes`
+otherwise play up to ~100 ms late against audio tracks; see vendor/README.md).
 
 ### Plain wheel zooms (no modifier)
 

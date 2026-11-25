@@ -1,0 +1,24 @@
+Sequencer: a seek while paused resumes at the requested time
+
+`currentTime = t` while paused sets `pausedTime = t`, but setTimeTo() then overwrites it with
+`playedTime`: the time of the first event at or after t. play() resumes from `pausedTime`, so
+playback started at that event and every later event came early by the gap (up to the distance
+between notes; 75-370 ms measured against audio tracks in the same AudioContext).
+
+Fix: when seeking by time, keep the requested time. Seeking by ticks (setTimeTicks) lands on an
+event, so `playedTime` stays right there.
+
+--- a/vendor/spessasynth_core/src/sequencer/set_time_to.ts
++++ b/vendor/spessasynth_core/src/sequencer/set_time_to.ts
+@@ -362,7 +362,10 @@
+ 
+     // Restoring paused time
+     if (this.paused) {
+-        this.pausedTime = this.playedTime;
++        // Seeking by time: resume at that time. `playedTime` is the time of the first event at or after it,
++        // so play() would otherwise start there and every later event would come early by the gap.
++        // (Seeking by ticks lands on an event, so its time is the right one.)
++        this.pausedTime = ticks === undefined ? time : this.playedTime;
+     }
+ 
+     return true;

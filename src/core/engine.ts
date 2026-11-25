@@ -11,8 +11,10 @@ export interface EngineOptions {
   /** SF2 / SF3 / DLS soundfont. URL or bytes. Default {@link DEFAULT_SOUNDFONT_URL}. */
   soundFont?: BinarySource;
   /**
-   * URL of `spessasynth_processor.min.js` (from `spessasynth_lib/dist`).
-   * If omitted, a bundled copy is loaded lazily as a blob URL (zero config, +800 kB chunk).
+   * URL of `spessasynth_processor.min.js` (from `spessasynth_lib/dist`, same version as the npm `spessasynth_lib`).
+   * If omitted, a bundled copy is loaded lazily as a blob URL (zero config, +800 kB chunk). The bundled copy carries
+   * MidiCanvas's SpessaSynth fixes (vendor/README.md); a processor from npm does not: notes from `notes` can play
+   * up to ~100 ms late against audio tracks, and MIDI files start early after a seek while paused.
    */
   workletUrl?: string;
   /** Use an existing AudioContext. */

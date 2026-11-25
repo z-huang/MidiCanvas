@@ -6,6 +6,7 @@ import {
     type GlobalSystemParameter,
     type MIDIController,
     type RMIDIWriteOptions,
+    type SFeWriteOptions,
     type SoundBankWriteOptions,
     type SoundFont2WriteOptions,
     type SynthesizerEvent as CoreSynthesizerEvent,
@@ -149,6 +150,14 @@ export type WorkerDLSWriteOptions = Omit<
     WorkerBankWriteOptions;
 
 /**
+ * Configuration for writing the SFe file.
+ *
+ * @group Synthesizer.Worker
+ */
+export type WorkerSFeWriteOptions = Omit<SFeWriteOptions, "progressFunction"> &
+    WorkerBankWriteOptions;
+
+/**
  * Configuration for writing the SF2 file.
  *
  * @group Synthesizer.Worker
@@ -211,6 +220,14 @@ export type WorkerRMIDIWriteOptions = Omit<RMIDIWriteOptions, "soundBank"> & {
                */
               format: "dls";
           } & WorkerDLSWriteOptions)
+        | ({
+              /**
+               * Format to save the sound bank in.
+               * SFe keeps everything the bank holds, but only SFe readers can play the embedded bank.
+               * It is always written with 32-bit chunk sizes, RMIDI can't hold an RF64 bank.
+               */
+              format: "sfe";
+          } & Omit<WorkerSFeWriteOptions, "rf64">)
     );
 
 interface BasicSynthesizerMessageData {
@@ -222,6 +239,7 @@ interface BasicSynthesizerMessageData {
     };
     writeSF2: WorkerSoundFont2WriteOptions;
     writeDLS: WorkerDLSWriteOptions;
+    writeSFe: WorkerSFeWriteOptions;
     writeRMIDI: WorkerRMIDIWriteOptions;
 
     // WORKLET SPECIFIC

@@ -490,7 +490,7 @@ One AudioContext + SpessaSynth `WorkletSynthesizer` + soundfont + `Sequencer`. I
 ```ts
 AudioEngine.configureShared({
   soundFont: "/sf/MyBank.sf2",  // URL or bytes. Default: GeneralUser GS from jsDelivr
-  workletUrl: "/spessasynth_processor.min.js", // default: bundled, lazy blob URL
+  workletUrl: "/spessasynth_processor.min.js", // default: bundled (patched, vendor/README.md), lazy blob URL
   masterGain: 0.8,
   preload: true,                 // start downloading the soundfont immediately
   synthConfig: { /* spessasynth SynthConfig */ },

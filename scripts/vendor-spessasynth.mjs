@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Vendors spessasynth_lib's source, applies our patches and builds the AudioWorklet processor that
-// src/core/worklet-inline.ts bundles. See vendor/spessasynth_lib/README.md.
+// Vendors the source of spessasynth_lib and spessasynth_core at the versions installed from npm, applies our
+// patches (patches/<package>/*.patch, in name order) and builds the AudioWorklet processor that
+// src/core/worklet-inline.ts bundles. See vendor/README.md.
 //
-//   node scripts/vendor-spessasynth.mjs              re-vendor the installed spessasynth_lib version
-//   node scripts/vendor-spessasynth.mjs 4.4.10       vendor that version (install the same npm version too)
+//   node scripts/vendor-spessasynth.mjs              download both, re-apply patches, build
 //   node scripts/vendor-spessasynth.mjs --build-only rebuild the processor from vendor/ as it is
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,24 +11,28 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const VENDOR = join(ROOT, "vendor/spessasynth_lib");
-const PATCHES = join(ROOT, "patches/spessasynth_lib");
-const OUT = join(VENDOR, "dist/spessasynth_processor.min.js");
-const REPO = "spessasus/spessasynth_lib";
+const PACKAGES = ["spessasynth_core", "spessasynth_lib"];
+const vendorDir = (pkg) => join(ROOT, "vendor", pkg);
+const patchDir = (pkg) => join(ROOT, "patches", pkg);
+const VENDORED = ["src", "tsconfig.json", "LICENSE", "package.json"];
+const OUT = join(vendorDir("spessasynth_lib"), "dist/spessasynth_processor.min.js");
 
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
-const installed = (name) => readJson(join(ROOT, "node_modules", name, "package.json")).version;
-const patchFiles = () => (existsSync(PATCHES) ? readdirSync(PATCHES).filter((f) => f.endsWith(".patch")).sort() : []);
+const installed = (pkg) => readJson(join(ROOT, "node_modules", pkg, "package.json")).version;
+const vendored = (pkg) => readJson(join(vendorDir(pkg), "package.json")).version;
+const patchFiles = (pkg) => (existsSync(patchDir(pkg)) ? readdirSync(patchDir(pkg)).filter((f) => f.endsWith(".patch")).sort() : []);
 const fail = (msg) => {
   console.error(`\n✗ ${msg}`);
   process.exit(1);
 };
 
-async function vendor(version) {
-  const tag = `v${version}`;
-  console.log(`Downloading ${REPO}@${tag}…`);
-  const res = await fetch(`https://codeload.github.com/${REPO}/tar.gz/refs/tags/${tag}`);
+async function vendor(pkg) {
+  const tag = `v${installed(pkg)}`;
+  const repo = `spessasus/${pkg}`;
+  console.log(`Downloading ${repo}@${tag}…`);
+  const res = await fetch(`https://codeload.github.com/${repo}/tar.gz/refs/tags/${tag}`);
   if (!res.ok) fail(`download failed: HTTP ${res.status} (does the tag ${tag} exist?)`);
+  const dir = vendorDir(pkg);
   const tmp = mkdtempSync(join(tmpdir(), "spessasynth-"));
   try {
     const archive = join(tmp, "src.tar.gz");
@@ -36,19 +40,18 @@ async function vendor(version) {
     const extracted = join(tmp, "x");
     mkdirSync(extracted);
     execFileSync("tar", ["-xzf", archive, "-C", extracted]);
-    const [top] = readdirSync(extracted);
-    const up = join(extracted, top);
-
-    // Only what the processor build needs (+ license and version). Everything else stays upstream.
-    for (const p of ["src", "LICENSE", "package.json"]) rmSync(join(VENDOR, p), { recursive: true, force: true });
-    mkdirSync(VENDOR, { recursive: true });
-    for (const p of ["src", "LICENSE", "package.json"]) cpSync(join(up, p), join(VENDOR, p), { recursive: true });
+    const up = join(extracted, readdirSync(extracted)[0]);
+    // Only what the processor build needs (+ license and version; tsconfig.json carries transform options such as
+    // useDefineForClassFields that src/tsconfig.json extends). Everything else stays upstream.
+    for (const p of VENDORED) rmSync(join(dir, p), { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    for (const p of VENDORED) if (existsSync(join(up, p))) cpSync(join(up, p), join(dir, p), { recursive: true });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 
-  for (const f of patchFiles()) {
-    const patch = join(PATCHES, f);
+  for (const f of patchFiles(pkg)) {
+    const patch = join(patchDir(pkg), f);
     console.log(`Applying ${relative(ROOT, patch)}`);
     try {
       execFileSync("git", ["apply", "--whitespace=nowarn", patch], { cwd: ROOT, stdio: "inherit" });
@@ -58,9 +61,9 @@ async function vendor(version) {
         execFileSync("git", ["apply", "--reject", "--whitespace=nowarn", patch], { cwd: ROOT, stdio: "inherit" });
       } catch {}
       fail(
-        `${f} does not apply to spessasynth_lib ${tag}.\n` +
-          `  Fix the sources under vendor/spessasynth_lib/src by hand (see the *.rej files), then regenerate the patch\n` +
-          `  (see vendor/spessasynth_lib/README.md) and run: npm run build:worklet`,
+        `${relative(ROOT, patch)} does not apply to ${pkg} ${tag}.\n` +
+          `  Redo the change in vendor/${pkg}/src by hand (see the *.rej files), regenerate the patch\n` +
+          `  (see vendor/README.md), delete the .rej files and run: npm run build:worklet`,
       );
     }
   }
@@ -68,12 +71,14 @@ async function vendor(version) {
 
 async function buildProcessor() {
   const { build } = await import("rolldown");
-  const lib = readJson(join(VENDOR, "package.json")).version;
-  const core = installed("spessasynth_core");
-  // same settings as upstream's build_scripts/build_npm.ts (esbuild there)
+  const lib = vendored("spessasynth_lib");
+  const core = vendored("spessasynth_core");
+  const patches = PACKAGES.flatMap((pkg) => patchFiles(pkg).map((f) => `${pkg}/${f}`));
+  // same settings as upstream's build_scripts/build_npm.ts (esbuild there), but spessasynth_core is the vendored one
   await build({
-    input: join(VENDOR, "src/worklet_processor.ts"),
+    input: join(vendorDir("spessasynth_lib"), "src/worklet_processor.ts"),
     platform: "browser",
+    resolve: { alias: { spessasynth_core: join(vendorDir("spessasynth_core"), "src/index.ts") } },
     transform: { target: "chrome109" }, // the worklet processor must run in Chrome 109 (es2022)
     logLevel: "warn",
     output: {
@@ -82,19 +87,13 @@ async function buildProcessor() {
       minify: true,
       sourcemap: false,
       postBanner:
-        `// spessasynth_lib ${lib} AudioWorklet processor (Apache-2.0, https://github.com/${REPO}),\n` +
-        `// bundled with spessasynth_core ${core}. Patched by MidiCanvas: ${patchFiles().join(", ") || "none"}.\n` +
-        `// GENERATED by scripts/vendor-spessasynth.mjs; do not edit.`,
+        `// spessasynth_lib ${lib} AudioWorklet processor, bundled with spessasynth_core ${core}\n` +
+        `// (Apache-2.0, https://github.com/spessasus). Patched by MidiCanvas: ${patches.join(", ") || "none"}.\n` +
+        `// GENERATED by scripts/vendor-spessasynth.mjs from vendor/; do not edit.`,
     },
   });
   console.log(`Built ${relative(ROOT, OUT)} (spessasynth_lib ${lib}, spessasynth_core ${core})`);
 }
 
-const arg = process.argv[2];
-if (arg !== "--build-only") await vendor(arg ?? installed("spessasynth_lib"));
+if (process.argv[2] !== "--build-only") for (const pkg of PACKAGES) await vendor(pkg);
 await buildProcessor();
-
-const lib = readJson(join(VENDOR, "package.json")).version;
-if (lib !== installed("spessasynth_lib")) {
-  console.warn(`\n! vendored spessasynth_lib is ${lib} but npm has ${installed("spessasynth_lib")}: run  npm install spessasynth_lib@${lib} --save-exact`);
-}
