@@ -421,6 +421,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         }),
       );
       if (token !== this.loadToken) return;
+      // play() may have been pressed while this was loading: stop the old song before replacing it
+      // (else the clock kept running over the new song with nothing restarted: silence while "playing")
+      this.pause();
+      this.position = 0;
+      this._following = false;
 
       this.loader?.dispose();
       this.loader = null;
@@ -583,7 +588,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   contextStateChanged(state: string): void {
     if (state === "running") {
       if (this.interrupted) void this.play();
-    } else if (this._playing) {
+    } else if (this._playing || this._pending || this._buffering) {
+      // also while waiting for audio / the synth: it would otherwise start once that arrives, on a context the OS paused
       this.pause();
       this.interrupted = true;
     }

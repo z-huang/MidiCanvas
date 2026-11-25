@@ -75,6 +75,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 /** Format seconds as m:ss.mmm (or m:ss). */
 export function formatTime(t: number, ms = true): string {
   t = Math.max(0, t);
+  if (ms) t = Math.round(t * 10) / 10; // round first, so 59.96 s reads 1:00.0, not 0:60.0
   const m = Math.floor(t / 60);
   const s = t - m * 60;
   return ms ? `${m}:${s.toFixed(1).padStart(4, "0")}` : `${m}:${Math.floor(s).toString().padStart(2, "0")}`;

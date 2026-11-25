@@ -26,10 +26,11 @@
     "build:standalone": "vite build --config vite.standalone.config.ts",
     "build:demo": "vite build --config vite.demo.config.ts",
     "typecheck": "node scripts/check-spessasynth.mjs && tsc --noEmit",
-    "test": "node --test \"test/**/*.test.mjs\"",
+    "test": "vitest run",
     "gen:demo-media": "node scripts/gen-demo-media.mjs",
     "vendor:spessasynth": "node scripts/vendor-spessasynth.mjs",
-    "build:worklet": "node scripts/vendor-spessasynth.mjs --build-only"
+    "build:worklet": "node scripts/vendor-spessasynth.mjs --build-only",
+    "test:watch": "vitest"
   },
   "keywords": [
     "midi",
@@ -47,8 +48,11 @@
     "spessasynth_lib": "4.4.10"
   },
   "devDependencies": {
+    "@types/node": "26.6.10",
+    "happy-dom": "21.0.4",
     "rolldown": "1.2.19",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "5.1.2"
   }
 }

@@ -368,13 +368,19 @@ class Mp3Format implements AudioFormat {
     const own = all.filter((f) => f.pos >= a && f.pos < b);
     if (!own.length) return { start: this.sampleAt(a), chans: [], exact: false, units: 0 };
     const k = all.indexOf(own[0]);
-    // warm-up: the bit reservoir can reach back over several small frames, and the filterbank needs one more
-    const pre = all.slice(Math.max(0, k - 8), k);
+    // warm-up: the bit reservoir can reach back over several small frames, and the filterbank needs one more.
+    // At least 8 frames and 2 KB: the reservoir reaches up to 511 bytes back from each of the first owned frame and
+    // the one or two before it (overlap), which is more than 8 frames when frames are small (low-bitrate VBR).
+    let w = k;
+    while (w > 0 && (k - w < 8 || all[k].pos - all[w].pos < 2048)) w--;
+    const pre = all.slice(w, k);
     const frames = [...pre, ...own];
     const bytes = concat(frames.map((f) => data.subarray(f.pos - base, f.pos - base + f.size)));
     const out = await decodeAt(this.sampleRate, bytes);
     const exact = own[0].pos === this.dataStart;
-    const start = exact ? this.unitStart(0) : this.frameAt(own[0].pos) * this.first.spf - this.trim;
+    // (a provisional start is kept ≥ 0: below 0 the clip would drop audio that belongs to the chunk, and the chunk
+    // is moved to its exact place later anyway)
+    const start = exact ? this.unitStart(0) : Math.max(0, this.frameAt(own[0].pos) * this.first.spf - this.trim);
     const chans = tailAlign(out, start, start + own.length * this.first.spf, this.channels);
     // a provisional position is only cut at the start; the end is cut once the position is exact
     const c = clip(start, chans, exact ? this.length : Infinity);

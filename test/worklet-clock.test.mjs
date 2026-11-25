@@ -5,7 +5,7 @@
 // See patches/spessasynth_lib/0001-worklet-follow-audiocontext-clock.patch.
 // Fails on the unpatched npm build (see test/support/worklet.mjs for running it against that).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { controller, createProcessor, QUANTUM, render, send, skip } from "./support/worklet.mjs";
 
 const SKIP = 0.07; // what Chrome skipped at startup in our measurements

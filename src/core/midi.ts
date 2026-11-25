@@ -120,11 +120,11 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     smfTrackName: string;
     channel: number;
     notes: Note[];
-    program: number;
     order: number;
   };
   const groups = new Map<string, Raw>();
   const programAt = new Map<number, number>(); // first program seen per channel
+  const trackProgram = new Map<string, number>(); // first program per (track, channel), key `${ti}:${ch}`
 
   const portOffset = (port: number) => mid.portChannelOffsetMap?.[port] ?? 0;
   let order = 0;
@@ -142,8 +142,7 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
       const ch = (ev.statusByte & 0x0f) + offset;
       if (status === 0xc0) {
         if (!programAt.has(ch)) programAt.set(ch, ev.data[0]);
-        const g = groups.get(`${ti}:${ch}`);
-        if (g && g.program < 0) g.program = ev.data[0];
+        if (!trackProgram.has(`${ti}:${ch}`)) trackProgram.set(`${ti}:${ch}`, ev.data[0]);
         continue;
       }
       if (status !== 0x90 && status !== 0x80) continue;
@@ -170,7 +169,7 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     const key = `${ti}:${ch}`;
     let g = groups.get(key);
     if (!g) {
-      g = { key, smfTrack: ti, smfTrackName: trackName, channel: ch, notes: [], program: -1, order: order++ };
+      g = { key, smfTrack: ti, smfTrackName: trackName, channel: ch, notes: [], order: order++ };
       groups.set(key, g);
     }
     g.notes.push({
@@ -206,7 +205,8 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     const channels = [...new Set(parts.map((p) => p.channel))].sort((a, b) => a - b);
     const isDrum = channels.every((c) => c % 16 === 9);
     const first = parts[0];
-    const program = first.program >= 0 ? first.program : programAt.get(first.channel) ?? 0;
+    // the lane's own first program change (also before its first note), else the channel's first one in the file
+    const program = trackProgram.get(first.key) ?? programAt.get(first.channel) ?? 0;
     const instrumentName = isDrum ? "Drums" : GM_PROGRAM_NAMES[program] ?? `Program ${program}`;
     let lo = 127, hi = 0, maxLen = 0;
     for (const n of notes) {

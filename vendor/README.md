@@ -9,7 +9,7 @@ the npm packages. That way we can patch it.
 | `spessasynth_lib/dist/spessasynth_processor.min.js` | the built processor: lib's `worklet_processor.ts` bundled with the vendored core (GENERATED, committed so builds and deploys need no extra step) |
 | `../patches/<package>/*.patch` | our changes, applied in name order |
 | `../scripts/vendor-spessasynth.mjs` | download → patch → build |
-| `../test/*.test.mjs` | `npm test`: runs the built processor in a simulated AudioWorkletGlobalScope, one test file per patch |
+| `../test/*.test.mjs` | `npm test` (`test/*.test.mjs`): runs the built processor in a simulated AudioWorkletGlobalScope, one test file per patch |
 
 Only the worklet comes from here. Everything on the main thread (`WorkletSynthesizer`, `Sequencer`, and
 `spessasynth_core` in `src/core/export.ts` / `midi.ts`) is still npm, pinned to the **same exact

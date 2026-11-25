@@ -4,7 +4,7 @@
 // See patches/spessasynth_core/0001-sequencer-paused-seek-keeps-the-requested-time.patch.
 // Fails on the unpatched npm build (see test/support/worklet.mjs for running it against that).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { controller, createProcessor, now, QUANTUM, render, renderUntil, send } from "./support/worklet.mjs";
 
 /**

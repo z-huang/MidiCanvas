@@ -45,7 +45,7 @@ export class AudioStream {
     else chans = [toFloat(chunk as Float32Array | Int16Array)];
     if (!chans.length || !chans[0].length) return [];
     if (!this.channels) this.channels = Math.min(2, chans.length);
-    // fit to the track's channel count: duplicate mono, mix extra channels down
+    // fit to the track's channel count: duplicate mono, average to mono, else keep the first channels (L, R)
     if (chans.length !== this.channels) {
       if (chans.length === 1) chans = Array.from({ length: this.channels }, () => chans[0]);
       else if (this.channels === 1) {

@@ -39,7 +39,11 @@ vendor/                 patched SpessaSynth (upstream lib + core source, patches
                         vendor/spessasynth_lib/dist/spessasynth_processor.min.js, the worklet we ship (generated,
                         don't edit). Update via `npm run vendor:spessasynth`; see vendor/README.md. npm spessasynth_lib
                         / spessasynth_core must stay at the same exact versions
-test/                   `npm test` (node:test): the shipped worklet in a simulated AudioWorkletGlobalScope
+test/                   `npm test` (Vitest): core/ (MIDI, tempo, beat grid, metronome), audio/ (formats, progressive
+                        loader, export; fixtures/audio + generate.sh), player/ (Player + engine on fake Web Audio),
+                        ui/ (views, transport, shortcuts; happy-dom), *.test.mjs (the patched SpessaSynth worklet).
+                        support/: fake-audio (AudioContext, synth, sequencer, range-request fetch), fake-canvas, midi
+                        (SMF builder), worklet (simulated AudioWorkletGlobalScope)
 docs/                   REQUIREMENTS.md (feature/status tracking: update it when adding features), API.md, CUSTOMIZATION.md, THEMING.md
 ```
 
@@ -63,7 +67,7 @@ docs/                   REQUIREMENTS.md (feature/status tracking: update it when
 
 ```bash
 npm run typecheck
-npm test        # node:test, test/*.test.mjs (e.g. the patched SpessaSynth worklet clock)
+npm test        # Vitest, test/**/*.test.{ts,mjs}; a bug fix comes with a regression test naming what it guards
 npm run build
 npm run dev   # open http://localhost:5173 and click play in each section
 ```

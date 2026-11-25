@@ -49,8 +49,9 @@ export class BeatGrid {
         for (let k = 1; k < n; k++) beats.push(a + ((b - a) * k) / n);
       }
     }
-    this.allBeats = clean([...beats, ...this.downbeats]);
+    // beats within EPS of a downbeat are that downbeat (keep the downbeat's exact time, no near-duplicate)
     this.beats = beats.filter((b) => !this.isDownbeat(b));
+    this.allBeats = clean([...this.beats, ...this.downbeats]);
     this.firstBar = input.firstBar ?? 1;
   }
 

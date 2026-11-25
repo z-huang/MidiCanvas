@@ -406,6 +406,8 @@ export class AudioLoader {
   add(src: ProgressiveAudio, audible?: () => boolean): void {
     this.sources.push(src);
     if (audible) this.audible.set(src, audible);
+    // nothing left to download (a small file the header probe read whole): no chunk will run, so settle it now
+    if (!src.complete && !src.failed && src.chunks.every((c) => c.state === State.Done)) void this.finish(src);
   }
 
   get done(): boolean {
@@ -553,6 +555,11 @@ export class AudioLoader {
       this.active--;
     }
     if (this.disposed) return;
+    await this.finish(src);
+  }
+
+  /** After a chunk: let the source settle (complete / failed), wake waiters, request more. */
+  private async finish(src: ProgressiveAudio) {
     try {
       await src.settle();
     } catch (error) {
