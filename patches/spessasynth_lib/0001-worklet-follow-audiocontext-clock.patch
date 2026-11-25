@@ -1,0 +1,27 @@
+Worklet: follow the AudioContext clock every block
+
+The worklet's synthesizer clock starts at the processor's `currentTime` and then only
+advances by the blocks process() renders. Chrome can move the AudioContext clock forward
+without calling process() for those frames (measured: a 40-110 ms jump right after a fresh
+AudioContext starts, on every load). From then on the synth runs behind the context by that
+amount, so events scheduled with `{ time }` in AudioContext time (WorkletSynthesizer.currentTime
+is documented as "the connected BaseAudioContext's time") sound that much late, e.g. MIDI
+scheduled against AudioBufferSourceNodes in the same context.
+
+Fix: set the synthesizer's clock to the global `currentTime` at the start of every block.
+
+--- a/vendor/spessasynth_lib/src/synthesizer/worklet/worklet_synthesizer_core.ts
++++ b/vendor/spessasynth_lib/src/synthesizer/worklet/worklet_synthesizer_core.ts
+@@ -57,6 +57,12 @@
+         if (this.destroyed) {
+             return false;
+         }
++        // Follow the AudioContext clock. The synthesizer's own clock only advances by the blocks it renders,
++        // but the browser can move `currentTime` forward without calling process() for those frames (Chrome
++        // skips ~40-110 ms while a fresh AudioContext starts). The synth then ran behind the context for good,
++        // and events scheduled in AudioContext time (`{ time }`, what WorkletSynthesizer.currentTime reports)
++        // sounded that much late.
++        this.synthesizer.currentTime = currentTime; // AudioWorkletGlobalScope
+         this.startBlock();
+ 
+         // 18 outputs, each a stereo one

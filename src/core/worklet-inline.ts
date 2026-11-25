@@ -1,6 +1,8 @@
 // Bundled copy of SpessaSynth's AudioWorklet processor. Loaded lazily (separate chunk)
 // only when the user does not provide `workletUrl`.
-import processorSource from "spessasynth_lib/dist/spessasynth_processor.min.js?raw";
+// Built from vendor/spessasynth_lib (upstream source + patches/spessasynth_lib), not the npm copy:
+// see vendor/spessasynth_lib/README.md.
+import processorSource from "../../vendor/spessasynth_lib/dist/spessasynth_processor.min.js?raw";
 
 let blobUrl: string | null = null;
 
