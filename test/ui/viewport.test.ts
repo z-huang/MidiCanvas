@@ -346,6 +346,17 @@ describe("zoomComfort", () => {
     expect(v.scrollTime).toBe(0);
   });
 
+  test("does nothing when already at the comfortable zoom (no scroll to an off-screen time)", () => {
+    const v = vp(1000, 99);
+    v.setView(5, 80); // 5..17.5 s visible, already comfortable
+    let changes = 0;
+    v.on("change", () => changes++);
+    v.zoomComfort(60);
+    v.zoomComfort();
+    expect([v.scrollTime, v.pxPerSecond]).toEqual([5, 80]);
+    expect(changes).toBe(0);
+  });
+
   test("comfort zoom is clamped by maxPxPerSecond", () => {
     const v = vp(1000, 99, { comfortPxPerSecond: 5000, maxPxPerSecond: 300 });
     v.zoomComfort(50);

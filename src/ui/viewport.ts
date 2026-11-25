@@ -229,14 +229,16 @@ export class Viewport extends Emitter<{ change: void }> {
   /**
    * Zoom to {@link comfortPxPerSecond} (or the whole timeline, when that is already closer). With `time` (e.g. the
    * playhead), it stays where it is on screen when visible, otherwise the view scrolls to put it at
-   * {@link followAnchor}. Without it, the zoom keeps the view's center. `animate`: glide there over
-   * {@link zoomAnimationMs}.
+   * {@link followAnchor}. Without it, the zoom keeps the view's center. Does nothing when the view is already
+   * at that zoom (or animating to it). `animate`: glide there over {@link zoomAnimationMs}.
    */
   zoomComfort(time?: number, animate = false): void {
     if (!this.width) return;
     const target = Math.max(this.minPxPerSecond, Math.min(this.maxPxPerSecond, this.comfortPxPerSecond));
-    if (target <= this.minPxPerSecond + 1e-9) return this.fit(true, animate);
     const { s, pps } = this.baseView(animate);
+    // already at (or gliding to) the comfortable scale: nothing to do, don't scroll either
+    if (Math.abs(pps - target) <= target * 1e-6) return;
+    if (target <= this.minPxPerSecond + 1e-9) return this.fit(true, animate);
     if (time === undefined) return this.zoom(target / pps, undefined, animate);
     const end = s + this.width / pps;
     const frac = time >= s && time <= end ? (time - s) / (end - s) : Math.max(0, Math.min(1, this.followAnchor));

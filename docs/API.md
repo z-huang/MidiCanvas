@@ -705,7 +705,7 @@ someEl.append(tb.el);
 `"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiCanvas` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
 `"zoomComfort"` zooms to `viewport.comfortPxPerSecond` (default 80 px/s) around the playhead: the playhead keeps its
 x when on screen, otherwise it lands at `followAnchor`. Handy when a long song is fitted and the notes are too small.
-When the whole timeline is already wider than that scale, it fits instead.
+When the whole timeline is already wider than that scale, it fits instead. Already at that scale, it does nothing.
 
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit","zoomComfort"]`.
 
