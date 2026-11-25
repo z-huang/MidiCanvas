@@ -235,6 +235,64 @@ describe("keyboard shortcuts", () => {
     expect(toggle).not.toHaveBeenCalled();
   });
 
+  test('keyboardShortcuts: "document": keys anywhere on the page, not only on the widget', async () => {
+    const mc = await widget({ keyboardShortcuts: "document" });
+    const toggle = vi.spyOn(mc.player, "toggle").mockImplementation(() => undefined);
+    expect(key(document.body, { key: " ", code: "Space" }).defaultPrevented).toBe(true);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    key(document.body, { key: "ArrowRight" });
+    expect(mc.player.currentTime).toBe(2);
+    key(mc.root, { key: " ", code: "Space" }); // on the widget itself: once, not twice
+    expect(toggle).toHaveBeenCalledTimes(2);
+    key(document.body, { key: " ", code: "Space", ctrlKey: true });
+    expect(toggle).toHaveBeenCalledTimes(2);
+  });
+
+  test('keyboardShortcuts: "document": Space on a focused button plays / pauses instead of clicking it', async () => {
+    const mc = await widget({ keyboardShortcuts: "document" });
+    const toggle = vi.spyOn(mc.player, "toggle").mockImplementation(() => undefined);
+    const button = document.createElement("button");
+    document.body.append(button);
+    key(button, { key: " ", code: "Space" });
+    const up = new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true, cancelable: true });
+    button.dispatchEvent(up);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(up.defaultPrevented).toBe(true); // the keyup is what clicks a button
+    const other = new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true, cancelable: true });
+    button.dispatchEvent(other); // a keyup without our keydown (e.g. typed into a field) is left alone
+    expect(other.defaultPrevented).toBe(false);
+  });
+
+  test('keyboardShortcuts: "document": left alone while typing; a slider keeps its arrows but Space plays', async () => {
+    const mc = await widget({ keyboardShortcuts: "document" });
+    mc.arrangement!.select("midi-0");
+    const toggle = vi.spyOn(mc.player, "toggle").mockImplementation(() => undefined);
+    const text = document.createElement("input"), area = document.createElement("textarea"), edit = document.createElement("div");
+    edit.contentEditable = "true";
+    const range = document.createElement("input");
+    range.type = "range";
+    document.body.append(text, area, edit, range);
+    for (const el of [text, area, edit]) {
+      key(el, { key: " ", code: "Space" });
+      key(el, { code: "KeyM", key: "m" });
+    }
+    expect(toggle).not.toHaveBeenCalled();
+    expect(mc.player.getMixer("midi-0").muted).toBe(false);
+    key(range, { key: "ArrowRight" });
+    expect(mc.player.currentTime).toBe(0);
+    key(range, { key: " ", code: "Space" });
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+
+  test('keyboardShortcuts: "document": destroy() removes the page listeners', async () => {
+    const mc = await widget({ keyboardShortcuts: "document" });
+    const toggle = vi.spyOn(mc.player, "toggle").mockImplementation(() => undefined);
+    mc.destroy();
+    widgets = widgets.filter((w) => w !== mc);
+    key(document.body, { key: " ", code: "Space" });
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
   test("falling: + / − change the fall speed; 0, 1 and M / S do nothing", async () => {
     const mc = await widget({ layout: "falling", falling: { lookahead: 3 } });
     const zoom = vi.spyOn(mc.falling!, "zoom");

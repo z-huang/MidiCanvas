@@ -130,8 +130,12 @@ export interface MidiCanvasOptions extends PlayerSource {
    * M / S = mute / solo the selected track (alt+S: solo it exclusively); the selected track is the arrangement's
    * selected row, or the piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
    * 0 / 1 do nothing and M / S do nothing (no track selection).
+   * `"document"`: the same keys anywhere on the page, not only while the widget has focus (for a page built around
+   * one player; with several, each would react). They are left alone while typing (text fields, selects,
+   * contenteditable) and with ctrl / ⌘; on a focused slider or other form control only Space plays / pauses (the
+   * control keeps its arrow keys), and Space on a focused button plays / pauses instead of clicking it.
    */
-  keyboardShortcuts?: boolean;
+  keyboardShortcuts?: boolean | "document";
   /** Pop-in duration (ms) for appended notes. 0 = off. Default 450. */
   noteAnimation?: number;
   /** Animation (ms) when a track is added at runtime. 0 = off. Default 320. */
@@ -354,7 +358,7 @@ export class MidiCanvas {
       ro.observe(this.root);
       this.unsubs.push(() => ro.disconnect());
     }
-    if (options.keyboardShortcuts !== false) this.bindKeys();
+    if (options.keyboardShortcuts !== false) this.bindKeys(options.keyboardShortcuts === "document");
     const onLoaded = () => {
       if (this.arrangement && !this.arrangement.selectedTrack) {
         const first = this.player.tracks.find((t) => t.kind === "midi");
@@ -383,6 +387,11 @@ export class MidiCanvas {
   /** Load new content (replaces current). */
   load(source: PlayerSource): Promise<void> {
     return this.player.load(source);
+  }
+
+  /** Empty every track, keeping the lanes, mixer, tempo and length (see {@link Player.clear}). */
+  clear(): void {
+    this.player.clear();
   }
 
   play() { return this.player.play(); }
@@ -533,9 +542,15 @@ export class MidiCanvas {
     this.crumb.append(label);
   }
 
-  private bindKeys() {
-    this.root.addEventListener("keydown", (ev) => {
-      if ((ev.target as HTMLElement).closest("input,textarea,select")) return;
+  private bindKeys(page: boolean) {
+    let spaceDown = false;
+    const onKey = (ev: KeyboardEvent) => {
+      const el = ev.target as HTMLElement;
+      if (page) {
+        if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || isTextEntry(el)) return;
+        if (ev.key !== " " && el.closest?.("input,select,textarea,[role=slider]")) return;
+        if (ev.key === " ") spaceDown = true;
+      } else if (el.closest("input,textarea,select")) return;
       const p = this.player;
       if ((ev.code === "KeyM" || ev.code === "KeyS") && !ev.ctrlKey && !ev.metaKey) {
         // ev.code, not ev.key: alt+S types "ß" on macOS
@@ -558,7 +573,17 @@ export class MidiCanvas {
         case "0": if (!this.falling) this.viewport.fit(true, true); break;
         case "1": if (!this.falling) this.viewport.zoomComfort(p.currentTime, true); break;
       }
-    });
+    };
+    if (page) {
+      // a focused button clicks on Space's keyup: not when that Space played / paused
+      const onUp = (ev: KeyboardEvent) => {
+        if (ev.key === " " && spaceDown) ev.preventDefault();
+        if (ev.key === " ") spaceDown = false;
+      };
+      document.addEventListener("keydown", onKey);
+      document.addEventListener("keyup", onUp);
+      this.unsubs.push(() => { document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onUp); });
+    } else this.root.addEventListener("keydown", onKey);
     // clicking anywhere focuses the widget so shortcuts work
     this.root.addEventListener("pointerdown", () => this.root.focus({ preventScroll: true }));
   }
@@ -582,6 +607,14 @@ export class MidiCanvas {
     if (this.ownsPlayer) this.player.destroy();
     this.root.remove();
   }
+}
+
+/** An element that takes typed text (keys typed into it are not shortcuts). */
+function isTextEntry(el: HTMLElement): boolean {
+  if (!el?.closest) return false;
+  if (el.closest("textarea,select,[contenteditable]:not([contenteditable=false])")) return true;
+  const input = el.closest("input");
+  return !!input && !["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"].includes(input.type);
 }
 
 /** Create a {@link MidiCanvas}. `container` can be an element or a CSS selector. */

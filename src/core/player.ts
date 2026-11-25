@@ -433,48 +433,85 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         }),
       );
       if (token !== this.loadToken) return;
-      // play() may have been pressed while this was loading: stop the old song before replacing it
-      // (else the clock kept running over the new song with nothing restarted: silence while "playing")
-      this.pause();
-      this.position = 0;
-      this._following = false;
-
-      this.loader?.dispose();
-      this.loader = null;
-      this._buffering = false;
-      this.disposeAudioNodes();
-      this.song = song;
-      this.title = source.title ?? song?.name ?? "";
-      this.tempoMap = song?.tempoMap ?? new TempoMap();
-      this.beatGrid = source.beatGrid ? new BeatGrid(source.beatGrid) : null;
-      if (this.beatGrid?.isEmpty) this.beatGrid = null;
-      if (source.beatSource) this.beatSource = source.beatSource;
-      this.tracks = [...(song?.tracks ?? []), ...audioTracks];
-      this.minDuration = source.minDuration ?? 0;
-      this.mixer.clear();
-      for (const t of this.tracks) this.mixer.set(t.id, defaultMix());
-      audioList.forEach((a, i) => {
-        const m = this.mixer.get(`audio-${i}`)!;
-        if (a.gainDb !== undefined) m.gainDb = a.gainDb;
-        if (a.trimDb !== undefined) m.trimDb = a.trimDb;
-        if (a.muted) m.muted = true;
-      });
-      for (const [key, ov] of Object.entries(source.trackOverrides ?? {})) {
-        const t = this.tracks.find((tr) => tr.id === key) ?? (/^\d+$/.test(key) ? this.tracks.filter((tr) => tr.kind === "midi")[+key] : undefined);
-        if (!t) continue;
-        if (ov.name !== undefined) t.name = ov.name;
-        if (ov.color !== undefined) t.color = ov.color;
-        if (ov.meta !== undefined) t.meta = ov.meta;
-        const m = this.mixer.get(t.id)!;
-        for (const k of ["muted", "solo", "gainDb", "trimDb", "pan"] as const) if (ov[k] !== undefined) (m as any)[k] = ov[k];
-      }
-      this.updateDuration();
-      this.startLoader(progOpts);
-      this.emit("load", { song, tracks: this.tracks });
+      this.apply(source, song, audioTracks, audioList, progOpts);
     } catch (error) {
       this.emit("error", { error });
       throw error;
     }
+  }
+
+  /**
+   * Empty every track at once, keeping the lanes: MIDI lanes lose their notes, audio tracks become empty streaming
+   * tracks (fill them with {@link appendNotes} / {@link appendAudio}, or {@link load} the next song). Track ids,
+   * names, colours, mixer state (mute / solo / gain / trim / pan), tempo, beat grid and length stay, so the views keep
+   * their layout: e.g. switch songs by `clear()` at once, then `load()` the next one when its data is in. Stops
+   * playback, rewinds to 0 and cancels a `load()` still in progress. Emits `load` (and `timeupdate`).
+   */
+  clear(): void {
+    ++this.loadToken;
+    const midi = this.tracks.filter((t): t is MidiTrackData & Track => t.kind === "midi");
+    const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
+    let song: MidiSong | null = null;
+    if (this.song) {
+      // same lanes on the same channels (so mute / solo keep acting on them), no notes; the old tempo map
+      song = songFromNotes({ name: this.song.name, tracks: midi.map((t) => ({ isDrum: t.isDrum, program: t.program, channel: t.channels[0] })) });
+      song.tempoMap = this.tempoMap;
+      song.hasTempo = this.song.hasTempo;
+      song.stale = true;
+      refreshSongBytes(song);
+    }
+    const audioList: AudioSource[] = audio.map((t) => ({ subtitle: t.subtitle, offset: t.offset }));
+    const g = this.beatGrid;
+    this.apply({
+      title: this.title,
+      beatGrid: g ? { beats: g.allBeats, downbeats: g.downbeats, firstBar: g.firstBar } : undefined,
+      minDuration: Math.max(this.minDuration, this.duration),
+      trackOverrides: Object.fromEntries(this.tracks.map((t) => [t.id, { name: t.name, color: t.color, meta: t.meta, ...this.mixer.get(t.id) }])),
+    }, song, audioList.map((a, i) => this.makeStreamTrack(a, i)), audioList, {});
+  }
+
+  /** Replace the content with a parsed song + audio tracks (the synchronous part of {@link load} / {@link clear}). */
+  private apply(source: PlayerSource, song: MidiSong | null, audioTracks: Track[], audioList: AudioSource[], progOpts: ProgressiveAudioOptions): void {
+    // play() may have been pressed while this was loading: stop the old song before replacing it
+    // (else the clock kept running over the new song with nothing restarted: silence while "playing")
+    this.pause();
+    this.position = 0;
+    this._following = false;
+
+    this.loader?.dispose();
+    this.loader = null;
+    this._buffering = false;
+    this.disposeAudioNodes();
+    this.song = song;
+    this.title = source.title ?? song?.name ?? "";
+    this.tempoMap = song?.tempoMap ?? new TempoMap();
+    this.beatGrid = source.beatGrid ? new BeatGrid(source.beatGrid) : null;
+    if (this.beatGrid?.isEmpty) this.beatGrid = null;
+    if (source.beatSource) this.beatSource = source.beatSource;
+    this.tracks = [...(song?.tracks ?? []), ...audioTracks];
+    this.minDuration = source.minDuration ?? 0;
+    this.mixer.clear();
+    for (const t of this.tracks) this.mixer.set(t.id, defaultMix());
+    audioList.forEach((a, i) => {
+      const m = this.mixer.get(`audio-${i}`)!;
+      if (a.gainDb !== undefined) m.gainDb = a.gainDb;
+      if (a.trimDb !== undefined) m.trimDb = a.trimDb;
+      if (a.muted) m.muted = true;
+    });
+    for (const [key, ov] of Object.entries(source.trackOverrides ?? {})) {
+      const t = this.tracks.find((tr) => tr.id === key) ?? (/^\d+$/.test(key) ? this.tracks.filter((tr) => tr.kind === "midi")[+key] : undefined);
+      if (!t) continue;
+      if (ov.name !== undefined) t.name = ov.name;
+      if (ov.color !== undefined) t.color = ov.color;
+      if (ov.meta !== undefined) t.meta = ov.meta;
+      const m = this.mixer.get(t.id)!;
+      for (const k of ["muted", "solo", "gainDb", "trimDb", "pan"] as const) if (ov[k] !== undefined) (m as any)[k] = ov[k];
+    }
+    this.updateDuration();
+    this.startLoader(progOpts);
+    this.emit("load", { song, tracks: this.tracks });
+    // the position went back to 0 without a seek: move the playheads and time displays there too
+    this.emit("timeupdate", { time: 0 });
   }
 
   /** Start / resume playback. Initialises the engine on first call (needs a user gesture). */

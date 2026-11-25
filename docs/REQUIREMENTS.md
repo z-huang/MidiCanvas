@@ -60,7 +60,8 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`; playback is held during a scrub and resumes on release, `Player.beginScrub/endScrub`); falling notes: two-finger scrub + pinch fall speed (`oneFingerScrub`); key audition on tap; arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner and scrolls sideways when crowded; bigger hit targets and no sticky hover on coarse pointers
 - ✅ **Track sidebar** in `tracks`, `pianoroll` and `tracks+pianoroll` (`sidebar`, `setSidebar` / `toggleSidebar`, `"sidebar"` transport item): arrangement header column, or a track list left of the piano roll (`PianoRollView.sidebar`); header parts rearranged with `headerLayout`
 - ✅ Dark / light theme, all tokens overridable, CSS variables
-- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0, 1 = readable zoom, M/S on the selected track)
+- ✅ Keyboard shortcuts (space, Home, ←/→, +/−/0, 1 = readable zoom, M/S on the selected track); on the widget, or page-wide with `keyboardShortcuts: "document"`
+- ✅ Switching songs in place: `clear()` empties every track at once and keeps the lanes, mixer, tempo, beat grid and length; `load()` then fills in the next song
 
 ### Customisation & docs
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
@@ -93,3 +94,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-20 | Animated zoom for the zoom / fit / readable-zoom buttons and + / − / 0 / 1 (`zoomAnimationMs`) |
 | 2026-11-20 | Progressive audio: audible tracks load first, muted / un-soloed tracks after them and don't stall playback; mute / solo changes reprioritise |
 | 2026-11-25 | Per-track trim: `trimDb` (`AudioSource`, `trackOverrides`, `MixerState`, `setTrimDb`), a hidden pre-fader gain for loudness normalisation |
+| 2026-11-25 | `clear()` (Player / MidiCanvas): empty every track, keep the lanes; `keyboardShortcuts: "document"` (page-wide shortcuts); fix: `load()` left the views' playheads where the old song was (no `timeupdate` for the rewind to 0) |

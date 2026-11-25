@@ -68,7 +68,7 @@ Layout and behaviour:
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
-| `keyboardShortcuts` | `boolean` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), M / S (mute / solo the selected track; alt+S = exclusive solo). The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar). In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. |
+| `keyboardShortcuts` | `boolean \| "document"` | `true` | Space, Home, ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), M / S (mute / solo the selected track; alt+S = exclusive solo), while the widget has focus. The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar). In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. `"document"`: the same keys anywhere on the page (for a page built around one player; with several, each reacts). Not while typing (text fields, selects, contenteditable) or with ctrl / ⌘; on a focused slider or other form control only Space (the control keeps its arrows); Space on a focused button plays / pauses instead of clicking it. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -168,6 +168,7 @@ line, and seeking is done with the wheel or the transport).
 | `transport: TransportBar \| null` | |
 | `ready: Promise<void>` | Resolves when the initial content has loaded. |
 | `load(source)` | Replace content. |
+| `clear()` | Empty every track, keeping the lanes, mixer, tempo, beat grid and length (see `Player.clear()`). |
 | `play() / pause() / toggle() / seek(t)` | Shortcuts to the player. |
 | `setDetailMode("selected" \| "all")` | `tracks+pianoroll` only. |
 | `setSidebar(bool)` / `toggleSidebar()` / `sidebarVisible` | Show / hide the track sidebar (see `sidebar`). No-op in `falling`. |
@@ -195,7 +196,8 @@ player.on("timeupdate", ({ time }) => …);
 
 | member | description |
 |---|---|
-| `load(source: PlayerSource): Promise<void>` | Load/replace content. |
+| `load(source: PlayerSource): Promise<void>` | Load/replace content. Stops playback; the position (and the views' playheads) go back to 0. |
+| `clear(): void` | Empty every track at once but keep the lanes: MIDI lanes lose their notes, audio tracks become empty streaming tracks. Track ids, names, colours, mixer state (mute / solo / gain / trim / pan), tempo, beat grid and length stay, so the views keep their layout. Stops playback, rewinds to 0, cancels a `load()` still in progress; emits `load` and `timeupdate`. For switching songs without the old one lingering while the next loads: `clear()` at once, then `load()` the next one when its data is in. |
 | `play(): Promise<void>` | Start (initialises the engine on first call). |
 | `pause()`, `stop()`, `toggle()`, `seek(seconds)` | Transport. |
 | `beginScrub()`, `endScrub()`, `scrubbing` | Hold playback silent while dragging the playhead (repeated `seek`s don't restart the sound → no clicks); resumes at `endScrub()` if it was playing. `playing` stays true meanwhile. The ruler drag and the falling-notes wheel / touch scrub use it. |
