@@ -28,11 +28,19 @@ export type TempoSource = BeatSource;
 export interface MixerState {
   muted: boolean;
   solo: boolean;
-  /** Gain in dB (0 = unity). */
+  /** Gain in dB (0 = unity). This is what the volume fader shows and sets. */
   gainDb: number;
+  /**
+   * Hidden pre-fader gain in dB (0 = unity), e.g. loudness normalisation (`-14` for a loud stem, `+3` for quiet
+   * drums). Added to `gainDb` but not shown by the fader, which still sits at 0 dB; double-clicking the fader
+   * resets `gainDb` only. A fader at -∞ stays silent whatever the trim. Default 0.
+   */
+  trimDb: number;
   /** -1 (left) … 1 (right). */
   pan: number;
 }
+
+const defaultMix = (): MixerState => ({ muted: false, solo: false, gainDb: 0, trimDb: 0, pan: 0 });
 
 /** An audio track (rendered as a waveform). */
 export interface AudioTrackData {
@@ -82,8 +90,10 @@ export interface AudioSource {
   color?: string | TrackColor;
   /** Timeline offset in seconds. Default 0. */
   offset?: number;
-  /** Initial gain in dB. */
+  /** Initial gain in dB (the fader value). */
   gainDb?: number;
+  /** Hidden pre-fader gain in dB ({@link MixerState.trimDb}). Default 0. */
+  trimDb?: number;
   muted?: boolean;
   meta?: Record<string, unknown>;
 }
@@ -215,6 +225,8 @@ const LIVE_LOOKAHEAD = 0.1;
 /** At or below this, a gain in dB is silence (-∞). Low enough for any fader range. */
 const SILENT_DB = -120;
 const dbToGain = (db: number) => (db <= SILENT_DB ? 0 : Math.pow(10, db / 20));
+/** Fader × trim as a linear gain. Multiplied (not dB-added) so a fader at -∞ stays silent under a positive trim. */
+const mixGain = (m: MixerState) => dbToGain(m.gainDb) * dbToGain(m.trimDb ?? 0);
 
 /**
  * Headless player: loads MIDI (+ optional audio), keeps a clock, and drives the shared
@@ -440,10 +452,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.tracks = [...(song?.tracks ?? []), ...audioTracks];
       this.minDuration = source.minDuration ?? 0;
       this.mixer.clear();
-      for (const t of this.tracks) this.mixer.set(t.id, { muted: false, solo: false, gainDb: 0, pan: 0 });
+      for (const t of this.tracks) this.mixer.set(t.id, defaultMix());
       audioList.forEach((a, i) => {
         const m = this.mixer.get(`audio-${i}`)!;
         if (a.gainDb !== undefined) m.gainDb = a.gainDb;
+        if (a.trimDb !== undefined) m.trimDb = a.trimDb;
         if (a.muted) m.muted = true;
       });
       for (const [key, ov] of Object.entries(source.trackOverrides ?? {})) {
@@ -453,7 +466,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         if (ov.color !== undefined) t.color = ov.color;
         if (ov.meta !== undefined) t.meta = ov.meta;
         const m = this.mixer.get(t.id)!;
-        for (const k of ["muted", "solo", "gainDb", "pan"] as const) if (ov[k] !== undefined) (m as any)[k] = ov[k];
+        for (const k of ["muted", "solo", "gainDb", "trimDb", "pan"] as const) if (ov[k] !== undefined) (m as any)[k] = ov[k];
       }
       this.updateDuration();
       this.startLoader(progOpts);
@@ -1065,7 +1078,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const track = addNoteTrack(this.song, { ...input, notes: undefined }) as MidiTrackData & Track;
     const midiCount = this.tracks.filter((t) => t.kind === "midi").length;
     this.tracks.splice(midiCount, 0, track);
-    this.mixer.set(track.id, { muted: false, solo: false, gainDb: 0, pan: 0 });
+    this.mixer.set(track.id, defaultMix());
     if (this._playing && this.engine.isOwner(this) && !this.engine.synth) this.ensureSynth();
     else if (this._playing && this.engine.isOwner(this) && this.engine.synth) {
       if (this.liveTimer) {
@@ -1161,7 +1174,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const index = this.tracks.filter((t) => t.kind === "audio").length;
     const track = this.makeStreamTrack(input, index);
     this.tracks.push(track);
-    this.mixer.set(track.id, { muted: !!input.muted, solo: false, gainDb: input.gainDb ?? 0, pan: 0 });
+    this.mixer.set(track.id, { ...defaultMix(), muted: !!input.muted, gainDb: input.gainDb ?? 0, trimDb: input.trimDb ?? 0 });
     if (this.engine.isOwner(this) && this.engine.context) {
       this.ensureAudioNodes();
       this.applyMixer();
@@ -1180,7 +1193,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
    * - a string: a track id (`"audio-0"`) or a track name; an unknown name creates a track with that name
    *   (44.1 kHz; pass an object to set the sample rate).
    * - an `AudioSource` without `src`: matched by name (default "Audio"); created with its sampleRate /
-   *   channels / offset / color / gainDb if missing.
+   *   channels / offset / color / gainDb / trimDb if missing.
    * See {@link AudioChunk} for the sample formats.
    */
   appendAudio(track: string | Omit<AudioSource, "src">, chunk: AudioChunk): void {
@@ -1365,7 +1378,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Mixer state of a track. */
   getMixer(trackId: string): MixerState {
-    return { ...(this.mixer.get(trackId) ?? { muted: false, solo: false, gainDb: 0, pan: 0 }) };
+    return { ...(this.mixer.get(trackId) ?? defaultMix()) };
   }
 
   /** Update mixer state (partial). */
@@ -1381,6 +1394,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   setMuted(trackId: string, muted: boolean) { this.setMixer(trackId, { muted }); }
   setSolo(trackId: string, solo: boolean) { this.setMixer(trackId, { solo }); }
   setGainDb(trackId: string, gainDb: number) { this.setMixer(trackId, { gainDb }); }
+  /** Set the hidden pre-fader gain ({@link MixerState.trimDb}); the fader doesn't move. */
+  setTrimDb(trackId: string, trimDb: number) { this.setMixer(trackId, { trimDb }); }
   setPan(trackId: string, pan: number) { this.setMixer(trackId, { pan }); }
 
   /** Solo exactly one track (or clear solos with `null`). */
@@ -1414,7 +1429,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       for (const ch of t.channels) {
         const s = chState.get(ch) ?? { audible: false, gain: 0, pan: 0, n: 0 };
         s.audible ||= audible;
-        s.gain += dbToGain(m.gainDb);
+        s.gain += mixGain(m);
         s.pan += m.pan;
         s.n++;
         chState.set(ch, s);
@@ -1425,10 +1440,10 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     return out;
   }
 
-  /** Linear gain of an audio track after mute/solo resolution. */
+  /** Linear gain of an audio track (fader × trim) after mute/solo resolution. */
   audioGain(trackId: string): number {
     const m = this.mixer.get(trackId);
-    return m && this.isAudible(trackId) ? dbToGain(m.gainDb) : 0;
+    return m && this.isAudible(trackId) ? mixGain(m) : 0;
   }
 
   /** Push mixer state to the synth channels and audio nodes. */

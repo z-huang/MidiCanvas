@@ -99,7 +99,7 @@ describe("MIDI lanes → synth channels", () => {
     const ev = record(env.player, "mixer");
     env.player.setMixer("midi-0", { gainDb: -3, pan: 0.5 });
     env.player.setMixer("nope", { muted: true });
-    expect(ev.map((e) => e.payload)).toEqual([{ trackId: "midi-0", state: { muted: false, solo: false, gainDb: -3, pan: 0.5 } }]);
+    expect(ev.map((e) => e.payload)).toEqual([{ trackId: "midi-0", state: { muted: false, solo: false, gainDb: -3, trimDb: 0, pan: 0.5 } }]);
     const state = env.player.getMixer("midi-0");
     state.gainDb = 99;
     expect(env.player.getMixer("midi-0").gainDb).toBe(-3);
@@ -186,6 +186,60 @@ describe("drum lanes and channels >= 16", () => {
     expect(log.filter((e) => e.type === "addNewChannel")).toHaveLength(2);
     expect(lastAdd).toBeLessThan(prog);
     expect(prog).toBeLessThan(on);
+  });
+});
+
+// Per-track trim: a hidden pre-fader gain (loudness normalisation) that the fader doesn't show.
+describe("trimDb (hidden pre-fader gain)", () => {
+  test("MIDI: channel gain = fader × trim; the fader value stays as it was", async () => {
+    const env = setup();
+    await env.player.load({
+      notes: [lane(8, { name: "Piano", channel: 0 }), lane(8, { name: "Bass", program: 33, channel: 1 })],
+      trackOverrides: { "midi-0": { trimDb: -14 } },
+    });
+    await env.player.play();
+    expect(env.player.getMixer("midi-0").gainDb).toBe(0);
+    expect(params(env, 0).gain).toBeCloseTo(db(-14), 9);
+    expect(params(env, 1).gain).toBeCloseTo(1, 9);
+    env.player.setGainDb("midi-0", 6);
+    expect(params(env, 0).gain).toBeCloseTo(db(-8), 9);
+    env.player.setTrimDb("midi-0", 3);
+    expect(params(env, 0).gain).toBeCloseTo(db(9), 9);
+    expect(env.player.getMixer("midi-0")).toMatchObject({ gainDb: 6, trimDb: 3 });
+  });
+
+  test("audio: trim from the source / overrides applies from the first play and on top of the fader", async () => {
+    const env = setup();
+    await env.player.load({
+      audio: [{ src: audioBuffer(2), trimDb: 3 }, { src: audioBuffer(2), gainDb: -6 }],
+      trackOverrides: { "audio-1": { trimDb: -14 } },
+      progressiveAudio: false,
+    });
+    await env.player.play();
+    expect(audioNodes(env, 0).gain.gain.final).toBeCloseTo(db(3), 9);
+    expect(audioNodes(env, 1).gain.gain.final).toBeCloseTo(db(-20), 9);
+    expect(env.player.audioGain("audio-1")).toBeCloseTo(db(-20), 9);
+    env.player.setMuted("audio-0", true);
+    expect(audioNodes(env, 0).gain.gain.final).toBe(0);
+  });
+
+  test("a fader at -∞ stays silent under a positive trim (gains multiply, dB values are not added)", async () => {
+    const env = setup();
+    await env.player.load({ audio: [{ src: audioBuffer(2), trimDb: 12 }], progressiveAudio: false });
+    env.player.setGainDb("audio-0", -Infinity);
+    expect(env.player.audioGain("audio-0")).toBe(0);
+    env.player.setGainDb("audio-0", -120);
+    expect(env.player.audioGain("audio-0")).toBe(0);
+  });
+
+  test("addAudioTrack takes trimDb; a new load resets it", async () => {
+    const env = setup();
+    await env.player.load({ notes: [lane(1)] });
+    const t = env.player.addAudioTrack({ name: "Gen", trimDb: -6 });
+    expect(env.player.getMixer(t.id).trimDb).toBe(-6);
+    expect(env.player.audioGain(t.id)).toBeCloseTo(db(-6), 9);
+    await env.player.load({ notes: [lane(1)] });
+    expect(env.player.getMixer("midi-0").trimDb).toBe(0);
   });
 });
 

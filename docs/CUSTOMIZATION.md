@@ -47,6 +47,16 @@ createMidiCanvas(el, {
 });
 ```
 
+### Normalise loudness without moving the faders
+
+```ts
+createMidiCanvas(el, {
+  midi,
+  audio: [{ src: "context.wav", trimDb: -14 }, { src: "drums.wav", trimDb: 3 }],
+});
+// the faders still start at 0 dB; trimDb is a hidden pre-fader gain (player.setTrimDb to change it)
+```
+
 ### Name lanes from instrument instead of SMF track name
 
 ```ts

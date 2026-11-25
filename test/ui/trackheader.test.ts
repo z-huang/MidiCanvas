@@ -192,6 +192,17 @@ describe("volume fader and faderRange (315a0f3)", () => {
     expect(player.getMixer(track.id).gainDb).toBe(0);
   });
 
+  test("trimDb is hidden: the fader shows 0 dB, and double-click resets the fader but keeps the trim", () => {
+    player.setTrimDb(track.id, -14);
+    const { q, refresh } = build();
+    expect(label(q)).toBe("0.0 dB");
+    player.setGainDb(track.id, -6);
+    refresh();
+    expect(label(q)).toBe("-6.0 dB");
+    q(".mc-fader")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(player.getMixer(track.id)).toMatchObject({ gainDb: 0, trimDb: -14 });
+  });
+
   test("right-button presses don't drag", () => {
     const { q } = build();
     const fader = q(".mc-fader")!;

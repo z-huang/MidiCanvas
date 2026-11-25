@@ -116,7 +116,7 @@ describe("appendNotes / addTrack", () => {
     await env.player.load({ notes: [lane(1)], audio: [{ src: audioBuffer(1) }], progressiveAudio: false });
     env.player.addTrack({ name: "Extra" });
     expect(env.player.tracks.map((t) => t.id)).toEqual(["midi-0", "midi-1", "audio-0"]);
-    expect(env.player.getMixer("midi-1")).toEqual({ muted: false, solo: false, gainDb: 0, pan: 0 });
+    expect(env.player.getMixer("midi-1")).toEqual({ muted: false, solo: false, gainDb: 0, trimDb: 0, pan: 0 });
   });
 
   test("a lane added while playing is set up on the synth and its notes are heard", async () => {

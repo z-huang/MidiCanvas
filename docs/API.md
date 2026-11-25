@@ -41,7 +41,7 @@ Content (same fields as [`PlayerSource`](#playersource)):
 | `audio` | `(AudioSource \| BinarySource)[]` | `[]` | Audio tracks (rows with waveforms). |
 | `title` | `string` | file name | Title shown in the transport / breadcrumb. |
 | `parse` | `ParseMidiOptions` | – | How MIDI becomes lanes (`splitBy`, `skipEmptyTracks`, `trackName`). |
-| `trackOverrides` | `Record<id \| index, {name,color,meta,muted,solo,gainDb,pan}>` | – | Per-track overrides, keyed by id (`"midi-2"`, `"audio-0"`) or MIDI lane index. |
+| `trackOverrides` | `Record<id \| index, {name,color,meta,muted,solo,gainDb,trimDb,pan}>` | – | Per-track overrides, keyed by id (`"midi-2"`, `"audio-0"`) or MIDI lane index. `trimDb` is a hidden pre-fader gain, see [Per-track trim](#per-track-trim). |
 | `beatGrid` | `BeatGridInput` | – | Explicit `{ beats?, downbeats?, beatsPerBar?, firstBar? }` in seconds. The ruler and grid follow it. See [BeatGrid](#beatgrid). |
 | `beatSource` | `"auto" \| "midi" \| "beats"` | `"auto"` | Shared beat source: ruler / grid (`timeUnit: "auto"`), bar.beat display, tooltips, clip snapping, transport tempo and metronome. `auto` = beat grid if given, else MIDI. See [Beat source](#beat-source). |
 
@@ -224,8 +224,8 @@ player.on("timeupdate", ({ time }) => …);
 | `metronomeClicks(t0, t1, source?, subdivision?) → { time, level }[]` | Click times in [t0, t1) for the current settings. `level`: 0 downbeat, 1 beat, 2 subdivision. |
 | `setTrackColor(id, color \| undefined)` | Emits `trackchange`; views redraw. |
 | `title: string` | |
-| `getMixer(id)`, `setMixer(id, patch)` | Mixer state `{ muted, solo, gainDb, pan }`. |
-| `setMuted / setSolo / setGainDb / setPan(id, v)` | Shortcuts. |
+| `getMixer(id)`, `setMixer(id, patch)` | Mixer state `{ muted, solo, gainDb, trimDb, pan }`. |
+| `setMuted / setSolo / setGainDb / setTrimDb / setPan(id, v)` | Shortcuts. `setTrimDb` sets the hidden pre-fader gain ([Per-track trim](#per-track-trim)); the fader doesn't move. |
 | `soloOnly(id \| null)` | Exclusive solo (or clear). |
 | `isAudible(id)` | After mute/solo resolution. |
 | `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
@@ -233,7 +233,7 @@ player.on("timeupdate", ({ time }) => …);
 | `addTrack(input?: NoteTrackInput) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Emits `tracks`. |
 | `appendNotes(track, notes: NoteInput[]) → Note[]` | Add notes at runtime (e.g. streamed from a model). Heard right away if playback is there; views animate them in. Emits `notes`. `track` is a track id, a lane name, or a `NoteTrackInput` (matched by name, default GM instrument name / "Drums"); **a missing lane is created on first use** (emits `tracks`), so instruments needn't be declared up front. |
 | `lane(track) → MidiTrackData` | Resolve / create a lane the same way without adding notes. |
-| `addAudioTrack(input?) → AudioTrackData` | Add an empty streaming audio track at runtime (after all tracks). `input` is an `AudioSource` without `src` (`name`, `sampleRate` default 44100, `channels`, `offset`, `color`, `gainDb`, `muted`). Emits `tracks`. |
+| `addAudioTrack(input?) → AudioTrackData` | Add an empty streaming audio track at runtime (after all tracks). `input` is an `AudioSource` without `src` (`name`, `sampleRate` default 44100, `channels`, `offset`, `color`, `gainDb`, `trimDb`, `muted`). Emits `tracks`. |
 | `appendAudio(track, chunk: AudioChunk)` | Append PCM to a streaming audio track (e.g. audio a model generates). Chunks are laid end to end from the track's `offset`; heard as soon as playback reaches them (a chunk arriving after playback passed its start plays from the current position); the waveform and clip grow. Emits `audio`. `track` is a track id, a track name, or an `AudioSource` without `src` (matched by name, default "Audio"); **a missing track is created on first use**. `chunk`: `Float32Array` (-1…1) or `Int16Array` (16-bit PCM) for mono, an array of them per channel (`[left, right]`), or an `AudioBuffer` at the track's sample rate. |
 | `noteAge(note) → ms` | Time since a note was appended (`Infinity` for loaded notes); for custom animations. |
 | `destroy()` | |
@@ -281,6 +281,23 @@ mc.setBeatSource("midi");   // grid, bar.beat, tempo and clicks switch together
 
 A source without data shows seconds / hides bar.beat and tempo / stays silent (e.g. `"beats"` without a beat grid).
 
+### Per-track trim
+
+`trimDb` is a gain applied before the fader and not shown by it, for loudness normalisation: the fader still
+starts at 0 dB and the user's moves add to the trim. Heard level = fader (`gainDb`) × trim (`trimDb`), multiplied
+as linear gains, so a fader at -∞ stays silent whatever the trim. Double-clicking the fader resets `gainDb` only.
+Applies to MIDI lanes (via the synth channel gain; lanes sharing a channel are averaged, like `gainDb`), audio tracks
+and the export (`useMixer`). Default 0. A new `load()` resets it with the rest of the mixer.
+
+```ts
+player.load({
+  midi, audio: [{ src: "context.wav", trimDb: -14 }, { src: "drums.wav", trimDb: 3 }],
+  trackOverrides: { "midi-0": { trimDb: -2 } },
+});
+player.setTrimDb("audio-1", 4.5);    // later, e.g. after measuring loudness; the fader doesn't move
+player.getMixer("audio-1");          // { muted, solo, gainDb: 0, trimDb: 4.5, pan }
+```
+
 ### Metronome
 
 Clicks on every beat while playing, from the MIDI tempo map or from the given beat / downbeat times.
@@ -313,7 +330,7 @@ interface PlayerSource {
   audio?: (AudioSource | BinarySource)[];
   title?: string;
   parse?: ParseMidiOptions;
-  trackOverrides?: Record<string | number, { name?, color?, meta?, muted?, solo?, gainDb?, pan? }>;
+  trackOverrides?: Record<string | number, { name?, color?, meta?, muted?, solo?, gainDb?, trimDb?, pan? }>;
   beatGrid?: { beats?: number[]; downbeats?: number[]; beatsPerBar?: number; firstBar?: number };
   notes?: NoteTrackInput[];          // build the MIDI part from plain notes (ignored if `midi` is set)
   bpm?: number;                      // for `notes`; optional: without it rulers show seconds (MIDI written at 120)
@@ -415,7 +432,8 @@ interface AudioSource {
   subtitle?: string;    // default "Audio"
   color?: string | TrackColor;
   offset?: number;      // timeline start, seconds
-  gainDb?: number;
+  gainDb?: number;      // initial fader value
+  trimDb?: number;      // hidden pre-fader gain, default 0 (see Per-track trim)
   muted?: boolean;
   meta?: Record<string, unknown>;
 }
@@ -842,7 +860,7 @@ interface MidiTrackData {
 interface AudioTrackData { kind: "audio"; id: "audio-N"; index; name; subtitle; buffer: AudioBuffer; peaks: Peaks; offset; duration; streaming?: boolean }
 type Track = (MidiTrackData | AudioTrackData) & { color?: string; meta?: Record<string, unknown> };
 interface MidiSong { name; duration; tempoMap: TempoMap; tracks: MidiTrackData[]; bytes: ArrayBuffer; basicMIDI }
-interface MixerState { muted; solo; gainDb; pan }
+interface MixerState { muted; solo; gainDb; trimDb; pan }  // trimDb: hidden pre-fader gain
 interface TrackColor { base: string; light: string }  // base = clip header/strip, light = notes/waveform
 ```
 

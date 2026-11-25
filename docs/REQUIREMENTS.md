@@ -36,6 +36,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ One shared engine for many widgets on a page; starting one pauses the others
 - ✅ **Time sync across widgets** (`syncTime`, `TimeSync`): seek one → all seek; while one plays the others' playheads and views follow (`player.following`); play another → hands over at the same position; shared zoom / scroll across widgets (`viewport` option); linked legend hover across piano rolls (`linkHighlight`, `onHighlightChange`; missing instrument fades the other view)
 - ✅ Mute / solo (exclusive solo with alt) / gain (dB) / pan per track
+- ✅ Per-track trim (`trimDb`): hidden pre-fader gain for loudness normalisation; the fader still shows 0 dB
 - ✅ Click piano keys to audition
 - ✅ **Metronome**: clicks from the MIDI tempo map or the given beat / downbeat times (follows `beatSource`, `setMetronome`), accented downbeats, subdivisions, volume; `"metronome"` transport toggle; optional in audio export (`ExportOptions.metronome`)
 - ✅ **Streaming / live generation**: build songs from plain notes (`notes`), add lanes and notes at runtime (`addTrack`, `appendNotes`; lanes are created on an instrument's first note); notes are heard as they arrive and animate in every layout, new tracks grow in smoothly (`trackAnimation`) clip boxes extend smoothly (`clipAnimation`) and arriving audio grows into the waveform (`waveformAnimation`); `bpm` / `minDuration` optional (no bpm → seconds ruler; length unknown → view shows 0 → content end; length known via `minDuration` → view fixed at it)
@@ -91,3 +92,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-20 | `faderRange` (`{ min, max, curve }`) for the arrangement header / piano-roll sidebar volume fader; mixer silence threshold lowered from −60 to −120 dB |
 | 2026-11-20 | Animated zoom for the zoom / fit / readable-zoom buttons and + / − / 0 / 1 (`zoomAnimationMs`) |
 | 2026-11-20 | Progressive audio: audible tracks load first, muted / un-soloed tracks after them and don't stall playback; mute / solo changes reprioritise |
+| 2026-11-25 | Per-track trim: `trimDb` (`AudioSource`, `trackOverrides`, `MixerState`, `setTrimDb`), a hidden pre-fader gain for loudness normalisation |

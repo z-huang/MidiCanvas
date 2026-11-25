@@ -82,9 +82,9 @@ describe("load", () => {
     expect(player.tracks[1].name).toBe("Low");
     expect(player.tracks[1].color).toBe("#f00");
     expect(player.tracks[0].meta).toEqual({ k: 1 });
-    expect(player.getMixer("midi-0")).toEqual({ muted: false, solo: false, gainDb: 0, pan: -0.5 });
+    expect(player.getMixer("midi-0")).toEqual({ muted: false, solo: false, gainDb: 0, trimDb: 0, pan: -0.5 });
     expect(player.getMixer("midi-1").solo).toBe(true);
-    expect(player.getMixer("audio-0")).toEqual({ muted: true, solo: false, gainDb: -3, pan: 0 });
+    expect(player.getMixer("audio-0")).toEqual({ muted: true, solo: false, gainDb: -3, trimDb: 0, pan: 0 });
   });
 
   test("a new load resets the mixer, the position and the beat grid", async () => {
