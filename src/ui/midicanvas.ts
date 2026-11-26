@@ -126,7 +126,7 @@ export interface MidiCanvasOptions extends PlayerSource {
    */
   touchGestures?: boolean;
   /**
-   * Space = play/pause, Home = rewind, ←/→ = ±2 s, +/- = zoom, 0 = fit, 1 = readable zoom around the playhead (when the widget has focus). Default true.
+   * Space = play/pause, Home / Enter = rewind to 0 (Enter not on a focused button or link), ←/→ = ±2 s, +/- = zoom, 0 = fit, 1 = readable zoom around the playhead (when the widget has focus). Default true.
    * M / S = mute / solo the selected track (alt+S: solo it exclusively); the selected track is the arrangement's
    * selected row, or the piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
    * 0 / 1 do nothing and M / S do nothing (no track selection).
@@ -565,6 +565,10 @@ export class MidiCanvas {
       }
       switch (ev.key) {
         case " ": ev.preventDefault(); void p.toggle(); break;
+        case "Enter":
+          // Enter activates a focused button / link: leave it to them
+          if (el.closest?.("button,a[href],summary,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch]")) break;
+          ev.preventDefault(); p.seek(0); break;
         case "Home": ev.preventDefault(); p.seek(0); break;
         case "ArrowLeft": ev.preventDefault(); p.seek(p.currentTime - 2); break;
         case "ArrowRight": ev.preventDefault(); p.seek(p.currentTime + 2); break;

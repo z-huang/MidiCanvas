@@ -72,7 +72,7 @@ Serve it over HTTP (any static host); `file://` pages cannot load ES modules. To
 - **One engine, many players.** Put 50 examples on a page: they share one AudioContext and soundfont; starting one pauses the others.
 - **Audio tracks** play in sync with the synth, with waveform rendering (mirror / bars / line), offsets, gain and pan.
 - **Live mixer:** mute, solo (alt-click = exclusive), dB fader, pan per track; for MIDI it acts on synth channels.
-- **Navigation:** ⌘/ctrl + wheel zooms, shift + wheel or trackpad swipe scrolls, click or drag the ruler to seek, playhead follow. Keys: space, Home, ←/→, +/−, 0.
+- **Navigation:** ⌘/ctrl + wheel zooms, shift + wheel or trackpad swipe scrolls, click or drag the ruler to seek, playhead follow. Keys: space, Home / Enter, ←/→, +/−, 0.
 - **Piano roll:** auto key range, hover tooltips (pitch, velocity, bar.beat, duration), click keys to audition, sounding notes and keys light up, color by track / velocity / pitch / custom function, GM drum names.
 - **Time grid:** bars (tempo and time-signature aware), seconds, or **your own beat / downbeat times** (`beatGrid`). It can be switched off (`showGrid`) or limited to bars or beats (`gridDetail`).
 - **Track colors:** `trackColors` (array or map by name / id), a color function, runtime `setTrackColor()`, or click a color strip to pick one.

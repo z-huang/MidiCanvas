@@ -200,6 +200,17 @@ describe("keyboard shortcuts", () => {
     expect(mc.player.currentTime).toBe(0);
   });
 
+  test("Enter rewinds to 0, but not on a focused button (Enter clicks it)", async () => {
+    const mc = await widget();
+    mc.player.seek(2);
+    expect(key(mc.root, { key: "Enter" }).defaultPrevented).toBe(true);
+    expect(mc.player.currentTime).toBe(0);
+    mc.player.seek(2);
+    const btn = mc.root.querySelector("button")!;
+    expect(key(btn, { key: "Enter" }).defaultPrevented).toBe(false);
+    expect(mc.player.currentTime).toBe(2);
+  });
+
   test("+ / = / − zoom by 1.5, 0 fits, 1 zooms to a readable scale (387cac2)", async () => {
     const mc = await widget({ minDuration: 60 }); // fit ≈ 12 px/s, so the readable zoom (80) is closer
     const vp = mc.viewport;
