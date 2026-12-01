@@ -72,13 +72,13 @@
       <section id="layout-3">
         <div class="sec-head">
           <h2><span class="num">2</span> All tracks on one piano roll</h2>
-          <p>Tracks are colored individually. Click a legend chip to mute, ⌥/alt-click to solo. Hover notes for pitch / velocity / timing; click keys to audition. ⌥/alt + wheel to change key height.</p>
+          <p>Tracks are colored individually. Click a legend chip to mute, ⌥/alt-click to solo. Hover notes for pitch / velocity / timing; click keys to audition. ⌥/alt + wheel to change key height. The strip at the bottom shows the sustain / soft pedals (<code>showPedals</code>).</p>
         </div>
         <div class="demo" id="demo-3"></div>
         <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-3", {
   midi: "media/piano-generated.mid",
   layout: "pianoroll",
-  pianoRoll: { height: 360, velocityOpacity: true },
+  pianoRoll: { height: 360, velocityOpacity: true, showPedals: true },
 });</code></pre></details>
       </section>
 

@@ -9,6 +9,7 @@ import { lightTheme } from "../../src/ui/theme";
 import { Player } from "../../src/core/player";
 import { GM_DRUM_NAMES, noteName } from "../../src/core/gm";
 import { CHAR_WIDTH, fakeContextOf } from "../support/fake-canvas";
+import { cc, note, smf, tempo } from "../support/midi";
 import { frame, installFakeLayout, loadedPlayer, pointer, setSize, twoLaneSong } from "./dom";
 
 let restore: () => void;
@@ -325,6 +326,57 @@ describe("PianoRollView", () => {
     const fixed = await freshLabels(v);
     expect(fixed).toHaveLength(25);
     expect(fixed[0]).toBe(noteName(76, 4));
+  });
+
+  describe("showPedals", () => {
+    const pedalSong = () =>
+      smf([[tempo(0, 120), ...note(0, 1920, 0, 60), cc(0, 0, 64, 127), cc(960, 0, 64, 0), cc(480, 0, 67, 127), cc(720, 0, 67, 0)]]);
+    const midiPlayer = async () => {
+      const p = new Player({ mediaSession: false });
+      await p.load({ midi: pedalSong() });
+      return p;
+    };
+    const notesCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!);
+
+    test("default: no strip, the body keeps `height`", async () => {
+      const v = await pianoRoll(await midiPlayer(), { height: 300 });
+      expect(q(v, ".mc-pr-body").style.height).toBe("300px");
+      expect(keyLabels(v)).not.toContain("Ped.");
+    });
+
+    test("true: one labelled row per pedal type below the note area; the spans are drawn there", async () => {
+      const v = await pianoRoll(await midiPlayer(), { height: 300, showPedals: true, pedalHeight: 16 });
+      expect(q(v, ".mc-pr-body").style.height).toBe("332px");
+      expect(await freshLabels(v)).toEqual(expect.arrayContaining(["Ped.", "Soft"]));
+      expect(keyLabels(v)).not.toContain("Sost."); // no sostenuto data → no row
+      const ctx = notesCtx(v);
+      ctx.reset();
+      v.relayout();
+      await frame();
+      const color = (v as unknown as { colorOf(t: unknown): { light: string } }).colorOf(v.player.tracks[0]).light;
+      // roundRect paths start with moveTo(x + r, y)
+      const spans = ctx.callsOf("moveTo").filter((c) => (c.args[1] as number) >= 300);
+      expect(spans).toHaveLength(2);
+      expect(spans.every((c) => c.fillStyle === color)).toBe(true);
+      const [ped, soft] = spans.sort((a, b) => (a.args[1] as number) - (b.args[1] as number));
+      expect(ped.args[1]).toBeLessThan(316); // first row: sustain
+      expect(soft.args[1]).toBeGreaterThanOrEqual(316);
+      expect((soft.args[0] as number) - (ped.args[0] as number)).toBeCloseTo(v.viewport.timeToX(0.5) - v.viewport.timeToX(0), 3);
+    });
+
+    test("an array picks the types; the tooltip names the pedal", async () => {
+      const v = await pianoRoll(await midiPlayer(), { height: 300, showPedals: ["soft"], pedalHeight: 16 });
+      expect(q(v, ".mc-pr-body").style.height).toBe("316px");
+      const labels = await freshLabels(v);
+      expect(labels).toContain("Soft");
+      expect(labels).not.toContain("Ped.");
+      const grid = q(v, ".mc-pr-grid");
+      const x = v.viewport.timeToX(0.6);
+      pointer(grid, "pointermove", { clientX: x, clientY: 308, pointerType: "mouse" });
+      const tip = document.querySelector<HTMLElement>(".mc-tooltip")!;
+      expect(tip.style.display).toBe("");
+      expect(tip.textContent).toContain("Soft pedal");
+    });
   });
 
   test("keyRange 'full' / fixed and middleCOctave", async () => {

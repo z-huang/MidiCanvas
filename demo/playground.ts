@@ -117,6 +117,8 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "noteRadius", label: "noteRadius", scope: "pianoRoll", def: 2, range: [0, 8, 0.5] },
       { key: "noteOutline", label: "noteOutline", scope: "pianoRoll", def: false },
       { key: "drumStyle", label: "drumStyle", scope: "pianoRoll", def: "bars", options: { bars: "bars", diamonds: "diamonds" } },
+      { key: "showPedals", label: "showPedals", scope: "pianoRoll", def: false, hint: "sustain / sostenuto / soft pedal strip (CC64/66/67)" },
+      { key: "pedalHeight", label: "pedalHeight", scope: "pianoRoll", def: 14, range: [6, 32, 1], hint: "showPedals" },
       { key: "highlightActive", label: "highlightActive", scope: "pianoRoll", def: true },
       { key: "tooltip", label: "tooltip", scope: "pianoRoll", def: true },
       { key: "dimInaudible", label: "dimInaudible", scope: "pianoRoll", def: true },

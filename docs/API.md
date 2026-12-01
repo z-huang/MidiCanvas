@@ -635,6 +635,8 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `legendHoverDuration` | `number` (ms) | `200` | Fade time when the emphasis changes; `0` = instant. |
 | `dimInaudible` | `boolean` | `true` | |
 | `drumStyle` | `"bars" \| "diamonds"` | `"bars"` | |
+| `showPedals` | `boolean \| PedalType[]` | `false` | Pedal strip below the notes: pedal-down spans of the shown tracks (sustain CC64 → "Ped.", sostenuto CC66 → "Sost.", soft CC67 → "Soft"), one row per type, colored per track; the row label lights up while the pedal is held. `true` = every type that occurs; an array = only those types, in that order. Types without data get no row. The strip is added below the `height` note area. Hovering a span shows a tooltip (the `tooltip` function is for notes only). |
+| `pedalHeight` | `number` | `14` | Height of one pedal row (px). |
 | `noteRadius` | `number` | `2` | |
 | `noteOutline` | `boolean` | `false` | |
 | `focusTrackId` | `string \| null` | – | Drawn on top; others dimmed. |
@@ -858,7 +860,10 @@ interface MidiTrackData {
   kind: "midi"; id: "midi-N"; index; name; smfTrackName; smfTracks: number[];
   channels: number[]; program; isDrum; instrumentName; notes: Note[];
   pitchRange: [lo, hi]; maxNoteLength;
+  pedals?: Pedal[];   // pedal-down spans (CC64/66/67 ≥ 64), sorted by start; absent when none / built from notes
 }
+type PedalType = "sustain" | "sostenuto" | "soft";
+interface Pedal { type: PedalType; start; end; startTick; endTick; channel }
 interface AudioTrackData { kind: "audio"; id: "audio-N"; index; name; subtitle; buffer: AudioBuffer; peaks: Peaks; offset; duration; streaming?: boolean }
 type Track = (MidiTrackData | AudioTrackData) & { color?: string; meta?: Record<string, unknown> };
 interface MidiSong { name; duration; tempoMap: TempoMap; tracks: MidiTrackData[]; bytes: ArrayBuffer; basicMIDI }

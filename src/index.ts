@@ -30,7 +30,7 @@ export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type 
 export { TimeSync, syncTime, type SyncTarget } from "./core/sync";
 export { exportSong, renderMix, encodeWav, downloadBlob, exportFileName, EXPORT_FORMATS, EXPORT_FORMAT_LABELS, type ExportFormat, type ExportOptions } from "./core/export";
 export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus, type SoundFontProgress } from "./core/engine";
-export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions, type SplitMode } from "./core/midi";
+export { parseMidi, firstVisibleNote, type MidiSong, type MidiTrackData, type Note, type Pedal, type PedalType, type ParseMidiOptions, type SplitMode } from "./core/midi";
 export { songFromNotes, writeMidi, type NoteInput, type NoteTrackInput, type NoteSongInput } from "./core/notes";
 export { BeatGrid, type BeatGridInput, type BeatGridLine } from "./core/beatgrid";
 export { type MediaSessionInfo } from "./core/mediasession";

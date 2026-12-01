@@ -63,6 +63,8 @@ export const noteOn = (tick: number, ch: number, pitch: number, vel = 100): SmfE
 export const noteOff = (tick: number, ch: number, pitch: number, vel = 64): SmfEvent => ({ tick, data: [0x80 | ch, pitch, vel] });
 /** Note-on + note-off pair (`[on, off]`) — spread it into a track. */
 export const note = (tick: number, dur: number, ch: number, pitch: number, vel = 100): SmfEvent[] => [noteOn(tick, ch, pitch, vel), noteOff(tick + dur, ch, pitch)];
+/** Control change. */
+export const cc = (tick: number, ch: number, controller: number, value: number): SmfEvent => ({ tick, data: [0xb0 | ch, controller, value] });
 export const program = (tick: number, ch: number, prog: number): SmfEvent => ({ tick, data: [0xc0 | ch, prog] });
 /** Set Tempo meta event. */
 export const tempo = (tick: number, bpm: number): SmfEvent => {

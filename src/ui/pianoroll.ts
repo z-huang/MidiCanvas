@@ -1,5 +1,5 @@
 import type { Track } from "../core/player";
-import { firstVisibleNote, type MidiTrackData, type Note } from "../core/midi";
+import { firstVisibleNote, type MidiTrackData, type Note, type Pedal, type PedalType } from "../core/midi";
 import { GM_DRUM_NAMES, isBlackKey, noteName } from "../core/gm";
 import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
@@ -9,6 +9,9 @@ import { buildTrackHeader, isHeaderControl, type FaderRange, type TrackHeaderIte
 
 /** Minimum keys above/below the notes with keyPadding "auto". */
 const AUTO_PAD_MIN = 2;
+const PEDAL_TYPES: PedalType[] = ["sustain", "sostenuto", "soft"];
+const PEDAL_LABELS: Record<PedalType, string> = { sustain: "Ped.", sostenuto: "Sost.", soft: "Soft" };
+const PEDAL_NAMES: Record<PedalType, string> = { sustain: "Sustain pedal", sostenuto: "Sostenuto pedal", soft: "Soft pedal" };
 
 export interface PianoRollViewOptions extends BaseViewOptions {
   /**
@@ -129,6 +132,15 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   dimInaudible?: boolean;
   /** Drum note style. Default "bars". */
   drumStyle?: "bars" | "diamonds";
+  /**
+   * Pedal strip below the notes: the pedal-down spans (sustain CC64, sostenuto CC66, soft CC67) of the shown
+   * tracks, one row per pedal type, colored per track. `true` = every type that occurs; an array = only those
+   * types (in that order). Types without data get no row, so the strip is absent when there are no pedals.
+   * It is added below the `height` note area. Default false.
+   */
+  showPedals?: boolean | PedalType[];
+  /** Height of one pedal row (px). Default 14. */
+  pedalHeight?: number;
   /** Note corner radius. Default 2. */
   noteRadius?: number;
   /** Outline notes (helps overlapping tracks). Default false. */
@@ -175,6 +187,8 @@ export class PianoRollView extends BaseView {
   private rowH = 10;
   private scrollY = 0;
   private bodyH = 0;
+  /** Pedal rows shown below the notes (top to bottom). */
+  private pedalTypes: PedalType[] = [];
   /** Note pitch range for keyRange "auto" + keyPadding "auto" (padding resolved in layout); null otherwise. */
   private autoSpan: [number, number] | null = null;
   /** usedPitchesOnly: the pitches that get a row, top to bottom; null = every pitch in lo..hi. */
@@ -487,7 +501,6 @@ export class PianoRollView extends BaseView {
   update(patch: Partial<PianoRollViewOptions>): void {
     Object.assign(this.opts, patch);
     if (patch.sidebarWidth !== undefined) this.initialSidebarWidth = patch.sidebarWidth;
-    if (patch.height !== undefined) this.body.style.height = patch.height + "px";
     if (patch.cornerText !== undefined) this.corner.textContent = patch.cornerText;
     this.rebuild();
     this.relayout();
@@ -511,8 +524,26 @@ export class PianoRollView extends BaseView {
     const f = this.opts.focusTrackId;
     if (f) this.shown = [...this.shown.filter((t) => t.id !== f), ...this.shown.filter((t) => t.id === f)];
     this.computeRange();
+    this.computePedals();
     this.renderLegend();
     this.renderSidebar();
+  }
+
+  private computePedals() {
+    const sp = this.opts.showPedals ?? false;
+    const want = sp === true ? PEDAL_TYPES : sp || [];
+    const has = new Set<PedalType>();
+    for (const t of this.shown) for (const p of t.pedals ?? []) has.add(p.type);
+    this.pedalTypes = want.filter((ty, i) => has.has(ty) && want.indexOf(ty) === i);
+  }
+
+  private get pedalRowH(): number {
+    return this.opts.pedalHeight ?? 14;
+  }
+
+  /** Height of the pedal strip (0 = none). */
+  private get pedalH(): number {
+    return this.pedalTypes.length * this.pedalRowH;
   }
 
   private renderSidebar() {
@@ -662,7 +693,9 @@ export class PianoRollView extends BaseView {
     this.top.style.height = rh + "px";
     this.top.style.display = rh ? "" : "none";
     this.ruler.resize(w, rh);
-    this.bodyH = this.body.clientHeight;
+    const ph = this.pedalH;
+    this.body.style.height = (this.opts.height ?? 380) + ph + "px";
+    this.bodyH = Math.max(0, this.body.clientHeight - ph);
     if (!this.rows && this.autoSpan && (this.opts.keyRange ?? "auto") === "auto") this.applyAutoPadding();
     const keys = this.rowCount;
     const fit = this.bodyH / keys;
@@ -672,10 +705,10 @@ export class PianoRollView extends BaseView {
     if (this.scrollY > maxScroll) this.scrollY = maxScroll;
     // touch: drag scrolls the pitch rows only when they overflow; otherwise vertical swipes scroll the page
     if (this.opts.touchGestures !== false) this.gridWrap.style.touchAction = maxScroll > 0 ? "none" : "pan-y";
-    this.notesCanvas.resize(w, this.bodyH);
-    this.overlay.resize(w, this.bodyH);
-    this.keys.resize(this.kw, this.bodyH);
-    this.keysOverlay.resize(this.kw, this.bodyH);
+    this.notesCanvas.resize(w, this.bodyH + ph);
+    this.overlay.resize(w, this.bodyH + ph);
+    this.keys.resize(this.kw, this.bodyH + ph);
+    this.keysOverlay.resize(this.kw, this.bodyH + ph);
     const kw = this.kw;
     this.corner.style.width = kw + "px";
     this.corner.style.display = kw ? "" : "none";
@@ -685,7 +718,7 @@ export class PianoRollView extends BaseView {
     this.playheadClip.style.left = sw + kw + "px";
     this.playheadClip.style.top = (this.opts.topBar?.offsetHeight ?? 0) + "px";
     this.playheadClip.style.bottom = "auto";
-    this.playheadClip.style.height = rh + this.bodyH + "px";
+    this.playheadClip.style.height = rh + this.bodyH + ph + "px";
     const rs = this.sbResizer.style;
     const resizable = this.opts.resizableSidebar !== false;
     const edge = resizable && !this.opts.sidebar && this.opts.sidebarEdgeHandle !== false;
@@ -695,7 +728,7 @@ export class PianoRollView extends BaseView {
     rs.left = sw + "px";
     rs.top = this.playheadClip.style.top;
     rs.bottom = "auto";
-    rs.height = rh + this.bodyH + "px";
+    rs.height = rh + this.bodyH + ph + "px";
   }
 
   private pitchToY(p: number): number {
@@ -704,6 +737,7 @@ export class PianoRollView extends BaseView {
 
   /** Pitch of the row at y, -1 when there is none. */
   private yToPitch(y: number): number {
+    if (y >= this.bodyH) return -1; // pedal strip
     const r = Math.floor((y + this.scrollY) / this.rowH);
     if (this.rows) return this.rows[r] ?? -1;
     return this.hi - r;
@@ -713,8 +747,9 @@ export class PianoRollView extends BaseView {
     const theme = this.theme;
     if (this.opts.showRuler !== false) drawRuler(this.ruler.ctx, this.grid, theme, this.ruler.width, this.ruler.height);
     this.drawKeys();
-    const { ctx, width, height } = this.notesCanvas;
-    ctx.clearRect(0, 0, width, height);
+    const { ctx, width } = this.notesCanvas;
+    const height = this.bodyH;
+    ctx.clearRect(0, 0, width, this.notesCanvas.height);
     // rows
     const rows = this.rowPitches();
     for (let i = 0; i < rows.length; i++) {
@@ -731,9 +766,64 @@ export class PianoRollView extends BaseView {
         ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
       }
     }
-    if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height, this.opts.gridDetail);
+    const ph = this.pedalH;
+    if (ph) {
+      ctx.fillStyle = theme.panel;
+      ctx.fillRect(0, height, width, ph);
+    }
+    if (this.opts.showGrid !== false) drawGrid(ctx, this.grid, theme, 0, height + ph, this.opts.gridDetail);
     this.stepEmphasis();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
     for (const t of this.drawOrder) this.drawTrackNotes(ctx, t, false, 0);
+    ctx.restore();
+    if (ph) this.drawPedals(ctx, width, height);
+  }
+
+  /** Visible pedal spans of a track, per row. */
+  private *visiblePedals(t: MidiTrackData, t0: number, t1: number): Generator<[Pedal, number]> {
+    for (const p of t.pedals ?? []) {
+      if (p.start > t1) break;
+      if (p.end < t0) continue;
+      const row = this.pedalTypes.indexOf(p.type);
+      if (row >= 0) yield [p, row];
+    }
+  }
+
+  private drawPedals(ctx: CanvasRenderingContext2D, width: number, top: number) {
+    const theme = this.theme;
+    const vp = this.viewport;
+    const rh = this.pedalRowH;
+    ctx.fillStyle = theme.border;
+    ctx.fillRect(0, top, width, 1);
+    const t0 = vp.scrollTime, t1 = vp.xToTime(width);
+    const bh = Math.max(2, rh - 5);
+    for (const t of this.drawOrder) {
+      const c = this.colorOf(t);
+      const dim = (this.opts.dimInaudible ?? true) && !this.player.isAudible(t.id) ? theme.mutedOpacity : 1;
+      const emph = this.emph.get(t.id) ?? this.emphTarget(t);
+      ctx.globalAlpha = 0.7 * dim * emph;
+      ctx.fillStyle = c.light;
+      for (const [p, row] of this.visiblePedals(t, t0, t1)) {
+        const x = vp.timeToX(p.start);
+        const w = Math.max(2, vp.timeToX(p.end) - x);
+        roundRect(ctx, x, top + row * rh + 3, w, bh, Math.min(2, bh / 2));
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Pedal types held down at `time` → color of the (topmost) track holding it. */
+  private activePedals(time: number): Map<PedalType, string> {
+    const out = new Map<PedalType, string>();
+    for (const t of this.drawOrder) {
+      if (!this.player.isAudible(t.id)) continue;
+      for (const [p] of this.visiblePedals(t, time, time)) if (p.start <= time && p.end > time) out.set(p.type, this.colorOf(t).light);
+    }
+    return out;
   }
 
   protected onTrackAdded(track: Track): void {
@@ -831,20 +921,54 @@ export class PianoRollView extends BaseView {
     ctx.globalAlpha = 1;
   }
 
-  private drawKeys(active?: Map<number, string>) {
+  private drawKeys(active?: Map<number, string>, pedals?: Map<PedalType, string>) {
     if (!this.kw) return;
     const target = active ? this.keysOverlay : this.keys;
-    const { ctx, width, height } = target;
-    ctx.clearRect(0, 0, width, height);
+    const { ctx, width } = target;
+    const height = this.bodyH;
+    ctx.clearRect(0, 0, width, target.height);
+    if (this.pedalH) this.drawPedalLabels(ctx, width, height, active ? pedals ?? new Map() : undefined);
     if (active && active.size === 0) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
     const style = this.rows ? "rows" : this.opts.keyStyle ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
     if (style === "rows") this.drawKeyRows(ctx, width, height, active);
     else this.drawKeyPiano(ctx, width, height, active);
+    if (!active) this.drawKeyLabels(ctx, width, height);
+    ctx.restore();
     if (!active) {
-      this.drawKeyLabels(ctx, width, height);
       ctx.fillStyle = this.theme.border;
-      ctx.fillRect(width - 1, 0, 1, height);
+      ctx.fillRect(width - 1, 0, 1, height + this.pedalH);
     }
+  }
+
+  /** Pedal row labels left of the strip; on the overlay (`active` given) only the rows of held pedals, lit. */
+  private drawPedalLabels(ctx: CanvasRenderingContext2D, width: number, top: number, active?: Map<PedalType, string>) {
+    const theme = this.theme;
+    const rh = this.pedalRowH;
+    if (!active) {
+      ctx.fillStyle = theme.panel;
+      ctx.fillRect(0, top, width, this.pedalH);
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(0, top, width, 1);
+    }
+    ctx.font = `${Math.max(8, Math.min(11, rh * 0.75))}px ${theme.font}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    this.pedalTypes.forEach((ty, i) => {
+      const y = top + i * rh;
+      const on = active?.get(ty);
+      if (active && !on) return;
+      if (on) {
+        ctx.fillStyle = alpha(on, 0.85);
+        ctx.fillRect(0, y + 1, width - 1, rh - 1);
+      }
+      if (rh < 8) return;
+      ctx.fillStyle = on ? "#111" : theme.textDim;
+      ctx.fillText(fitText(ctx, PEDAL_LABELS[ty], width - 10), width - 5, y + rh / 2 + 0.5);
+    });
   }
 
   private blackKeyWidth(width: number): number {
@@ -993,9 +1117,15 @@ export class PianoRollView extends BaseView {
     const { ctx, width, height } = this.overlay;
     ctx.clearRect(0, 0, width, height);
     const activeKeys = new Map<number, string>();
+    let activePedals: Map<PedalType, string> | undefined;
     const running = this.player.playing || this.player.following;
     const highlight = (this.opts.highlightActive ?? true) && (running || this.player.currentTime > 0);
     if (highlight && running) {
+      if (this.pedalH) activePedals = this.activePedals(time);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, width, this.bodyH);
+      ctx.clip();
       for (const t of this.drawOrder) {
         this.drawTrackNotes(ctx, t, true, time);
         if (!this.player.isAudible(t.id)) continue;
@@ -1006,15 +1136,17 @@ export class PianoRollView extends BaseView {
           if (n.end > time) activeKeys.set(n.pitch, this.noteColor(n, t, c));
         }
       }
+      ctx.restore();
     }
     if (this.flashKey && performance.now() < this.flashKey.until) activeKeys.set(this.flashKey.pitch, this.theme.keyActive);
-    this.drawKeys(activeKeys);
+    this.drawKeys(activeKeys, activePedals);
   }
 
   private hover(ev: PointerEvent) {
     const rect = this.gridWrap.getBoundingClientRect();
     const x = ev.clientX - rect.left, y = ev.clientY - rect.top;
     const time = this.viewport.xToTime(x);
+    if (y >= this.bodyH) return this.hoverPedal(ev, time, Math.floor((y - this.bodyH) / this.pedalRowH));
     const pitch = this.yToPitch(y);
     let hit: { n: Note; t: MidiTrackData } | null = null;
     const slop = 3 / this.viewport.pxPerSecond;
@@ -1040,6 +1172,33 @@ export class PianoRollView extends BaseView {
         `<b>${escapeHtml(pname)}</b> · ${n.pitch} &nbsp;<span style="opacity:.6">${escapeHtml(t.name)}</span><br>` +
         `vel ${n.velocity} · ${formatTime(n.start)}${this.player.hasBars && pos.bar > 0 ? ` (bar ${pos.bar}.${pos.beat})` : ""} · ${((n.end - n.start) * 1000).toFixed(0)} ms`;
     }
+    this.placeTooltip(ev);
+  }
+
+  private hoverPedal(ev: PointerEvent, time: number, row: number) {
+    const type = this.pedalTypes[row];
+    const slop = 3 / this.viewport.pxPerSecond;
+    let hit: { p: Pedal; t: MidiTrackData } | null = null;
+    for (let k = this.shown.length - 1; k >= 0 && !hit; k--) {
+      const t = this.shown[k];
+      for (const p of t.pedals ?? []) {
+        if (p.start > time + slop) break;
+        if (p.type === type && p.end + slop >= time) { hit = { p, t }; break; }
+      }
+    }
+    if (!hit) {
+      this.tooltipEl.style.display = "none";
+      return;
+    }
+    const { p, t } = hit;
+    const pos = this.player.positionAt(p.start);
+    this.tooltipEl.innerHTML =
+      `<b>${PEDAL_NAMES[p.type]}</b> &nbsp;<span style="opacity:.6">${escapeHtml(t.name)}</span><br>` +
+      `${formatTime(p.start)}${this.player.hasBars && pos.bar > 0 ? ` (bar ${pos.bar}.${pos.beat})` : ""} · ${((p.end - p.start) * 1000).toFixed(0)} ms`;
+    this.placeTooltip(ev);
+  }
+
+  private placeTooltip(ev: PointerEvent) {
     const tipEl = this.tooltipEl;
     tipEl.style.fontFamily = this.theme.font;
     tipEl.style.display = "";

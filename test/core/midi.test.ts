@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { firstVisibleNote, parseMidi, type Note } from "../../src/core/midi";
-import { note, noteOff, noteOn, port, program, smf, tempo, timeSig, trackName, type SmfEvent } from "../support/midi";
+import { cc, note, noteOff, noteOn, port, program, smf, tempo, timeSig, trackName, type SmfEvent } from "../support/midi";
 
 const lane = (song: ReturnType<typeof parseMidi>, i: number) => song.tracks[i];
 const simple = (n: Note) => [n.pitch, n.startTick, n.endTick, n.velocity, n.channel];
@@ -293,5 +293,40 @@ describe("firstVisibleNote", () => {
 
   test("a long note keeps earlier notes in range", () => {
     expect(firstVisibleNote(notes, 4.2, 3)).toBe(2);
+  });
+});
+
+describe("parseMidi: pedals", () => {
+  const spans = (song: ReturnType<typeof parseMidi>, i: number) => (lane(song, i).pedals ?? []).map((p) => [p.type, p.startTick, p.endTick, p.channel]);
+
+  test("sustain / sostenuto / soft spans from CC64 / 66 / 67 (≥64 = down; repeated downs and half values ignored)", () => {
+    const song = parseMidi(smf([[
+      ...note(0, 1920, 0, 60),
+      cc(0, 0, 64, 127), cc(240, 0, 64, 100), cc(480, 0, 64, 20), // down, still down, up
+      cc(960, 0, 64, 64), cc(1440, 0, 64, 0),
+      cc(100, 0, 66, 127), cc(200, 0, 66, 0),
+      cc(300, 0, 67, 90), cc(400, 0, 67, 10),
+      cc(500, 0, 7, 100), // volume: not a pedal
+    ]]));
+    expect(spans(song, 0)).toEqual([
+      ["sustain", 0, 480, 0],
+      ["sostenuto", 100, 200, 0],
+      ["soft", 300, 400, 0],
+      ["sustain", 960, 1440, 0],
+    ]);
+    expect(lane(song, 0).pedals![0]).toMatchObject({ start: 0, end: 0.5 });
+  });
+
+  test("a pedal never released lasts to the end of the song; lanes without pedals have no `pedals`", () => {
+    const song = parseMidi(smf([[...note(0, 480, 0, 60), cc(240, 0, 64, 127)], [...note(0, 1920, 1, 48)]]));
+    expect(spans(song, 0)).toEqual([["sustain", 240, 1920, 0]]);
+    expect(lane(song, 1).pedals).toBeUndefined();
+  });
+
+  test("pedals in a track without notes go to the lanes on that channel", () => {
+    const song = parseMidi(smf([[...note(0, 480, 0, 60)], [...note(0, 480, 1, 48)], [cc(0, 1, 64, 127), cc(240, 1, 64, 0)]]));
+    expect(song.tracks).toHaveLength(2);
+    expect(lane(song, 0).pedals).toBeUndefined();
+    expect(spans(song, 1)).toEqual([["sustain", 0, 240, 1]]);
   });
 });

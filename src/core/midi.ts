@@ -18,6 +18,24 @@ export interface Note {
   channel: number;
 }
 
+/** Pedal kinds read from MIDI control changes: sustain / damper (CC64), sostenuto (CC66), soft / una corda (CC67). */
+export type PedalType = "sustain" | "sostenuto" | "soft";
+
+/** A pedal held down (controller value ≥ 64) from `start` to `end`. */
+export interface Pedal {
+  type: PedalType;
+  /** Start time in seconds. */
+  start: number;
+  /** End time in seconds. */
+  end: number;
+  startTick: number;
+  endTick: number;
+  /** Absolute synth channel. */
+  channel: number;
+}
+
+const PEDAL_CC: Record<number, PedalType> = { 64: "sustain", 66: "sostenuto", 67: "soft" };
+
 /**
  * How MIDI events are grouped into display tracks ("lanes").
  * - `"track"`: one lane per SMF track (what a DAW shows).
@@ -63,6 +81,11 @@ export interface MidiTrackData {
   pitchRange: [number, number];
   /** Longest note duration (seconds) — used for fast range queries. */
   maxNoteLength: number;
+  /**
+   * Pedal-down spans (sustain / sostenuto / soft) sorted by start time; absent when the lane has none (and for
+   * lanes built from notes). Pedals in an SMF track without notes go to the lanes that use the same channel.
+   */
+  pedals?: Pedal[];
 }
 
 /** Parsed MIDI file. */
@@ -128,6 +151,10 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
 
   const portOffset = (port: number) => mid.portChannelOffsetMap?.[port] ?? 0;
   let order = 0;
+  // pedal spans keyed like the note groups (`${track}:${channel}`); hanging ones are closed at the song's last tick
+  const pedalGroups = new Map<string, { channel: number; pedals: Pedal[] }>();
+  const hanging: { key: string; ch: number; type: PedalType; tick: number }[] = [];
+  let songLastTick = 0;
 
   // First pass: collect notes keyed by (track, channel).
   mid.tracks.forEach((track, ti) => {
@@ -135,6 +162,7 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     const open = new Map<number, { tick: number; vel: number }[]>(); // key = ch*128+pitch
     const trackName = track.name || readTrackName(track.events);
     let lastTick = 0;
+    const pedalDown = new Map<string, number>(); // `${ch}:${type}` → down tick
     for (const ev of track.events) {
       lastTick = Math.max(lastTick, ev.ticks);
       const status = ev.statusByte & 0xf0;
@@ -143,6 +171,19 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
       if (status === 0xc0) {
         if (!programAt.has(ch)) programAt.set(ch, ev.data[0]);
         if (!trackProgram.has(`${ti}:${ch}`)) trackProgram.set(`${ti}:${ch}`, ev.data[0]);
+        continue;
+      }
+      if (status === 0xb0) {
+        const type = PEDAL_CC[ev.data[0]];
+        if (!type) continue;
+        const k = `${ch}:${type}`;
+        const down = pedalDown.get(k);
+        if ((ev.data[1] ?? 0) >= 64) {
+          if (down === undefined) pedalDown.set(k, ev.ticks);
+        } else if (down !== undefined) {
+          pedalDown.delete(k);
+          pushPedal(`${ti}:${ch}`, ch, type, down, ev.ticks);
+        }
         continue;
       }
       if (status !== 0x90 && status !== 0x80) continue;
@@ -163,7 +204,21 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     for (const [k, stack] of open) {
       for (const on of stack) pushNote(ti, trackName, Math.floor(k / 128), k % 128, on.tick, Math.max(lastTick, on.tick + ppq / 4), on.vel);
     }
+    for (const [k, tick] of pedalDown) {
+      const [ch, type] = k.split(":");
+      hanging.push({ key: `${ti}:${ch}`, ch: +ch, type: type as PedalType, tick });
+    }
+    songLastTick = Math.max(songLastTick, lastTick);
   });
+  // a pedal never released: held to the end of the song (at least a beat)
+  for (const p of hanging) pushPedal(p.key, p.ch, p.type, p.tick, Math.max(songLastTick, p.tick + ppq));
+
+  function pushPedal(key: string, ch: number, type: PedalType, t0: number, t1: number) {
+    if (t1 <= t0) return;
+    let g = pedalGroups.get(key);
+    if (!g) pedalGroups.set(key, (g = { channel: ch, pedals: [] }));
+    g.pedals.push({ type, start: tempoMap.tickToTime(t0), end: tempoMap.tickToTime(t1), startTick: t0, endTick: t1, channel: ch });
+  }
 
   function pushNote(ti: number, trackName: string, ch: number, pitch: number, t0: number, t1: number, vel: number) {
     const key = `${ti}:${ch}`;
@@ -198,6 +253,9 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     arr.push(g);
   }
 
+  // pedals from a (track, channel) without notes: shared by the lanes that play that channel
+  const orphanPedals = [...pedalGroups].filter(([k]) => !groups.has(k)).map(([, g]) => g);
+
   const tracks: MidiTrackData[] = [];
   for (const parts of lanes.values()) {
     const notes = parts.flatMap((p) => p.notes).sort((a, b) => a.start - b.start || a.pitch - b.pitch);
@@ -219,6 +277,10 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
     const index = tracks.length;
     const info = { index, smfTrackName, channel: first.channel, program, isDrum, instrumentName };
     const name = options.trackName?.(info) ?? (smfTrackName || instrumentName);
+    const pedals = [
+      ...parts.flatMap((p) => pedalGroups.get(p.key)?.pedals ?? []),
+      ...orphanPedals.filter((g) => channels.includes(g.channel)).flatMap((g) => g.pedals),
+    ].sort((a, b) => a.start - b.start);
     tracks.push({
       kind: "midi",
       id: `midi-${index}`,
@@ -233,6 +295,7 @@ export function parseMidi(bytes: ArrayBuffer, options: ParseMidiOptions = {}): M
       notes,
       pitchRange: [lo, hi],
       maxNoteLength: maxLen,
+      ...(pedals.length ? { pedals } : {}),
     });
   }
 

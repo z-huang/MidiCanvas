@@ -160,6 +160,13 @@ function pianoPiece(file, title, opts) {
       const p = [ch[0] - 12, ch[1] - 12 + 12, ch[2] - 12 + 12, ch[1] - 12 + 12][k % 4];
       lh.push(...note(1, p, b * bar + k * E, E * 1.6, 62 + Math.floor(rnd() * 14)));
     }
+    // sustain pedal (left hand channel), changed on every bar: up just before the bar line, down again after it
+    if (opts.pedal) {
+      lh.push(cc(1, 64, 127, b * bar + S / 2), cc(1, 64, 0, (b + 1) * bar - S / 4));
+      // soft pedal through the last four bars
+      if (b === opts.bars - 4) lh.push(cc(1, 67, 127, b * bar));
+      if (b === opts.bars - 1) lh.push(cc(1, 67, 0, (b + 1) * bar));
+    }
     // inner voice: sustained 3rd/5th
     inner.push(...note(2, ch[1] + 12, b * bar, bar * 0.95, 52), ...note(2, ch[2] + 12, b * bar + bar / 2, bar * 0.45, 48));
     // melody: chord-tone biased random walk
@@ -176,7 +183,7 @@ function pianoPiece(file, title, opts) {
   writeFileSync(join(OUT, file), smf([conductor, rh, inner, lh]));
 }
 seed = 42;
-pianoPiece("piano-generated.mid", "Model sample #042", { bpm: 96, bars: 12, chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]] });
+pianoPiece("piano-generated.mid", "Model sample #042", { bpm: 96, bars: 12, pedal: true, chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]] });
 seed = 99;
 pianoPiece("piano-waltz.mid", "Model sample #117", { bpm: 132, num: 3, bars: 16, chords: [[50, 53, 57], [55, 58, 62], [45, 49, 52], [50, 53, 57]] });
 
