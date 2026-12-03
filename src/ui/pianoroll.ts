@@ -345,7 +345,11 @@ export class PianoRollView extends BaseView {
       setTimeout(() => this.drawFrame(this.player.currentTime), 260);
     });
     if (this.opts.tooltip !== false) {
-      this.gridWrap.addEventListener("pointermove", (ev) => ev.pointerType !== "touch" && this.hover(ev));
+      this.gridWrap.addEventListener("pointermove", (ev) => {
+        if (ev.pointerType === "touch") return;
+        if (ev.buttons & 1) this.hideTooltip(); // dragging scrubs: no tooltip following the pointer
+        else this.hover(ev);
+      });
       this.gridWrap.addEventListener("pointerleave", (ev) => ev.pointerType !== "touch" && (this.tooltipEl.style.display = "none"));
       // fixed positioning would leave it floating if the page scrolls under a stationary cursor
       window.addEventListener("scroll", this.hideTooltip, { passive: true, capture: true });

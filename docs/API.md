@@ -200,7 +200,7 @@ player.on("timeupdate", ({ time }) => …);
 | `clear(): void` | Empty every track at once but keep the lanes: MIDI lanes lose their notes, audio tracks become empty streaming tracks. Track ids, names, colours, mixer state (mute / solo / gain / trim / pan), tempo, beat grid and length stay, so the views keep their layout. Stops playback, rewinds to 0, cancels a `load()` still in progress; emits `load` and `timeupdate`. For switching songs without the old one lingering while the next loads: `clear()` at once, then `load()` the next one when its data is in. |
 | `play(): Promise<void>` | Start (initialises the engine on first call). |
 | `pause()`, `stop()`, `toggle()`, `seek(seconds)` | Transport. |
-| `beginScrub()`, `endScrub()`, `scrubbing` | Hold playback silent while dragging the playhead (repeated `seek`s don't restart the sound → no clicks); resumes at `endScrub()` if it was playing. `playing` stays true meanwhile. The ruler drag and the falling-notes wheel / touch scrub use it. |
+| `beginScrub()`, `endScrub()`, `scrubbing` | Hold playback silent while dragging the playhead (repeated `seek`s don't restart the sound → no clicks); resumes at `endScrub()` if it was playing. `playing` stays true meanwhile. Dragging the playhead (ruler, or lanes / note grid with a mouse) and the falling-notes wheel / touch scrub use it. |
 | `currentTime: number` | Position in seconds (smoothed, latency-compensated). |
 | `duration: number` | Max of MIDI end and audio ends. |
 | `playing: boolean` | True while playing, starting, or buffering. |
@@ -464,8 +464,8 @@ const sync = syncTime(gen, gt);
 // optional: also share zoom / scroll by creating gt with `viewport: gen.viewport`
 ```
 
-- **Seek** any member (click, ruler drag, keys, `seek()`) → all members seek.
-- **Scrub** any member (ruler drag) → the playing member is held silent until the drag ends, then resumes.
+- **Seek** any member (click, drag, keys, `seek()`) → all members seek.
+- **Scrub** any member (dragging the playhead) → the playing member is held silent until the drag ends, then resumes.
 - **Play** one → the paused members mirror its clock: their playheads, time displays and views move along
   (`player.following` is true; views follow and glow sounding notes).
 - **Play another** → playback hands over at the current position. With the shared `AudioEngine` only one player
@@ -700,7 +700,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). Opens an in-page popover at the click; `"native"` for the browser picker. |
 | `showRuler` | `true` | Show the time ruler (toggle at runtime with `update({ showRuler })`). |
 | `rulerHeight` | `34` | Ignored by `FallingNotesView` (no ruler row). |
-| `clickToSeek` | `true` | Click/drag the ruler; click lanes. Ignored by `FallingNotesView`. |
+| `clickToSeek` | `true` | Click the ruler or the lanes / note grid to seek; with a mouse or pen, dragging on either scrubs (touch: dragging the ruler scrubs, dragging lanes pans). Ignored by `FallingNotesView`. |
 | `wheelZoom` | `"modifier"` | |
 | `touchGestures` | `true` | Drag pans (momentum), pinch zooms, tap seeks, ruler drag scrubs; vertical swipes scroll the page. `FallingNotesView`: two-finger drag scrubs, pinch = fall speed. |
 | `follow` | `"anchor"` | Used only when the view creates its own viewport. Ignored by `FallingNotesView`. |

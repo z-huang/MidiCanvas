@@ -28,7 +28,11 @@ export interface BaseViewOptions {
   showRuler?: boolean;
   /** Ruler height in px. Default 34. */
   rulerHeight?: number;
-  /** Click/drag on the ruler or empty lane area to seek. Default true. */
+  /**
+   * Click on the ruler or the lanes / note grid to seek; with a mouse or pen, dragging there scrubs the playhead
+   * (playback is held silent until release). Touch: tap seeks, dragging the ruler scrubs (see `touchGestures`).
+   * Default true.
+   */
   clickToSeek?: boolean;
   /**
    * Touch gestures on timelines: one-finger horizontal drag pans (with momentum), two-finger pinch zooms, tap
@@ -367,13 +371,21 @@ export abstract class BaseView {
       const rect = el.getBoundingClientRect();
       const t = this.viewport.xToTime(ev.clientX - rect.left);
       if (options.onClick?.(t, ev) === true) return;
-      if (options.scrub) this.player.beginScrub();
       this.player.seek(t);
-      if (!options.scrub) return;
-      el.setPointerCapture(ev.pointerId);
-      const move = (e: PointerEvent) => this.player.seek(this.viewport.xToTime(e.clientX - rect.left));
+      // mouse / pen: dragging scrubs, on the ruler and on the lanes / note grid alike (touch keeps its own gestures:
+      // a drag pans there, see bindTouch). The scrub starts at the first move, so a plain click only seeks.
+      el.setPointerCapture?.(ev.pointerId);
+      let scrubbing = false;
+      const move = (e: PointerEvent) => {
+        if (!scrubbing) {
+          if (Math.abs(e.clientX - ev.clientX) < 3) return;
+          scrubbing = true;
+          this.player.beginScrub();
+        }
+        this.player.seek(this.viewport.xToTime(e.clientX - rect.left));
+      };
       const up = () => {
-        this.player.endScrub();
+        if (scrubbing) this.player.endScrub();
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
         el.removeEventListener("pointercancel", up);

@@ -294,6 +294,65 @@ describe("ArrangementView", () => {
   });
 });
 
+describe("mouse drag on the timeline scrubs", () => {
+  // Guards: a mouse drag on the piano roll's note grid / the arrangement's lanes scrubs like the ruler (it used to
+  // seek once on press and ignore the drag); a plain click only seeks (no scrub hold); touch drags still pan.
+  const drag = async (make: (p: Player) => Promise<BaseView>, sel: string) => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await make(p);
+    const el = q(v, sel);
+    const scrubs: boolean[] = [];
+    p.on("scrub", (e) => scrubs.push(e.active));
+    return { p, v, el, scrubs, at: (x: number) => v.viewport.xToTime(x - el.getBoundingClientRect().left) };
+  };
+
+  for (const [name, make, sel] of [
+    ["piano roll note grid", (p: Player) => pianoRoll(p), ".mc-pr-grid"],
+    ["arrangement lane", (p: Player) => arrangement(p), ".mc-lane"],
+  ] as const) {
+    test(name, async () => {
+      const { p, el, scrubs, at } = await drag(make, sel);
+      const left = el.getBoundingClientRect().left;
+      pointer(el, "pointerdown", { clientX: left + 100 });
+      expect(p.currentTime).toBeCloseTo(at(left + 100));
+      pointer(el, "pointerup", { clientX: left + 100 });
+      expect(scrubs).toEqual([]); // a click seeks without holding playback
+
+      pointer(el, "pointerdown", { clientX: left + 100 });
+      pointer(el, "pointermove", { clientX: left + 101 }); // under the 3 px threshold: still a click
+      expect(scrubs).toEqual([]);
+      pointer(el, "pointermove", { clientX: left + 300, buttons: 1 });
+      expect(scrubs).toEqual([true]);
+      expect(p.currentTime).toBeCloseTo(at(left + 300));
+      pointer(el, "pointerup", { clientX: left + 300 });
+      expect(scrubs).toEqual([true, false]);
+      pointer(el, "pointermove", { clientX: left + 400 }); // released: moves no longer seek
+      expect(p.currentTime).toBeCloseTo(at(left + 300));
+    });
+  }
+
+  test("touch drag on the note grid does not scrub (it pans)", async () => {
+    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl), ".mc-pr-grid");
+    const left = el.getBoundingClientRect().left;
+    const t0 = p.currentTime;
+    pointer(el, "pointerdown", { clientX: left + 300, pointerType: "touch" });
+    pointer(el, "pointermove", { clientX: left + 100, pointerType: "touch" });
+    pointer(el, "pointerup", { clientX: left + 100, pointerType: "touch" });
+    expect(scrubs).toEqual([]);
+    expect(p.currentTime).toBe(t0);
+  });
+
+  test("clickToSeek: false turns the drag off too", async () => {
+    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl, { clickToSeek: false }), ".mc-pr-grid");
+    const left = el.getBoundingClientRect().left;
+    pointer(el, "pointerdown", { clientX: left + 100 });
+    pointer(el, "pointermove", { clientX: left + 300, buttons: 1 });
+    pointer(el, "pointerup", { clientX: left + 300 });
+    expect(scrubs).toEqual([]);
+    expect(p.currentTime).toBe(0);
+  });
+});
+
 describe("PianoRollView", () => {
   const keyLabels = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!).texts();
   const freshLabels = async (v: PianoRollView) => {

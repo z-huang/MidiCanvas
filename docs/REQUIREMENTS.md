@@ -98,3 +98,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-26 | Enter shortcut: rewind to 0, like Home (not on a focused button / link) |
 | 2026-11-26 | Fix: progressive Ogg dropped a page cut off at the end of a chunk's bytes (pages bigger than the size known so far, e.g. ffmpeg's ~1 s pages at higher bitrates): about 1 s of silence after the first chunk. The chunk now fetches more and retries; the probe takes the page size from a data page cut off at the end of its window |
 | 2026-12-03 | `tracks.clipMode` defaults to `"none"` (notes and waveforms directly on the lane) instead of `"segments"`; pass `clipMode: "segments"` for the old clip boxes |
+| 2026-12-03 | Mouse / pen drag on the piano-roll note grid and the arrangement lanes scrubs the playhead, like the ruler (it seeked once on press and ignored the drag); a plain click only seeks; touch unchanged (drag pans) |
