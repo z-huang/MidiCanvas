@@ -218,7 +218,16 @@ kbd { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 
   .results { grid-template-columns: 1fr; }
 }
 
-.gen-status { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; margin-left: auto; }
+/* Always on its own line under the controls, so a longer message (e.g. while generating) never moves the canvas
+   below: the row's wrapping depends only on the controls. Full text, no "…"; on narrow screens two lines are
+   reserved, so wrapping inside the status doesn't move the canvas either. */
+.gen-status {
+  flex: 0 0 100%; font-size: 13px; line-height: 18px; min-height: 18px;
+  color: var(--dim); font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .gen-status { min-height: 36px; }
+}
 #gen-btn { min-width: 96px; }
 
 /* demo page: left sidebar + content */
