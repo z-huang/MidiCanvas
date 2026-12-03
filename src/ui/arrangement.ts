@@ -113,7 +113,7 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   renderHeader?: (el: HTMLElement, ctx: HeaderRenderContext) => HTMLElement | void;
   /** Content of the top-left corner cell (above headers). Default: song title. */
   corner?: HTMLElement | ((el: HTMLElement) => void) | null;
-  /** Clip grouping for MIDI tracks. `"none"` also drops the clip box of audio tracks. Default "segments". */
+  /** Clip grouping for MIDI tracks. `"none"` also drops the clip box of audio tracks: notes and waveforms are drawn directly on the lane. Default "none". */
   clipMode?: ClipMode;
   /**
    * Duration (ms) of the animation when clip boxes change because notes were added at runtime
@@ -468,7 +468,7 @@ export class ArrangementView extends BaseView {
   computeClips(track: Track): Clip[] {
     const p = this.player;
     const label = (i: number, n: number) => this.opts.clipLabel?.(track, i, n) ?? track.name;
-    const mode = this.opts.clipMode ?? "segments";
+    const mode = this.opts.clipMode ?? "none";
     if (track.kind === "audio") return mode === "none" ? [] : [{ start: track.offset, end: track.offset + track.duration, label: label(0, 1) }];
     if (mode === "none" || !track.notes.length) return [];
     let spans: [number, number][];
@@ -547,7 +547,7 @@ export class ArrangementView extends BaseView {
     const pad = 3;
     const headerH = this.opts.clipHeaderHeight ?? 22;
     const r = theme.radius;
-    const clips = shown.length || (track.kind === "audio" && this.opts.clipMode !== "none") ? shown : null;
+    const clips = shown.length || (track.kind === "audio" && (this.opts.clipMode ?? "none") !== "none") ? shown : null;
 
     if (!clips) {
       // clipMode "none": draw notes / the waveform directly on the lane

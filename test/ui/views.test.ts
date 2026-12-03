@@ -108,17 +108,24 @@ describe("ArrangementView", () => {
     const spans = (v: ArrangementView, id = "midi-0") => v.computeClips(v.player.tracks.find((t) => t.id === id)!).map((c) => [c.start, c.end]);
 
     test("segments split at silences of ≥ clipGapBars bars and snap to bars", async () => {
-      const v = await arrangement(await loadedPlayer(gapSong(), { bpm: 120 })); // 2 s per bar
+      const v = await arrangement(await loadedPlayer(gapSong(), { bpm: 120 }), { clipMode: "segments" }); // 2 s per bar
       expect(spans(v)).toEqual([[0, 4], [10, 12]]);
       v.update({ clipGapBars: 5 }); // 10 s gap needed: the 7.5 s silence no longer splits
       expect(spans(v)).toEqual([[0, 12]]);
     });
 
     test("snapClipsToBars false keeps note edges; touching snapped spans merge", async () => {
-      const v = await arrangement(await loadedPlayer(gapSong(), { bpm: 120 }), { snapClipsToBars: false });
+      const v = await arrangement(await loadedPlayer(gapSong(), { bpm: 120 }), { clipMode: "segments", snapClipsToBars: false });
       expect(spans(v)).toEqual([[0, 2.5], [10, 11]]);
       v.update({ snapClipsToBars: true, clipGapBars: 1 }); // gaps 0.5 s → one span; 7.5 s gap → split
       expect(spans(v)).toEqual([[0, 4], [10, 12]]);
+    });
+
+    test("clipMode defaults to none: no clip boxes for MIDI or audio tracks", async () => {
+      const v = await arrangement(await loadedPlayer(gapSong(), { bpm: 120 }));
+      expect(spans(v)).toEqual([]);
+      const audio = { kind: "audio", offset: 0, duration: 5, name: "Take" } as unknown as Parameters<ArrangementView["computeClips"]>[0];
+      expect(v.computeClips(audio)).toEqual([]);
     });
 
     test("single / full / none", async () => {
@@ -131,7 +138,7 @@ describe("ArrangementView", () => {
     });
 
     test("without tempo (seconds), clips are not snapped; labels from clipLabel", async () => {
-      const v = await arrangement(await loadedPlayer(gapSong()), { clipLabel: (t, i, n) => `${t.name} ${i + 1}/${n}` });
+      const v = await arrangement(await loadedPlayer(gapSong()), { clipMode: "segments", clipLabel: (t, i, n) => `${t.name} ${i + 1}/${n}` });
       const clips = v.computeClips(v.player.tracks[0]);
       expect(clips.map((c) => c.label)).toEqual(["Lead 1/2", "Lead 2/2"]);
       expect(clips[0].end).toBe(2.5);

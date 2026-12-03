@@ -201,10 +201,13 @@ pianoRoll: { colorBy: (note, track) => (note.velocity > 100 ? "#ff5d5d" : "#9ab"
 tracks: { velocityOpacity: true }  // in arrangement clips
 ```
 
-### No clip boxes, just notes on the lane
+### DAW-style clip boxes
+
+By default (`clipMode: "none"`) notes and waveforms are drawn directly on the lane. To group them into clip boxes with
+title bars, split at silences of `clipGapBars` bars:
 
 ```ts
-tracks: { clipMode: "none" }
+tracks: { clipMode: "segments" }
 ```
 
 ### One clip per track spanning the whole song

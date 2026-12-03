@@ -561,7 +561,7 @@ AudioEngine.configureShared({
 | `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiCanvas`, a corner transport moves to its own row when this squeezes the header under 200 px. |
 | `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); the name gets the first line, instrument and M/S share the second. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
-| `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"segments"` | How notes are grouped into clip boxes. Audio tracks always get one box spanning the file, except with `"none"`: no boxes at all, notes and waveforms drawn directly on the lane. |
+| `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"none"` | How notes are grouped into clip boxes. `"none"`: no boxes at all, notes and waveforms drawn directly on the lane. With any other mode, audio tracks get one box spanning the file. |
 | `clipGapBars` | `number` | `2` | Silence that splits clips (segments mode). |
 | `clipAnimation` | `number` | `280` | ms; when notes are added at runtime, clip boxes grow / extend smoothly instead of jumping. While the view is fitted, boxes also never extend past the right edge: they grow together with the timeline as it eases out. 0 = instant. |
 | `waveformAnimation` | `number` | `450` | ms; when audio arrives (a piece of a progressively loaded track, or `appendAudio`), the new part of the waveform grows out of the center line, sweeping left to right across the arrived range, instead of popping in. 0 = instant. |

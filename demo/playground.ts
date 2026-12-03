@@ -77,7 +77,7 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "laneHeight", label: "laneHeight", scope: "tracks", def: 72, range: [32, 160, 2] },
       { key: "showMixer", label: "showMixer", scope: "tracks", def: true },
       { key: "showMuteSolo", label: "showMuteSolo", scope: "tracks", def: true },
-      { key: "clipMode", label: "clipMode", scope: "tracks", def: "segments", options: { segments: "segments", single: "single", full: "full", none: "none" } },
+      { key: "clipMode", label: "clipMode", scope: "tracks", def: "none", options: { segments: "segments", single: "single", full: "full", none: "none" } },
       { key: "clipGapBars", label: "clipGapBars", scope: "tracks", def: 2, range: [0.5, 8, 0.5], hint: "clipMode: segments" },
       { key: "snapClipsToBars", label: "snapClipsToBars", scope: "tracks", def: true },
       { key: "clipHeaderHeight", label: "clipHeaderHeight", scope: "tracks", def: 22, range: [0, 32, 1], hint: "0 hides the title bar" },

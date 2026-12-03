@@ -46,7 +46,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ⬜ A/B compare two MIDIs (e.g. reference vs generated) in one widget (two linked widgets work: `syncTime` + shared `viewport`, demo section 9)
 
 ### Display
-- ✅ Arrangement: clips (segments / single / full / none), mini piano roll inside clips, drum dots
+- ✅ Arrangement: clips (none (default) / segments / single / full), mini piano roll inside clips, drum dots
 - ✅ Waveforms (mirror / bars / line), normalised, optionally symmetric (`waveform.symmetric`)
 - ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, e.g. drums), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`), pedal strip (sustain / sostenuto / soft from CC64/66/67: `showPedals`)
 - ✅ Note coloring by track / velocity / pitch / custom function
@@ -97,3 +97,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-11-25 | `clear()` (Player / MidiCanvas): empty every track, keep the lanes; `keyboardShortcuts: "document"` (page-wide shortcuts); fix: `load()` left the views' playheads where the old song was (no `timeupdate` for the rewind to 0) |
 | 2026-11-26 | Enter shortcut: rewind to 0, like Home (not on a focused button / link) |
 | 2026-11-26 | Fix: progressive Ogg dropped a page cut off at the end of a chunk's bytes (pages bigger than the size known so far, e.g. ffmpeg's ~1 s pages at higher bitrates): about 1 s of silence after the first chunk. The chunk now fetches more and retries; the probe takes the page size from a data page cut off at the end of its window |
+| 2026-12-03 | `tracks.clipMode` defaults to `"none"` (notes and waveforms directly on the lane) instead of `"segments"`; pass `clipMode: "segments"` for the old clip boxes |
