@@ -168,7 +168,10 @@ export interface ArrangementViewOptions extends BaseViewOptions {
      */
     unloaded?: "hatch" | "none";
   };
-  /** Allow selecting tracks by clicking. Default true. */
+  /**
+   * Allow selecting tracks by clicking (a highlight; drives `onTrackSelect` and the M / S keyboard shortcuts).
+   * Default true; in a {@link MidiCanvas} "tracks" layout false unless `onTrackSelect` is set (nothing else uses it there).
+   */
   selectable?: boolean;
   /** Initially selected track id. */
   selectedTrackId?: string | null;

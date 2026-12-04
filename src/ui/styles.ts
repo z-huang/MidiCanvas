@@ -88,12 +88,20 @@ const CSS = /* css */ `
 .mc-fader-fill{position:absolute;inset:0 auto 0 0;opacity:.55}
 .mc-fader-label{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--mc-font-size-sm);gap:3px}
 .mc-fader-label i{font-style:normal;color:var(--mc-text-dim)}
-.mc-pan{position:relative;flex:none;width:42px;height:24px;border-radius:var(--mc-radius-sm);background:var(--mc-control);display:flex;align-items:center;justify-content:center;cursor:ew-resize;font-size:var(--mc-font-size-sm);font-variant-numeric:tabular-nums;overflow:hidden;touch-action:pan-y}
-.mc-pan-fill{position:absolute;top:0;bottom:0;opacity:.55}
-.mc-pan-center{position:absolute;left:50%;top:5px;bottom:5px;width:1px;margin-left:-.5px;background:var(--mc-text-dim);opacity:.5}
-.mc-pan>span{position:relative}
-.mc-pan.mc-centered>span{color:var(--mc-text-dim)}
-.mc-pan.mc-centered .mc-pan-center{display:none}
+/* pan knob (trackheader.ts): face, ±135° track, value arc in the track color, pointer */
+.mc-pan{position:relative;flex:none;width:24px;height:24px;border-radius:50%;cursor:ns-resize;touch-action:none}
+.mc-pan svg{display:block;width:100%;height:100%;overflow:visible}
+.mc-knob-face{fill:var(--mc-control)}
+.mc-knob-track{fill:none;stroke:color-mix(in srgb,var(--mc-text) 16%,transparent);stroke-width:2.5;stroke-linecap:round}
+.mc-knob-value{fill:none;stroke-width:2.5;stroke-linecap:round}
+.mc-knob-pointer{stroke:var(--mc-text);stroke-width:2;stroke-linecap:round}
+.mc-pan.mc-centered .mc-knob-pointer{stroke:var(--mc-text-dim)}
+@media (hover:hover){.mc-pan:hover .mc-knob-face{fill:var(--mc-hover)}}
+/* held on the magnetic center while dragging: a snap guide in the accent color */
+.mc-pan.mc-snap{box-shadow:0 0 0 1px var(--mc-accent)}
+.mc-pan.mc-snap .mc-knob-pointer{stroke:var(--mc-accent)}
+/* value bubble while dragging */
+.mc-pan.mc-dragging::after{content:attr(data-value);position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);padding:2px 6px;border-radius:var(--mc-radius-sm);background:var(--mc-tooltip);color:var(--mc-tooltip-text);font-size:var(--mc-font-size-sm);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 /* header density by row height (trackheader.ts headerDensity): full / medium / compact / tiny */
 .mc-medium .mc-header{padding-top:4px;padding-bottom:4px}
 .mc-compact .mc-header{padding-top:2px;padding-bottom:2px}
@@ -168,7 +176,8 @@ const CSS = /* css */ `
 .mc-btn{height:36px;min-width:36px}
 .mc-transport{height:48px;gap:2px;padding:0 6px}
 .mc-tog{width:30px;height:28px}
-.mc-fader,.mc-pan{height:28px}
+.mc-fader{height:28px}
+.mc-pan{width:28px;height:28px}
 .mc-chip{padding:7px 12px 7px 9px}
 .mc-chip i{width:12px;height:12px}
 .mc-seg button{padding:8px 14px}

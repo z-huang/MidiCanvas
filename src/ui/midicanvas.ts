@@ -128,7 +128,8 @@ export interface MidiCanvasOptions extends PlayerSource {
   /**
    * Space = play/pause, Home / Enter = rewind to 0 (Enter not on a focused button or link), ←/→ = ±2 s, +/- = zoom, 0 = fit, 1 = readable zoom around the playhead (when the widget has focus). Default true.
    * M / S = mute / solo the selected track (alt+S: solo it exclusively); the selected track is the arrangement's
-   * selected row, or the piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
+   * selected row (in "tracks", rows are selectable only with `tracks.selectable` / `tracks.onTrackSelect`), or the
+   * piano roll's focused track (sidebar click). In "falling", +/- change the fall speed,
    * 0 / 1 do nothing and M / S do nothing (no track selection).
    * `"document"`: the same keys anywhere on the page, not only while the widget has focus (for a page built around
    * one player; with several, each would react). They are left alone while typing (text fields, selects,
@@ -312,6 +313,9 @@ export class MidiCanvas {
       const arr = (this.arrangement = new ArrangementView(top, {
         ...shared,
         ...options.tracks,
+        // Selecting only shows a highlight unless something uses it: on by default where the detail roll follows
+        // it ("tracks+pianoroll") or the page listens (onTrackSelect)
+        selectable: options.tracks?.selectable ?? (layout === "tracks+pianoroll" || !!userSelect),
         showHeaders: this.sidebarShown,
         headerEdgeHandle: options.sidebarEdgeHandle ?? options.tracks?.headerEdgeHandle,
         onHeaderToggle: (visible) => {

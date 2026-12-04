@@ -64,6 +64,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ Switching songs in place: `clear()` empties every track at once and keeps the lanes, mixer, tempo, beat grid and length; `load()` then fills in the next song
 
 ### Customisation & docs
+- ✅ **Pan knob**: ±135° knob (value arc from 12 o'clock in the track color, pointer), drag horizontally or vertically, value bubble while dragging; snaps to center within 6 px with an accent snap guide (`PAN_SNAP_PX`; alt drags freely, shift = fine)
 - ✅ **Keyboard access**: every control shows an accent focus ring (`:focus-visible`); faders and pan are ARIA sliders (←/→/↑/↓ step, shift = fine, PageUp/Down coarse, Home/End the ends); M/S report `aria-pressed`; legend chips and color strips are buttons (Enter; alt+Enter solos a chip)
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
 - ✅ **Export / download**: `"download"` transport item (direct single format or a format menu) and `exportSong` / `player.export` → WAV, MP3, Opus (offline render, mixer applied) or the MIDI file

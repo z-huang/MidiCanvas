@@ -43,6 +43,32 @@ async function widget(opts: MidiCanvasOptions = {}): Promise<MidiCanvas> {
 }
 const buttons = (mc: MidiCanvas) => [...(mc.transport?.el.querySelectorAll<HTMLButtonElement>("button:not(.mc-more)") ?? [])].map((b) => b.title);
 
+// In a plain "tracks" layout a click only highlighted the row, which looked like it should do something.
+describe("track selection default", () => {
+  const clickHeader = (mc: MidiCanvas, id: string) =>
+    mc.arrangement!.rowElement(id)!.querySelector(".mc-header")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+
+  test("'tracks': clicking a header doesn't select (nothing uses the selection)", async () => {
+    const mc = await widget({ layout: "tracks" });
+    clickHeader(mc, "midi-0");
+    expect(mc.arrangement!.selectedTrack).toBeNull();
+    expect(mc.arrangement!.rowElement("midi-0")!.classList.contains("mc-selected")).toBe(false);
+  });
+
+  test("'tracks' with onTrackSelect or selectable: true selects; 'tracks+pianoroll' always does", async () => {
+    const seen: (string | undefined)[] = [];
+    const a = await widget({ layout: "tracks", tracks: { onTrackSelect: (t) => seen.push(t?.id) } });
+    clickHeader(a, "midi-1");
+    expect(seen).toEqual(["midi-1"]);
+    const b = await widget({ layout: "tracks", tracks: { selectable: true } });
+    clickHeader(b, "midi-1");
+    expect(b.arrangement!.selectedTrack?.id).toBe("midi-1");
+    const c = await widget({ layout: "tracks+pianoroll" });
+    clickHeader(c, "midi-1");
+    expect(c.arrangement!.selectedTrack?.id).toBe("midi-1");
+  });
+});
+
 describe("layouts", () => {
   test("tracks (default): arrangement only, transport in the corner", async () => {
     const mc = await widget();

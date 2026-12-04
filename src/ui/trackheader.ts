@@ -84,11 +84,17 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   const fill = h("div", { class: "mc-fader-fill", style: { background: color.base } });
   const flabel = h("div", { class: "mc-fader-label" });
   fader.append(fill, flabel);
-  // bipolar like a DAW pan knob: the fill grows from the center tick toward L or R
+  // a pan knob: the arc grows from 12 o'clock toward L or R (±135°), the pointer shows the position
   const pan = h("div", { class: "mc-pan", attrs: slider(`Pan of ${track.name}`) });
-  const panFill = h("div", { class: "mc-pan-fill", style: { background: color.base } });
-  const panLabel = h("span");
-  pan.append(h("div", { class: "mc-pan-center" }), panFill, panLabel);
+  pan.innerHTML =
+    `<svg viewBox="0 0 24 24" aria-hidden="true">` +
+    `<circle class="mc-knob-face" cx="12" cy="12" r="11"/>` +
+    `<path class="mc-knob-track" d="${knobArc(-135, 135)}"/>` +
+    `<path class="mc-knob-value" stroke="${color.base}" d=""/>` +
+    `<line class="mc-knob-pointer" x1="12" y1="12" x2="12" y2="5"/>` +
+    `</svg>`;
+  const knobValue = pan.querySelector(".mc-knob-value")!;
+  const knobPointer = pan.querySelector(".mc-knob-pointer")!;
   const showMS = cfg.showMuteSolo !== false;
   const showMixer = cfg.showMixer !== false;
   const parts: Record<TrackHeaderItem, () => HTMLElement | false> = {
@@ -109,7 +115,8 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
 
   const fr = faderScale(cfg.faderRange);
   dragValue(fader, () => fr.dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, fr.posToDb(v)), 120, () => p.setGainDb(track.id, 0));
-  dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0));
+  // the center is magnetic: drags near it land exactly on it (alt: no snapping)
+  dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0), 0.5, true);
   // keyboard: ←/↓ and →/↑ step (shift: fine), PageUp/Down coarse, Home/End the ends
   sliderKeys(fader, (key, fine) => {
     const db = p.getMixer(track.id).gainDb;
@@ -149,12 +156,13 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     fader.setAttribute("aria-valuetext", `${dbText} dB`);
     const pv = Math.round(m.pan * 64);
     const panText = pv === 0 ? "center" : `${Math.abs(pv)} ${pv < 0 ? "left" : "right"}`;
-    // centered: say what the control is ("Pan") rather than a cryptic "C"; off center: 32L / 32R
-    panLabel.textContent = pv === 0 ? "Pan" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
+    // value bubble shown while dragging
+    pan.dataset.value = pv === 0 ? "Center" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
     pan.classList.toggle("mc-centered", pv === 0);
-    panFill.style.left = Math.min(50, (m.pan + 1) * 50) + "%";
-    panFill.style.width = Math.abs(m.pan) * 50 + "%";
-    pan.title = `Pan: ${panText} (drag or arrow keys, double-click to center)`;
+    const deg = m.pan * 135;
+    knobValue.setAttribute("d", pv === 0 ? "" : knobArc(Math.min(0, deg), Math.max(0, deg)));
+    knobPointer.setAttribute("transform", `rotate(${deg.toFixed(1)} 12 12)`);
+    pan.title = `Pan: ${panText} (drag or arrow keys; snaps to center, alt: no snap; double-click to center)`;
     pan.setAttribute("aria-valuenow", ((m.pan + 1) / 2).toFixed(3));
     pan.setAttribute("aria-valuetext", panText);
     header.style.opacity = p.isAudible(track.id) ? "1" : "0.7";
@@ -241,16 +249,43 @@ function faderScale(range?: FaderRange) {
   };
 }
 
-/** Horizontal drag on an element mapping to a 0..1 value. */
-function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void) {
+/** SVG arc on the knob ring (r 8.5 around 12,12) between two angles in degrees, clockwise from 12 o'clock. */
+function knobArc(from: number, to: number): string {
+  const pt = (a: number) => {
+    const r = (a * Math.PI) / 180;
+    return `${(12 + 8.5 * Math.sin(r)).toFixed(2)} ${(12 - 8.5 * Math.cos(r)).toFixed(2)}`;
+  };
+  return `M${pt(from)}A8.5 8.5 0 ${to - from > 180 ? 1 : 0} 1 ${pt(to)}`;
+}
+
+/** Pan drags snap to the center within this many px of it (alt held: no snapping). */
+export const PAN_SNAP_PX = 6;
+
+/**
+ * Drag on an element mapping to a 0..1 value (shift: 5× finer): horizontal, or with `knob` also vertical (up and
+ * right increase, like a DAW knob). With `snapTo`, the value is pulled to that point while the pointer is within
+ * {@link PAN_SNAP_PX} of it, like the snap guides of a slide editor; the element carries `mc-snap` while it is held
+ * there, and `mc-dragging` during the drag.
+ */
+function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void, snapTo?: number, knob = false) {
   el.addEventListener("pointerdown", (ev) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
     el.setPointerCapture(ev.pointerId);
-    const startX = ev.clientX, startV = get();
-    const move = (e: PointerEvent) => set(Math.max(0, Math.min(1, startV + (e.clientX - startX) / (e.shiftKey ? pxRange * 5 : pxRange))));
+    const startX = ev.clientX, startY = ev.clientY, startV = get();
+    el.classList.add("mc-dragging");
+    const move = (e: PointerEvent) => {
+      const range = e.shiftKey ? pxRange * 5 : pxRange;
+      const d = e.clientX - startX - (knob ? e.clientY - startY : 0);
+      let v = Math.max(0, Math.min(1, startV + d / range));
+      const snapped = snapTo !== undefined && !e.altKey && Math.abs(v - snapTo) * range < PAN_SNAP_PX;
+      if (snapped) v = snapTo;
+      el.classList.toggle("mc-snap", snapped);
+      set(v);
+    };
     const up = () => {
+      el.classList.remove("mc-snap", "mc-dragging");
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);

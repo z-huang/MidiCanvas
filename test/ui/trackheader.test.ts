@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, headerDensity, isHeaderControl, type TrackHeaderConfig } from "../../src/ui/trackheader";
+import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, headerDensity, isHeaderControl, PAN_SNAP_PX, type TrackHeaderConfig } from "../../src/ui/trackheader";
 import type { Player, Track } from "../../src/core/player";
 import { STYLESHEET } from "../../src/ui/styles";
 import { loadedPlayer, pointer, twoLaneSong } from "./dom";
@@ -226,33 +226,76 @@ describe("headerDensity", () => {
   });
 });
 
-describe("pan", () => {
-  // The centered label used to be a bare "C", which nobody could read as "pan". Now it names the control, and
-  // off center a fill grows from the center tick toward the side, like the volume fader's fill.
-  test("label: 'Pan' at center, 64L / 32R off center; the fill grows from the center; drag and double-click", () => {
+describe("pan knob", () => {
+  // A knob instead of a labelled box: the value arc grows from 12 o'clock (±135°), the pointer shows the position,
+  // and the value appears in a bubble while dragging.
+  test("arc and pointer follow the pan; value text for the bubble; drag (x or y) and double-click", () => {
     const { q, refresh } = build();
-    const span = q(".mc-pan span")!;
     const pan = q(".mc-pan")!;
-    const fill = q(".mc-pan-fill")!;
-    expect(span.textContent).toBe("Pan");
+    const arc = pan.querySelector(".mc-knob-value")!;
+    const pointerLine = pan.querySelector(".mc-knob-pointer")!;
+    expect(pan.dataset.value).toBe("Center");
     expect(pan.classList.contains("mc-centered")).toBe(true);
+    expect(arc.getAttribute("d")).toBe(""); // no arc at center
     expect(pan.title).toContain("Pan: center");
-    expect(parseFloat(fill.style.width)).toBe(0);
     player.setPan(track.id, -1);
     refresh();
-    expect(span.textContent).toBe("64L");
-    expect([parseFloat(fill.style.left), parseFloat(fill.style.width)]).toEqual([0, 50]);
+    expect(pan.dataset.value).toBe("64L");
+    expect(pointerLine.getAttribute("transform")).toBe("rotate(-135.0 12 12)");
+    expect(arc.getAttribute("d")).toMatch(/^M\S+ \S+A8\.5 8\.5 0 0 1 12\.00 3\.50$/); // ends at 12 o'clock
     player.setPan(track.id, 0.5);
     refresh();
-    expect(span.textContent).toBe("32R");
-    expect([parseFloat(fill.style.left), parseFloat(fill.style.width)]).toEqual([50, 25]);
-    expect(pan.classList.contains("mc-centered")).toBe(false);
+    expect(pan.dataset.value).toBe("32R");
+    expect(pointerLine.getAttribute("transform")).toBe("rotate(67.5 12 12)");
+    expect(arc.getAttribute("d")).toMatch(/^M12\.00 3\.50A/); // starts at 12 o'clock
     expect(pan.getAttribute("aria-valuetext")).toBe("32 right");
     pan.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     expect(player.getMixer(track.id).pan).toBe(0);
-    pointer(pan, "pointerdown", { clientX: 0 });
-    pointer(pan, "pointermove", { clientX: 60 }); // +0.5 of the 0..1 range → pan +1
+    pointer(pan, "pointerdown", { clientX: 0, clientY: 0 });
+    expect(pan.classList.contains("mc-dragging")).toBe(true);
+    pointer(pan, "pointermove", { clientX: 60, clientY: 0 }); // right: +0.5 of the 0..1 range → pan +1
     expect(player.getMixer(track.id).pan).toBe(1);
+    pointer(pan, "pointermove", { clientX: 0, clientY: 60 }); // down turns it left, like a DAW knob
+    expect(player.getMixer(track.id).pan).toBe(-1);
+    pointer(pan, "pointerup", {});
+    expect(pan.classList.contains("mc-dragging")).toBe(false);
+  });
+});
+
+describe("pan snaps to center", () => {
+  // Landing exactly on center by dragging was fiddly; the center now pulls the value in, like slide-editor guides.
+  const drag = (pan: HTMLElement, dx: number, init: PointerEventInit = {}) => {
+    pointer(pan, "pointerdown", { clientX: 100 });
+    pointer(pan, "pointermove", { clientX: 100 + dx, ...init });
+  };
+
+  test("within PAN_SNAP_PX of center the drag lands exactly on 0 and shows the snap guide; release clears it", () => {
+    const { q } = build();
+    const pan = q(".mc-pan")!;
+    player.setPan(track.id, 0.1); // 0.55 of the 0..1 range: 6 px right of center at 120 px
+    drag(pan, -4); // 2 px from center
+    expect(player.getMixer(track.id).pan).toBe(0);
+    expect(pan.classList.contains("mc-snap")).toBe(true);
+    pointer(pan, "pointermove", { clientX: 100 - 4 - PAN_SNAP_PX - 4 }); // well past the snap zone
+    expect(player.getMixer(track.id).pan).toBeLessThan(0);
+    expect(pan.classList.contains("mc-snap")).toBe(false);
+    pointer(pan, "pointerup", {});
+    expect(pan.classList.contains("mc-snap")).toBe(false);
+  });
+
+  test("alt drags past the center freely", () => {
+    const { q } = build();
+    const pan = q(".mc-pan")!;
+    player.setPan(track.id, 0.1);
+    drag(pan, -4, { altKey: true });
+    expect(player.getMixer(track.id).pan).toBeCloseTo(0.1 - (4 / 120) * 2);
+  });
+
+  test("the volume fader doesn't snap", () => {
+    const { q } = build();
+    const fader = q(".mc-fader")!;
+    drag(fader, 1);
+    expect(fader.classList.contains("mc-snap")).toBe(false);
   });
 });
 
@@ -333,7 +376,7 @@ test("isHeaderControl tells controls from the header background", () => {
   const { header, q } = build({ pickColor: () => {} });
   expect(isHeaderControl(q(".mc-mute"))).toBe(true);
   expect(isHeaderControl(q(".mc-fader-fill"))).toBe(true);
-  expect(isHeaderControl(q(".mc-pan span"))).toBe(true);
+  expect(isHeaderControl(q(".mc-pan .mc-knob-pointer"))).toBe(true); // an SVG part of the knob
   expect(isHeaderControl(q(".mc-strip"))).toBe(true);
   expect(isHeaderControl(q(".mc-h-name"))).toBe(false);
   expect(isHeaderControl(header)).toBe(false);
