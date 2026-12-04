@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, isHeaderControl, type TrackHeaderConfig } from "../../src/ui/trackheader";
+import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, headerDensity, isHeaderControl, type TrackHeaderConfig } from "../../src/ui/trackheader";
 import type { Player, Track } from "../../src/core/player";
 import { STYLESHEET } from "../../src/ui/styles";
 import { loadedPlayer, pointer, twoLaneSong } from "./dom";
@@ -212,24 +212,105 @@ describe("volume fader and faderRange (315a0f3)", () => {
   });
 });
 
+describe("headerDensity", () => {
+  test("thresholds: 64 / 40 / 28 px; touch screens need 72 px for the full header (28 px controls)", () => {
+    expect([80, 64, 63, 40, 39, 28, 27].map(headerDensity)).toEqual(["full", "full", "medium", "medium", "compact", "compact", "tiny"]);
+    const mm = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    expect([72, 71].map(headerDensity)).toEqual(["full", "medium"]);
+    mm.mockRestore();
+  });
+
+  test("the stylesheet lays out each density (medium: no fader / pan; tiny: no M/S)", () => {
+    expect(STYLESHEET).toContain(".mc-medium .mc-fader,.mc-medium .mc-pan{display:none}");
+    expect(STYLESHEET).toContain(".mc-tiny .mc-tog{display:none}");
+  });
+});
+
 describe("pan", () => {
-  test("label: C at center, 64L / 64R at the ends; drag and double-click", () => {
+  // The centered label used to be a bare "C", which nobody could read as "pan". Now it names the control, and
+  // off center a fill grows from the center tick toward the side, like the volume fader's fill.
+  test("label: 'Pan' at center, 64L / 32R off center; the fill grows from the center; drag and double-click", () => {
     const { q, refresh } = build();
     const span = q(".mc-pan span")!;
-    expect(span.textContent).toBe("C");
-    expect(q(".mc-pan-mark")!.style.display).toBe("none");
+    const pan = q(".mc-pan")!;
+    const fill = q(".mc-pan-fill")!;
+    expect(span.textContent).toBe("Pan");
+    expect(pan.classList.contains("mc-centered")).toBe(true);
+    expect(pan.title).toContain("Pan: center");
+    expect(parseFloat(fill.style.width)).toBe(0);
     player.setPan(track.id, -1);
     refresh();
     expect(span.textContent).toBe("64L");
+    expect([parseFloat(fill.style.left), parseFloat(fill.style.width)]).toEqual([0, 50]);
     player.setPan(track.id, 0.5);
     refresh();
     expect(span.textContent).toBe("32R");
-    const pan = q(".mc-pan")!;
+    expect([parseFloat(fill.style.left), parseFloat(fill.style.width)]).toEqual([50, 25]);
+    expect(pan.classList.contains("mc-centered")).toBe(false);
+    expect(pan.getAttribute("aria-valuetext")).toBe("32 right");
     pan.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     expect(player.getMixer(track.id).pan).toBe(0);
     pointer(pan, "pointerdown", { clientX: 0 });
     pointer(pan, "pointermove", { clientX: 60 }); // +0.5 of the 0..1 range → pan +1
     expect(player.getMixer(track.id).pan).toBe(1);
+  });
+});
+
+describe("keyboard (controls used to be mouse-only)", () => {
+  const key = (el: HTMLElement, k: string, init: KeyboardEventInit = {}) => {
+    const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
+    el.dispatchEvent(ev);
+    return ev;
+  };
+
+  test("fader and pan are focusable sliders; arrows step, Home / End jump; handled keys don't bubble (no seek)", () => {
+    const { header, q, refresh } = build();
+    const fader = q(".mc-fader")!, pan = q(".mc-pan")!;
+    for (const el of [fader, pan]) {
+      expect(el.getAttribute("role")).toBe("slider");
+      expect(el.tabIndex).toBe(0);
+    }
+    const outer = vi.fn();
+    header.addEventListener("keydown", outer);
+    expect(key(fader, "ArrowRight").defaultPrevented).toBe(true);
+    expect(player.getMixer(track.id).gainDb).toBe(1);
+    key(fader, "ArrowDown", { shiftKey: true });
+    expect(player.getMixer(track.id).gainDb).toBe(0.5);
+    key(fader, "Home");
+    expect(player.getMixer(track.id).gainDb).toBe(-Infinity);
+    key(fader, "ArrowUp"); // from silence: the lowest finite step
+    expect(player.getMixer(track.id).gainDb).toBe(DEFAULT_FADER_RANGE.min + 1);
+    key(fader, "End");
+    expect(player.getMixer(track.id).gainDb).toBe(DEFAULT_FADER_RANGE.max);
+    refresh();
+    expect(fader.getAttribute("aria-valuetext")).toBe("+6.0 dB");
+    key(pan, "ArrowLeft");
+    expect(player.getMixer(track.id).pan).toBeCloseTo(-4 / 64);
+    key(pan, "ArrowRight", { shiftKey: true });
+    expect(player.getMixer(track.id).pan).toBeCloseTo(-3 / 64);
+    key(pan, "End");
+    expect(player.getMixer(track.id).pan).toBe(1);
+    expect(outer).not.toHaveBeenCalled();
+    expect(key(pan, "a").defaultPrevented).toBe(false); // other keys pass through to the shortcuts
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
+  test("M / S report their state; the color strip is a button that Enter opens", () => {
+    const pick = vi.fn();
+    const { q, refresh } = build({ pickColor: pick });
+    const mute = q(".mc-mute")!;
+    expect(mute.getAttribute("aria-pressed")).toBe("false");
+    player.setMuted(track.id, true);
+    refresh();
+    expect(mute.getAttribute("aria-pressed")).toBe("true");
+    const strip = q(".mc-strip")!;
+    expect([strip.getAttribute("role"), strip.tabIndex]).toEqual(["button", 0]);
+    key(strip, "Enter");
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
+
+  test("the stylesheet gives every control a keyboard focus ring", () => {
+    expect(STYLESHEET).toMatch(/\.mc-root :focus-visible[^{]*\{outline:2px solid var\(--mc-accent\)/);
   });
 });
 

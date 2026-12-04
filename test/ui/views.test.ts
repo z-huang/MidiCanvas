@@ -95,12 +95,24 @@ describe("ArrangementView", () => {
     expect([...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId)).toEqual(["midi-1"]);
   });
 
-  test("compact rows under 48 px", async () => {
+  // Rows of 48–63 px used to squeeze both header rows (name + M/S, instrument + fader + pan) into too little
+  // height. Headers now pick a layout that fits the row.
+  test("header density follows the row height: full / medium / compact / tiny", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
-    const v = await arrangement(p, { laneHeight: (t) => (t.name === "Drums" ? 40 : 80) });
-    expect(v.rowElement("midi-0")!.classList.contains("mc-compact")).toBe(false);
-    expect(v.rowElement("midi-1")!.classList.contains("mc-compact")).toBe(true);
-    expect(v.rowElement("midi-1")!.style.height).toBe("40px");
+    const classes = async (h: number) => {
+      const v = await arrangement(p, { laneHeight: h });
+      const row = v.rowElement("midi-0")!;
+      const out = ["mc-medium", "mc-compact", "mc-tiny"].filter((c) => row.classList.contains(c));
+      expect(row.style.height).toBe(h + "px");
+      v.destroy();
+      return out;
+    };
+    expect(await classes(72)).toEqual([]);
+    expect(await classes(64)).toEqual([]);
+    expect(await classes(56)).toEqual(["mc-medium"]);
+    expect(await classes(40)).toEqual(["mc-medium"]);
+    expect(await classes(32)).toEqual(["mc-compact"]);
+    expect(await classes(20)).toEqual(["mc-compact", "mc-tiny"]);
   });
 
   describe("clips", () => {
@@ -379,6 +391,61 @@ describe("PianoRollView", () => {
     expect(labels.every((l) => /^C-?\d$/.test(l))).toBe(true); // full keyboard, C labels only
   });
 
+  // Drum kits aren't scales: a drum-only roll used to draw a piano (black-key stubs cutting the names, empty rows
+  // for unused pitches, names truncated at a fixed 118 px). Now it's a fitted list of the kit pieces in use.
+  describe("drum tracks: keyStyle 'drums'", () => {
+    const keysCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!);
+    const redraw = async (v: PianoRollView) => {
+      const ctx = keysCtx(v);
+      ctx.reset();
+      v.relayout();
+      await frame();
+      return ctx;
+    };
+
+    test("default: packed rows of the used kit pieces, no piano keys, left-aligned full names", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], theme: lightTheme });
+      const ctx = await redraw(v);
+      const names = [42, 38, 36].map((n) => GM_DRUM_NAMES[n]);
+      expect(ctx.texts()).toEqual(names); // no "…": the column fits them
+      expect(ctx.callsOf("fillText").every((c) => c.args[1] === 10)).toBe(true);
+      expect(ctx.calls.some((c) => c.fillStyle === lightTheme.keyWhite || c.fillStyle === lightTheme.keyBlack)).toBe(false);
+      const longest = Math.max(...names.map((n) => n.length * CHAR_WIDTH));
+      const kw = parseFloat(q(v, ".mc-pr-keys").style.width);
+      expect(kw).toBeGreaterThanOrEqual(longest + 16);
+      expect(kw).toBeLessThanOrEqual(180);
+    });
+
+    test("a small kit fills more of the height: packed rows grow up to 48 px (was 18 px, leaving the area empty)", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], height: 300 });
+      const ys = (await redraw(v)).callsOf("fillText").map((c) => c.args[2] as number);
+      expect(ys[1] - ys[0]).toBe(48);
+      v.update({ maxNoteHeight: 18 }); // an explicit cap still wins
+      const capped = (await redraw(v)).callsOf("fillText").map((c) => c.args[2] as number);
+      expect(capped[1] - capped[0]).toBe(18);
+    });
+
+    test("usedPitchesOnly: false keeps every pitch in range, still as a list (kit pieces named, no keys)", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], usedPitchesOnly: false, theme: lightTheme });
+      const ctx = await redraw(v);
+      expect(ctx.texts().length).toBeGreaterThan(3);
+      expect(ctx.texts()).toEqual(expect.arrayContaining([GM_DRUM_NAMES[36], GM_DRUM_NAMES[38], GM_DRUM_NAMES[42]]));
+      expect(ctx.calls.some((c) => c.fillStyle === lightTheme.keyBlack)).toBe(false);
+    });
+
+    test("an explicit keyStyle 'piano' is respected; mixed drum + melodic rolls keep the piano", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], usedPitchesOnly: false, keyStyle: "piano", theme: lightTheme });
+      expect((await redraw(v)).calls.some((c) => c.fillStyle === lightTheme.keyBlack)).toBe(true);
+      v.update({ tracks: undefined, keyStyle: undefined });
+      expect((await redraw(v)).calls.some((c) => c.fillStyle === lightTheme.keyBlack)).toBe(true);
+      expect(q(v, ".mc-pr-keys").style.width).toBe("64px");
+    });
+  });
+
   // 972a1a4: keyPadding "auto" pads the note range until rows reach maxNoteHeight, filling the height.
   test("keyPadding 'auto' fills the height with context keys around the notes", async () => {
     const p = await loadedPlayer([{ name: "Lead", notes: [60, 62, 64, 65, 67].map((pitch, i) => ({ pitch, start: i, end: i + 1 })) }]);
@@ -495,6 +562,21 @@ describe("PianoRollView", () => {
     expect(p.getMixer("midi-1").solo).toBe(true);
     v.update({ tracks: ["midi-0"] });
     expect(legend.style.display).toBe("none");
+  });
+
+  // Legend chips used to be mouse-only divs, and the re-render on every mixer change dropped focus.
+  test("legend chips work from the keyboard: Enter mutes (alt+Enter solos) and focus survives the re-render", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    const chip = () => q(v, '.mc-legend [data-track-id="midi-0"]');
+    expect([chip().getAttribute("role"), chip().tabIndex]).toEqual(["button", 0]);
+    chip().focus();
+    chip().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(p.getMixer("midi-0").muted).toBe(true);
+    expect(chip().getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(chip()); // a new element, focused again
+    chip().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true }));
+    expect(p.getMixer("midi-0").solo).toBe(true);
   });
 
   test("sidebar: headers per track; a click focuses the track, a second click unfocuses", async () => {

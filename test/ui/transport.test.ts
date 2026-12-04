@@ -35,7 +35,7 @@ describe("items", () => {
   test("default items: play, stop, time, position, title, status, follow, fit, zoomComfort", () => {
     expect(DEFAULT_TRANSPORT_ITEMS).toEqual(["play", "stop", "time", "position", "title", "status", "follow", "fit", "zoomComfort"]);
     const b = bar({ viewport: fittedViewport() });
-    expect([...b.el.querySelectorAll("button")].map((x) => x.title)).toEqual([
+    expect([...b.el.querySelectorAll<HTMLButtonElement>("button:not(.mc-more)")].map((x) => x.title)).toEqual([
       "Play / pause (space)",
       "Stop",
       "Follow playhead",
@@ -49,18 +49,18 @@ describe("items", () => {
 
   test("viewport items are left out without a viewport", () => {
     const b = bar({ items: ["play", "follow", "zoomIn", "zoomOut", "fit", "zoomComfort"] });
-    expect(b.el.querySelectorAll("button")).toHaveLength(1);
+    expect(b.el.querySelectorAll("button:not(.mc-more)")).toHaveLength(1);
   });
 
   test("custom order, spacer and user elements", () => {
     const mine = document.createElement("em");
     const b = bar({ items: ["time", "spacer", mine, "rewind"], className: "x" });
-    expect([...b.el.children].map((c) => c.tagName + "." + c.className)).toEqual(["SPAN.mc-time", "DIV.mc-spacer", "EM.", "BUTTON.mc-btn "]);
+    expect([...b.el.children].map((c) => c.tagName + "." + c.className)).toEqual(["SPAN.mc-time", "DIV.mc-spacer", "EM.", "BUTTON.mc-btn ", "BUTTON.mc-btn mc-more"]);
     expect(b.el.classList.contains("x")).toBe(true);
   });
 
   test("sidebar item needs the sidebar option", () => {
-    expect(bar({ items: ["sidebar"] }).el.querySelector("button")).toBeNull();
+    expect(bar({ items: ["sidebar"] }).el.querySelector("button:not(.mc-more)")).toBeNull();
     let visible = true;
     const toggle = vi.fn(() => (visible = !visible));
     const b = bar({ items: ["sidebar"], sidebar: { visible: () => visible, toggle } });
@@ -77,6 +77,52 @@ describe("items", () => {
       expect(btn.type).toBe("button");
       expect(btn.getAttribute("aria-label")).toBe(btn.title);
     }
+  });
+});
+
+// The corner transport used to cut its last buttons off (scrolling sideways, no scrollbar): a half-visible icon
+// that keyboard focus still landed on. Buttons that don't fit now move into a "⋯" menu, rightmost first.
+describe("overflow menu", () => {
+  /** Fake layout: every visible child is 40 px wide; the bar is `width` px. */
+  const sized = (b: TransportBar, width: number) => {
+    Object.defineProperty(b.el, "clientWidth", { configurable: true, get: () => width });
+    Object.defineProperty(b.el, "scrollWidth", { configurable: true, get: () => [...b.el.children].filter((c) => (c as HTMLElement).style.display !== "none").length * 40 });
+    b.fit();
+  };
+  const visibleTitles = (b: TransportBar) => [...b.el.querySelectorAll<HTMLButtonElement>("button")].filter((x) => x.style.display !== "none").map((x) => x.title);
+
+  test("everything fits: no ⋯ button", () => {
+    const b = bar({ viewport: fittedViewport(), items: ["play", "stop", "fit", "zoomComfort"] });
+    sized(b, 400);
+    expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "Zoom to fit (0)", "Zoom to a readable scale (1)"]);
+    expect(b.overflowed).toEqual([]);
+  });
+
+  test("too narrow: the rightmost buttons move into ⋯; play and stop stay; widening brings them back", () => {
+    const b = bar({ viewport: fittedViewport(), items: ["play", "stop", "follow", "fit", "zoomComfort"] });
+    sized(b, 160); // 4 slots: play, stop, follow, ⋯
+    expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "Follow playhead", "More"]);
+    expect(b.overflowed.map((x) => x.title)).toEqual(["Zoom to fit (0)", "Zoom to a readable scale (1)"]);
+    sized(b, 80); // play and stop are never collapsed
+    expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "More"]);
+    sized(b, 400);
+    expect(b.overflowed).toEqual([]);
+    expect(visibleTitles(b)).not.toContain("More");
+  });
+
+  test("the ⋯ menu runs the hidden buttons, shows toggle state, and lists download formats", () => {
+    const vp = fittedViewport();
+    const b = bar({ viewport: vp, items: ["play", "stop", "follow", "fit", "download"] });
+    sized(b, 120);
+    const fit = vi.spyOn(vp, "fit");
+    button(b, /^More$/).click();
+    const menu = document.querySelector(".mc-menu")!;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("button")];
+    expect(items.map((x) => x.textContent)).toEqual(["Follow playhead✓", "Zoom to fit (0)", "Download WAV", "Download MP3", "Download Opus", "Download MIDI"]);
+    expect(items[0].getAttribute("role")).toBe("menuitemcheckbox");
+    items[1].click();
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".mc-menu")).toBeNull();
   });
 });
 

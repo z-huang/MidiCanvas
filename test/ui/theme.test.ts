@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, test } from "vitest";
-import { alpha, applyThemeVars, darkTheme, DEFAULT_PALETTE, lightTheme, mix, parseColor, resolveTheme, themes, toTrackColor } from "../../src/ui/theme";
+import { alpha, applyThemeVars, darkTheme, DEFAULT_PALETTE, fontPx, LIGHT_PALETTE, lightTheme, mix, parseColor, resolveTheme, themes, toTrackColor } from "../../src/ui/theme";
+import { STYLESHEET } from "../../src/ui/styles";
 import { trackColorOf } from "../../src/ui/view";
 import type { Track } from "../../src/core/player";
 
@@ -27,8 +28,28 @@ describe("resolveTheme", () => {
     expect(darkTheme.accent).not.toBe("#f00"); // presets are not mutated
   });
 
-  test("the light preset uses the palette base color for notes", () => {
-    expect(lightTheme.palette.every((c, i) => c.light === DEFAULT_PALETTE[i].base)).toBe(true);
+  test("the light preset has its own palette: one color per track (strip = notes), same length as the dark one", () => {
+    expect(lightTheme.palette).toBe(LIGHT_PALETTE);
+    expect(LIGHT_PALETTE).toHaveLength(DEFAULT_PALETTE.length);
+    expect(LIGHT_PALETTE.every((c) => c.light === c.base)).toBe(true);
+  });
+
+  // Relative luminance (WCAG), for the contrast guards below.
+  const lum = (c: string) => {
+    const [r, g, b] = parseColor(c).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  test("light palette colors keep >= 3:1 contrast on the light lane (no washed-out tracks)", () => {
+    for (const c of LIGHT_PALETTE) expect(contrast(c.base, lightTheme.lane), c.base).toBeGreaterThanOrEqual(3);
+  });
+
+  test("the selected header stands out from the panel in both presets (dark used to be nearly invisible)", () => {
+    for (const t of [darkTheme, lightTheme]) expect(contrast(t.selected, t.panel)).toBeGreaterThanOrEqual(1.18);
   });
 });
 
@@ -45,11 +66,38 @@ describe("applyThemeVars", () => {
     expect(el.style.getPropertyValue("--mc-palette")).toBe("");
   });
 
+  test("color tokens for hover, control fill, errors and the tooltip are exposed", () => {
+    const el = document.createElement("div");
+    applyThemeVars(el, lightTheme);
+    expect(el.style.getPropertyValue("--mc-hover")).toBe(lightTheme.hover);
+    expect(el.style.getPropertyValue("--mc-control")).toBe(lightTheme.control);
+    expect(el.style.getPropertyValue("--mc-danger")).toBe(lightTheme.danger);
+    expect(el.style.getPropertyValue("--mc-tooltip")).toBe(lightTheme.tooltip);
+    expect(el.style.getPropertyValue("--mc-tooltip-text")).toBe(lightTheme.tooltipText);
+  });
+
   test("re-applying another theme replaces the values (runtime theme switch)", () => {
     const el = document.createElement("div");
     applyThemeVars(el, darkTheme);
     applyThemeVars(el, lightTheme);
     expect(el.style.getPropertyValue("--mc-background")).toBe(lightTheme.background);
+  });
+});
+
+describe("scales", () => {
+  test("fontPx: three type steps from fontSize, whole px", () => {
+    expect([fontPx(darkTheme, "sm"), fontPx(darkTheme, "md"), fontPx(darkTheme, "lg")]).toEqual([12, 13, 14]);
+    expect(fontPx(resolveTheme({ fontSize: 20 }), "sm")).toBe(18);
+  });
+
+  test("the stylesheet uses only the radius / type scale and theme colors (no ad-hoc values)", () => {
+    // radii: tokens, pills (999px / 50%) or the thin strip / pan mark; never another fixed px value
+    const radii = [...STYLESHEET.matchAll(/border-radius:([^;}]+)/g)].map((m) => m[1]);
+    for (const r of radii) expect(r, r).toMatch(/var\(--mc-radius|calc\(var\(--mc-radius|^999px$|^50%$|^[12]px$/);
+    const sizes = [...STYLESHEET.matchAll(/font-size:([^;}]+)/g)].map((m) => m[1]);
+    for (const f of sizes) expect(f, f).toMatch(/^var\(--mc-font-size/);
+    expect(STYLESHEET).not.toMatch(/rgba\(127,127,127/);
+    expect(STYLESHEET).not.toContain("#ff8a80");
   });
 });
 

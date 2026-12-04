@@ -544,7 +544,7 @@ AudioEngine.configureShared({
 | `player` | `Player` | **required** | |
 | `headerWidth` | `number` | `260` | `0` hides headers. |
 | `showHeaders` | `boolean` | `true` | `false` hides the header column but keeps `headerWidth` (and a dragged width) for when it is shown again. `MidiCanvas` drives this from `sidebar`. |
-| `laneHeight` | `number \| (track) => number` | `72` | Rows under 48 px switch to compact headers (no fader row). |
+| `laneHeight` | `number \| (track) => number` | `72` | The header adapts to the row height (`headerDensity`): ≥ 64 px full (72 on touch screens); 40–63 name over instrument with M/S, no fader / pan; 28–39 one line, name + M/S; under 28 the name only. |
 | `maxHeight` | `number` | – | Scroll the track area beyond this height. |
 | `showMixer` | `boolean` | `true` | dB fader + pan. |
 | `showMuteSolo` | `boolean` | `true` | M / S buttons. |
@@ -603,14 +603,14 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `velocityOpacity` | `boolean` | `false` | |
 | `height` | `number` | `380` | Note area height (px). |
 | `noteHeight` | `number` | auto-fit | Fixed key row height. |
-| `minNoteHeight` / `maxNoteHeight` | `number` | `5` / `18` | Bounds for auto-fit (if the range does not fit at the min, it scrolls). |
+| `minNoteHeight` / `maxNoteHeight` | `number` | `5` / `18` (48 for packed `usedPitchesOnly` rows, notes inside them at most 20 px) | Bounds for auto-fit (if the range does not fit at the min, it scrolls). |
 | `keyRange` | `"auto" \| "full" \| [lo, hi]` | `"auto"` | Auto = notes ± `keyPadding` (a fixed padding gives at least 2 octaves). |
 | `keyPadding` | `number \| "auto"` | `"auto"` | Keys above/below the notes. `"auto"` pads until rows reach `maxNoteHeight`, so a narrow range fills the height with context keys and a wide one stays tight (min 2). |
-| `usedPitchesOnly` | `boolean \| "drums"` | `false` | Only pitches that have notes get a row, packed with no gaps (drum kits use a few scattered pitches). `"drums"` = only while every shown track is a drum track. When active, `keyRange` / `keyPadding` / `keyStyle` are ignored and every row is labelled (GM drum names on drum tracks). |
+| `usedPitchesOnly` | `boolean \| "drums"` | `"drums"` | Only pitches that have notes get a row, packed with no gaps (drum kits use a few scattered pitches). `"drums"` = only while every shown track is a drum track; `false` keeps every pitch of the range. When active, `keyRange` / `keyPadding` / `keyStyle` are ignored and every row is labelled (GM drum names on drum tracks). |
 | `showKeyboard` | `boolean` | `true` | |
-| `keyboardWidth` | `number` | 64 (118 for drum names) | |
+| `keyboardWidth` | `number` | 64 (`keyStyle` "drums": fitted to the longest drum name, 72–180) | |
 | `keyLabels` | `"c" \| "all" \| "none"` | `"c"` | `"all"` on a drum track shows GM drum names. |
-| `keyStyle` | `"piano" \| "rows"` | `"piano"` (`"rows"` with `keyLabels: "all"`) | `"piano"` draws real keys: 7 equal-width white keys per octave, black keys on top. `"rows"` draws one strip per pitch row. |
+| `keyStyle` | `"piano" \| "rows" \| "drums"` | `"drums"` while every shown track is a drum track, else `"piano"` (`"rows"` with `keyLabels: "all"`) | `"piano"` draws real keys: 7 equal-width white keys per octave, black keys on top. `"rows"` draws one strip per pitch row. `"drums"` draws no keys (drums have no pitch): a list of left-aligned GM drum names on the panel color, zebra rows matching the grid; a hit tints its row and lights a bar in the track color. |
 | `middleCOctave` | `number` | `4` | 60 = C4. Use 3 for Yamaha/Ableton naming. |
 | `previewOnKeyClick` | `boolean` | `true` | Click a key to hear it (touch: on tap, so swipes still scroll). |
 | `highlightActive` | `boolean` | `true` | Glow sounding notes and keys. |
@@ -623,7 +623,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `collapsibleSidebar` | `boolean` | `true` | Dragging the edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back out while still holding the button shows it again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
 | `sidebarEdgeHandle` | `boolean` | `true` | While `sidebar` is `false`, a drag handle at the left edge drags the sidebar back out (double-click opens it). Needs `resizableSidebar`. |
 | `onSidebarToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the sidebar. |
-| `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default. Under 48 = compact (name + M/S). |
+| `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default; the header adapts to it the same way. |
 | `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
 | `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. |
 | `faderRange` | `{ min?, max?, curve? }` | `{ min: -60, max: 6, curve: 2.2 }` | Volume fader range in dB. The far left is silence (-∞); `min` is the lowest finite value. Position = ((dB − min) / (max − min))^`curve`, so `curve` > 1 gives more resolution near the top (1 = linear in dB). The player treats −120 dB and below as silence. Only affects the built-in fader; `setGainDb` accepts any value. |
@@ -730,6 +730,11 @@ x when on screen, otherwise it lands at `followAnchor`. Handy when a long song i
 When the whole timeline is already wider than that scale, it fits instead. Already at that scale, it does nothing.
 
 Default: `DEFAULT_TRANSPORT_ITEMS = ["play","stop","time","position","title","status","follow","fit","zoomComfort"]`.
+
+**Overflow.** When the bar is too narrow for its items (e.g. the arrangement corner), buttons move into a "⋯" menu,
+rightmost first; play and stop always stay. The menu runs them (toggles show a check; a collapsed `"download"` lists
+its formats). The bar re-fits on resize; `tb.fit()` forces it, `tb.overflowed` lists the moved buttons. Text items
+(`title`, `status`) shrink before any button moves.
 
 `"tempo"` shows the current BPM. `tempoSource` (settable later via `tb.tempoSource = …`) picks
 where it comes from. Default: the player's [`beatSource`](#beat-source), so the shown tempo matches the grid, bar.beat

@@ -1,6 +1,6 @@
 import type { TempoMap } from "../core/tempo";
 import type { BeatGrid } from "../core/beatgrid";
-import type { Theme } from "./theme";
+import { fontPx, type Theme } from "./theme";
 import type { Viewport } from "./viewport";
 import { formatTime } from "./canvas";
 
@@ -99,7 +99,7 @@ export function drawGrid(ctx: CanvasRenderingContext2D, grid: GridSpec, theme: T
 export function drawRuler(ctx: CanvasRenderingContext2D, grid: GridSpec, theme: Theme, width: number, height: number): void {
   ctx.fillStyle = theme.panel;
   ctx.fillRect(0, 0, width, height);
-  ctx.font = `${Math.round(theme.fontSize * 1.05)}px ${theme.font}`;
+  ctx.font = `${fontPx(theme, "lg")}px ${theme.font}`;
   ctx.textBaseline = "middle";
   for (const l of grid.lines) {
     const x = Math.round(l.x) + 0.5;

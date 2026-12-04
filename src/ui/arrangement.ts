@@ -4,9 +4,9 @@ import { firstVisibleNote } from "../core/midi";
 import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
-import { alpha, mix, type Theme, type TrackColor } from "./theme";
+import { alpha, fontPx, mix, type Theme, type TrackColor } from "./theme";
 import type { Viewport } from "./viewport";
-import { buildTrackHeader, isHeaderControl, type FaderRange, type TrackHeaderItem } from "./trackheader";
+import { buildTrackHeader, densityClass, isHeaderControl, type FaderRange, type TrackHeaderItem } from "./trackheader";
 
 /** How MIDI notes are grouped into clip boxes. */
 export type ClipMode =
@@ -87,7 +87,8 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   onHeaderToggle?: (visible: boolean) => void;
   /**
    * Row height in px, or a function per track. Default 72 (MIDI) / 72 (audio).
-   * Rows under 48 px get compact headers: the second row (instrument name, fader, pan) is hidden.
+   * Headers adapt to the row height (see `headerDensity`): ≥ 64 px full (72 on touch screens); 40–63 name over
+   * instrument with M/S, no fader / pan; 28–39 one line, name + M/S; under 28 the name only.
    */
   laneHeight?: number | ((track: Track) => number);
   /** Max height of the scrollable track area (px). Default: unlimited (grows with tracks). */
@@ -98,7 +99,7 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   showMuteSolo?: boolean;
   /**
    * Order / rows of the header parts, e.g. `[["name", "fader", "mute", "solo"], ["sub", "pan"]]`. `"name"`, `"sub"`
-   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 48 px
+   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 64 px
    * show only the first row. Ignored with `renderHeader`. Default `[["name","mute","solo"],["sub","fader","pan"]]`.
    */
   headerLayout?: TrackHeaderItem[][];
@@ -421,7 +422,7 @@ export class ArrangementView extends BaseView {
     const header = h("div", { class: "mc-header", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
     const canvas = new HiDPICanvas();
     const lane = h("div", { class: "mc-lane" }, [canvas.el]);
-    const el = h("div", { class: "mc-row" + (track.id === this.selectedId ? " mc-selected" : "") + (height < 48 ? " mc-compact" : ""), style: { height: height + "px" } }, [header, lane]);
+    const el = h("div", { class: "mc-row" + (track.id === this.selectedId ? " mc-selected" : "") + densityClass(height), style: { height: height + "px" } }, [header, lane]);
     el.dataset.trackId = track.id;
     const row: Row = { track, el, header, lane, canvas, clips: this.computeClips(track), refresh: () => {}, height };
     row.refresh = this.buildHeader(row, color);
@@ -571,13 +572,13 @@ export class ArrangementView extends BaseView {
           roundRect(ctx, cx, y, cw, hh, [r, r, 0, 0]);
           ctx.fillStyle = color.base;
           ctx.fill();
-          if (cw > 24 && clip.label && hh >= Math.round(theme.fontSize * 1.08) + 2) {
+          if (cw > 24 && clip.label && hh >= fontPx(theme, "lg") + 2) {
             ctx.save();
             ctx.beginPath();
             ctx.rect(cx, y, cw - 4, hh);
             ctx.clip();
             ctx.fillStyle = "rgba(255,255,255,0.95)";
-            ctx.font = `500 ${Math.round(theme.fontSize * 1.08)}px ${theme.font}`;
+            ctx.font = `500 ${fontPx(theme, "lg")}px ${theme.font}`;
             ctx.textBaseline = "middle";
             ctx.fillText(clip.label, Math.max(cx, 0) + 8, y + hh / 2 + 0.5);
             ctx.restore();

@@ -18,8 +18,12 @@ export interface Theme {
   lane: string;
   /** Alternate lane background (piano roll black-key rows). */
   laneAlt: string;
-  /** Selected header background. */
+  /** Selected header background, active segmented button, lit legend chip. Tinted toward `accent` so it reads at a glance. */
   selected: string;
+  /** Hover background of buttons, toggles and menu items (an overlay, use alpha). */
+  hover: string;
+  /** Resting background of filled controls: play button, faders, pan, legend chips (an overlay, use alpha). */
+  control: string;
   /** Borders / separators. */
   border: string;
   /** Primary text. */
@@ -48,11 +52,20 @@ export interface Theme {
   mute: string;
   /** Solo button "on" color. */
   solo: string;
+  /** Error text (transport status). */
+  danger: string;
+  /** Note tooltip background. */
+  tooltip: string;
+  /** Note tooltip text. */
+  tooltipText: string;
   /** Font family. */
   font: string;
-  /** Base font size in px. */
+  /** Base font size in px. Two more steps are derived from it: small (×0.9) and large (×1.08), see {@link FONT_SCALE}. */
   fontSize: number;
-  /** Corner radius for clips/buttons in px. */
+  /**
+   * Corner radius for clips/buttons in px. Two more steps are derived from it: small (×⅔, toggles, faders, swatches)
+   * and large (×2, the widget frame and popovers), exposed as `--mc-radius-sm` / `--mc-radius-lg`.
+   */
   radius: number;
   /** Clip body darkness: how much of the track color is mixed into `lane` (0-1). */
   clipTint: number;
@@ -62,7 +75,15 @@ export interface Theme {
   palette: TrackColor[];
 }
 
-/** Default palette, modelled after the reference screenshot. */
+/** Type scale: every text size is `fontSize` times one of these (canvas text rounds to whole px). */
+export const FONT_SCALE = { sm: 0.9, md: 1, lg: 1.08 } as const;
+
+/** A text size from the type scale, in whole px. */
+export function fontPx(theme: Theme, step: keyof typeof FONT_SCALE): number {
+  return Math.round(theme.fontSize * FONT_SCALE[step]);
+}
+
+/** Default (dark theme) palette, modelled after the reference screenshot. */
 export const DEFAULT_PALETTE: TrackColor[] = [
   { base: "#6f8fd0", light: "#a9c1f5" }, // blue
   { base: "#a8735a", light: "#f2b892" }, // orange
@@ -76,12 +97,31 @@ export const DEFAULT_PALETTE: TrackColor[] = [
   { base: "#5a7398", light: "#a3c4ee" }, // steel
 ];
 
+/**
+ * Light theme palette: one color per track for both strip and notes, same hue order as {@link DEFAULT_PALETTE}
+ * but cleaner and with at least 3:1 contrast against the light lane.
+ */
+export const LIGHT_PALETTE: TrackColor[] = [
+  "#3f74d6", // blue
+  "#d2622a", // orange
+  "#8457c9", // purple
+  "#3d8f41", // green
+  "#b07a08", // gold
+  "#cc3d66", // rose
+  "#15909a", // teal
+  "#83831a", // olive
+  "#ad4cbf", // magenta
+  "#4d6d9d", // steel
+].map((c) => ({ base: c, light: c }));
+
 export const darkTheme: Theme = {
   background: "#141414",
   panel: "#1c1c1c",
   lane: "#181818",
   laneAlt: "#1d1d1d",
-  selected: "#262626",
+  selected: "#2a2e37",
+  hover: "rgba(255,255,255,0.09)",
+  control: "rgba(255,255,255,0.06)",
   border: "#2a2a2a",
   text: "#e8e8e8",
   textDim: "#8a8a8a",
@@ -96,6 +136,9 @@ export const darkTheme: Theme = {
   keyActive: "#8fb0ff",
   mute: "#e0a74a",
   solo: "#6cc3ff",
+  danger: "#ff8a80",
+  tooltip: "rgba(10,10,10,0.92)",
+  tooltipText: "#eeeeee",
   font: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
   fontSize: 13,
   radius: 6,
@@ -110,7 +153,9 @@ export const lightTheme: Theme = {
   panel: "#ececea",
   lane: "#fafaf9",
   laneAlt: "#f1f1ef",
-  selected: "#e2e2df",
+  selected: "#d0d8ec",
+  hover: "rgba(0,0,0,0.07)",
+  control: "rgba(0,0,0,0.05)",
   border: "#dcdcd8",
   text: "#1d1d1d",
   textDim: "#6e6e6e",
@@ -123,8 +168,11 @@ export const lightTheme: Theme = {
   keyWhite: "#ffffff",
   keyBlack: "#2b2b2b",
   keyActive: "#3d6be0",
+  danger: "#c62828",
+  tooltip: "rgba(255,255,255,0.97)",
+  tooltipText: "#1d1d1d",
   clipTint: 0.16,
-  palette: DEFAULT_PALETTE.map((c) => ({ base: c.base, light: c.base })),
+  palette: LIGHT_PALETTE,
 };
 
 /** Built-in theme presets. */

@@ -4,8 +4,14 @@ import { GM_DRUM_NAMES, isBlackKey, noteName } from "../core/gm";
 import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, formatTime, h, roundRect } from "./canvas";
 import { drawGrid, drawRuler } from "./grid";
-import { alpha, mix, type TrackColor } from "./theme";
-import { buildTrackHeader, isHeaderControl, type FaderRange, type TrackHeaderItem } from "./trackheader";
+import { alpha, applyThemeVars, fontPx, mix, type TrackColor } from "./theme";
+
+/** Packed rows (`usedPitchesOnly`, e.g. a drum kit): row height cap, and the note height inside taller rows. */
+const PACKED_ROW_MAX = 48, PACKED_NOTE_MAX = 20;
+
+/** Text insets of the "drums" key list. */
+const DRUM_PAD_L = 10, DRUM_PAD_R = 6;
+import { buildTrackHeader, densityClass, isHeaderControl, keyButton, type FaderRange, type TrackHeaderItem } from "./trackheader";
 
 /** Minimum keys above/below the notes with keyPadding "auto". */
 const AUTO_PAD_MIN = 2;
@@ -29,7 +35,7 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   noteHeight?: number;
   /** Default 5. */
   minNoteHeight?: number;
-  /** Default 18. */
+  /** Default 18 (48 for packed `usedPitchesOnly` rows, e.g. a drum kit; their notes then stay at most 20 px tall). */
   maxNoteHeight?: number;
   /**
    * Visible pitch range. "auto" = notes ± `keyPadding` (with a fixed `keyPadding`, at least 2 octaves).
@@ -46,20 +52,23 @@ export interface PianoRollViewOptions extends BaseViewOptions {
    * Only give rows to pitches that have notes, packed together (no empty rows in between). Handy for drums,
    * which use a few scattered pitches. `"drums"` = only while every shown track is a drum track.
    * When active, `keyRange` / `keyPadding` are ignored, the keyboard is drawn as labelled rows
-   * (`keyStyle` ignored) and every row is labelled (`keyLabels: "c"` acts as `"all"`). Default false.
+   * (`keyStyle` ignored) and every row is labelled (`keyLabels: "c"` acts as `"all"`). Default "drums"
+   * (a drum kit is a set of instruments, not a scale: no empty rows for unused pitches).
    */
   usedPitchesOnly?: boolean | "drums";
   /** Show the keyboard. Default true. */
   showKeyboard?: boolean;
-  /** Keyboard width. Default 64. */
+  /** Keyboard width. Default 64; with `keyStyle` "drums", fitted to the longest drum name (72–180). */
   keyboardWidth?: number;
   /** Which keys get labels. Default "c". */
   keyLabels?: "c" | "all" | "none";
   /**
    * Keyboard drawing style. "piano" = realistic keys (7 equal-width white keys per octave with black keys on top);
-   * "rows" = one strip per pitch row. Default "piano" ("rows" when `keyLabels` is "all").
+   * "rows" = one strip per pitch row; "drums" = a list of drum names (no keys: drums have no pitch), a hit lights
+   * its row in the track color. Default "drums" while every shown track is a drum track, else "piano"
+   * ("rows" when `keyLabels` is "all").
    */
-  keyStyle?: "piano" | "rows";
+  keyStyle?: "piano" | "rows" | "drums";
   /** Octave number of middle C (60). Default 4 → C4. Use 3 for Yamaha/Ableton naming. */
   middleCOctave?: number;
   /** Click a key to hear it. Default true. */
@@ -96,7 +105,7 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   sidebarEdgeHandle?: boolean;
   /** Called when a drag of the sidebar edge hid / showed the sidebar (see {@link collapsibleSidebar}). */
   onSidebarToggle?: (visible: boolean) => void;
-  /** Height of a sidebar row (px), same default as the arrangement's `laneHeight`. Under 48 = compact (name + M/S only). Default 72. */
+  /** Height of a sidebar row (px), same default as the arrangement's `laneHeight`. The header adapts to it like the arrangement's (see `headerDensity`). Default 72. */
   sidebarRowHeight?: number;
   /** Show the dB fader + pan in sidebar rows (hidden anyway when the sidebar is under 210 px). Default true. */
   showMixer?: boolean;
@@ -104,7 +113,7 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   showMuteSolo?: boolean;
   /**
    * Order / rows of the header parts, e.g. `[["name", "fader", "mute", "solo"], ["sub", "pan"]]`. `"name"`, `"sub"`
-   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 48 px
+   * and `"spacer"` stretch, so what follows them sits at the right; parts left out are hidden. Rows under 64 px
    * show only the first row. Default `[["name","mute","solo"],["sub","fader","pan"]]`.
    */
   headerLayout?: TrackHeaderItem[][];
@@ -216,8 +225,39 @@ export class PianoRollView extends BaseView {
   private get kw() {
     if (this.opts.showKeyboard === false) return 0;
     if (this.opts.keyboardWidth !== undefined) return this.opts.keyboardWidth;
+    if (this.keyStyle === "drums" && this.labelMode !== "none") return this.drumListWidth;
     // drum names need more room
     return this.labelMode === "all" && this.allDrums ? 118 : 64;
+  }
+
+  /** Keyboard style in effect (see the `keyStyle` option). */
+  private get keyStyle(): "piano" | "rows" | "drums" {
+    const s = this.opts.keyStyle;
+    if (s === "drums" || (this.allDrums && (s === undefined || this.rows))) return "drums";
+    if (this.rows) return "rows";
+    return s ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
+  }
+
+  /** Name shown for a pitch row. */
+  private rowLabel(p: number): string {
+    const mc = this.opts.middleCOctave ?? 4;
+    return this.allDrums ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
+  }
+
+  private drumLabelFont(): string {
+    return `${Math.max(9, Math.min(fontPx(this.theme, "sm"), Math.floor(this.rowH * 0.8) || 99))}px ${this.theme.font}`;
+  }
+
+  /** Width that fits the longest drum name (the list column of `keyStyle` "drums"). */
+  private get drumListWidth(): number {
+    const ctx = this.keys?.ctx;
+    if (!ctx) return 118;
+    ctx.save();
+    ctx.font = `${fontPx(this.theme, "sm")}px ${this.theme.font}`;
+    let w = 0;
+    for (const p of this.rowPitches()) w = Math.max(w, ctx.measureText(this.rowLabel(p)).width);
+    ctx.restore();
+    return Math.min(180, Math.max(72, Math.ceil(w) + DRUM_PAD_L + DRUM_PAD_R));
   }
 
   /** Effective sidebar width (0 = hidden). */
@@ -290,6 +330,7 @@ export class PianoRollView extends BaseView {
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
     // The tooltip lives in <body> (position: fixed) so it is never clipped by the widget's overflow:hidden.
     this.tooltipEl = h("div", { class: "mc-tooltip", style: { display: "none", fontFamily: this.theme.font } });
+    applyThemeVars(this.tooltipEl, this.theme); // outside the root: carry the theme over
     document.body.append(this.tooltipEl);
     this.sbResizer = h("div", { class: "mc-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
     this.bindSidebarResizer();
@@ -521,6 +562,7 @@ export class PianoRollView extends BaseView {
   }
 
   protected rebuild(): void {
+    if (this.tooltipEl) applyThemeVars(this.tooltipEl, this.theme); // rebuild runs on setTheme
     const sel = this.opts.tracks;
     const midi = this.player.tracks.filter((t): t is MidiTrackData & Track => t.kind === "midi");
     this.shown = !sel ? midi : Array.isArray(sel) ? midi.filter((t) => sel.includes(t.id)) : midi.filter(sel);
@@ -568,7 +610,7 @@ export class PianoRollView extends BaseView {
     this.sbList.replaceChildren(
       ...tracks.map((t) => {
         const header = h("div", { class: "mc-header" });
-        const row = h("div", { class: "mc-row" + (t.id === focus ? " mc-selected" : "") + (rh < 48 ? " mc-compact" : ""), style: { height: rh + "px" }, attrs: { "data-track-id": t.id } }, [header]);
+        const row = h("div", { class: "mc-row" + (t.id === focus ? " mc-selected" : "") + densityClass(rh), style: { height: rh + "px" }, attrs: { "data-track-id": t.id } }, [header]);
         this.sbRefresh.push(buildTrackHeader(header, t, {
           player: this.player,
           color: this.colorOf(t),
@@ -595,7 +637,7 @@ export class PianoRollView extends BaseView {
     this.autoSpan = null;
     this.rows = null;
     this.rowIdx.clear();
-    const used = this.opts.usedPitchesOnly ?? false;
+    const used = this.opts.usedPitchesOnly ?? "drums";
     if (used === true || (used === "drums" && this.allDrums)) {
       const set = new Set<number>();
       for (const t of this.shown) for (const n of t.notes) set.add(n.pitch);
@@ -656,6 +698,9 @@ export class PianoRollView extends BaseView {
     const visible = show === true || (show === "auto" && this.shown.length > 1 && !this.opts.sidebar);
     this.legend.style.display = visible ? "" : "none";
     if (!visible) return;
+    // re-rendered on every mixer change: keep keyboard focus on the same chip
+    const focused = this.legend.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const refocus = focused && { id: focused.closest<HTMLElement>(".mc-chip")?.dataset.trackId, dot: focused.tagName === "I" };
     this.legend.replaceChildren(
       ...this.shown
         .slice()
@@ -677,6 +722,9 @@ export class PianoRollView extends BaseView {
               this.pickColor(t, dot, ev);
             };
           }
+          keyButton(chip, `${t.name}: mute (alt: solo)`);
+          chip.setAttribute("aria-pressed", String(m.muted));
+          if (dot.classList.contains("mc-pickable")) keyButton(dot, `Change color of ${t.name}`);
           chip.onclick = (ev) => {
             if (ev.altKey) this.player.setSolo(t.id, !m.solo);
             else this.player.setMuted(t.id, !m.muted);
@@ -684,6 +732,10 @@ export class PianoRollView extends BaseView {
           return chip;
         }),
     );
+    if (refocus?.id) {
+      const chip = [...this.legend.querySelectorAll<HTMLElement>(".mc-chip")].find((c) => c.dataset.trackId === refocus.id);
+      ((refocus.dot ? chip?.querySelector("i") : chip) as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+    }
   }
 
   protected layout(): void {
@@ -703,7 +755,9 @@ export class PianoRollView extends BaseView {
     if (!this.rows && this.autoSpan && (this.opts.keyRange ?? "auto") === "auto") this.applyAutoPadding();
     const keys = this.rowCount;
     const fit = this.bodyH / keys;
-    this.rowH = this.opts.noteHeight ?? Math.max(this.opts.minNoteHeight ?? 5, Math.min(this.opts.maxNoteHeight ?? 18, fit));
+    // packed rows (a few drum pieces) grow taller to fill more of the area; their notes keep a normal size
+    const maxH = this.opts.maxNoteHeight ?? (this.rows ? PACKED_ROW_MAX : 18);
+    this.rowH = this.opts.noteHeight ?? Math.max(this.opts.minNoteHeight ?? 5, Math.min(maxH, fit));
     if (this.opts.noteHeight === undefined && this.rowH > fit && fit >= (this.opts.minNoteHeight ?? 5)) this.rowH = fit;
     const maxScroll = Math.max(0, keys * this.rowH - this.bodyH);
     if (this.scrollY > maxScroll) this.scrollY = maxScroll;
@@ -871,7 +925,9 @@ export class PianoRollView extends BaseView {
     const t1 = activeOnly ? time : vp.xToTime(this.contentWidth);
     const notes = t.notes;
     const rowH = this.rowH;
-    const nh0 = Math.max(2, rowH - (rowH > 6 ? 2 : 1));
+    // notes fill their row, except tall packed rows: there they stay note-sized, centered
+    const cap = this.rows && this.opts.maxNoteHeight === undefined && this.opts.noteHeight === undefined ? PACKED_NOTE_MAX : Infinity;
+    const nh0 = Math.min(cap, Math.max(2, rowH - (rowH > 6 ? 2 : 1)));
     const rad = Math.min(this.opts.noteRadius ?? 2, nh0 / 2);
     const outline = this.opts.noteOutline ?? false;
     const velOp = this.opts.velocityOpacity ?? false;
@@ -911,7 +967,7 @@ export class PianoRollView extends BaseView {
         ctx.closePath();
         ctx.fill();
       } else {
-        const ww = t.isDrum ? Math.min(w, Math.max(4, rowH * 0.6)) : w - 0.5;
+        const ww = t.isDrum ? Math.min(w, Math.max(4, nh0 * 0.6)) : w - 0.5;
         roundRect(ctx, x, y, ww, nh, rad);
         ctx.fill();
         if (outline && !activeOnly && nh >= 5) {
@@ -937,10 +993,11 @@ export class PianoRollView extends BaseView {
     ctx.beginPath();
     ctx.rect(0, 0, width, height);
     ctx.clip();
-    const style = this.rows ? "rows" : this.opts.keyStyle ?? (this.opts.keyLabels === "all" ? "rows" : "piano");
-    if (style === "rows") this.drawKeyRows(ctx, width, height, active);
+    const style = this.keyStyle;
+    if (style === "drums") this.drawKeyDrums(ctx, width, height, active);
+    else if (style === "rows") this.drawKeyRows(ctx, width, height, active);
     else this.drawKeyPiano(ctx, width, height, active);
-    if (!active) this.drawKeyLabels(ctx, width, height);
+    if (!active && style !== "drums") this.drawKeyLabels(ctx, width, height);
     ctx.restore();
     if (!active) {
       ctx.fillStyle = this.theme.border;
@@ -1079,12 +1136,59 @@ export class PianoRollView extends BaseView {
     }
   }
 
+  /**
+   * "drums" style: a list of instrument names on the panel color, zebra rows matching the note grid, no keys.
+   * On the overlay a hit tints its row and lights a bar at the grid edge, so the name stays readable.
+   */
+  private drawKeyDrums(ctx: CanvasRenderingContext2D, width: number, height: number, active?: Map<number, string>) {
+    const theme = this.theme;
+    const rows = this.rowPitches();
+    if (active) {
+      for (const p of rows) {
+        const act = active.get(p);
+        if (!act) continue;
+        const y = this.pitchToY(p);
+        if (y > height || y + this.rowH < 0) continue;
+        ctx.fillStyle = alpha(act, 0.22);
+        ctx.fillRect(0, y, width - 1, this.rowH);
+        ctx.fillStyle = act;
+        ctx.fillRect(width - 4, y + 1, 3, Math.max(1, this.rowH - 2));
+      }
+      return;
+    }
+    ctx.fillStyle = theme.panel;
+    ctx.fillRect(0, 0, width, height);
+    const labels = this.labelMode !== "none" && this.rowH >= 7;
+    ctx.font = this.drumLabelFont();
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const alt = alpha(theme.text, 0.035);
+    for (let i = 0; i < rows.length; i++) {
+      const p = rows[i];
+      const y = this.pitchToY(p);
+      if (y > height || y + this.rowH < 0) continue;
+      // zebra like the note grid: alternate rows when packed, black-key rows when chromatic
+      if (this.rows ? i % 2 === 1 : isBlackKey(p)) {
+        ctx.fillStyle = alt;
+        ctx.fillRect(0, y, width, this.rowH);
+      }
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(0, Math.round(y + this.rowH) - 0.5, width, 1);
+      if (!labels) continue;
+      // chromatic rows: the GM kit pieces in full text, other pitches dimmed
+      ctx.fillStyle = this.rows || GM_DRUM_NAMES[p] ? theme.text : theme.textDim;
+      ctx.fillText(fitText(ctx, this.rowLabel(p), width - DRUM_PAD_L - DRUM_PAD_R), DRUM_PAD_L, y + this.rowH / 2 + 0.5);
+    }
+  }
+
   private drawKeyLabels(ctx: CanvasRenderingContext2D, width: number, height: number) {
     const labels = this.labelMode;
     if (labels === "none" || this.rowH < 7) return;
     const mc = this.opts.middleCOctave ?? 4;
     const blackW = this.blackKeyWidth(width);
     const drumNames = this.allDrums && labels === "all";
+    const { keyWhite, keyBlack } = this.theme;
+    const onWhite = mix(keyWhite, keyBlack, 0.85), beside = mix(keyWhite, keyBlack, 0.65), onBlack = mix(keyBlack, keyWhite, 0.85);
     ctx.font = `${Math.max(9, Math.min(13, this.rowH * 0.9))}px ${this.theme.font}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
@@ -1096,7 +1200,7 @@ export class PianoRollView extends BaseView {
       const text = drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
       const cy = y + this.rowH / 2 + 0.5;
       if (this.rows || !isBlackKey(p)) {
-        ctx.fillStyle = "#333";
+        ctx.fillStyle = onWhite;
         ctx.fillText(fitText(ctx, text, width - pad * 2), width - pad, cy);
         continue;
       }
@@ -1104,10 +1208,10 @@ export class PianoRollView extends BaseView {
       // otherwise inside the key itself (light text), never straddling both.
       const whiteRoom = width - blackW - pad * 2;
       if (whiteRoom >= Math.min(ctx.measureText(text).width, 40)) {
-        ctx.fillStyle = "#636363";
+        ctx.fillStyle = beside;
         ctx.fillText(fitText(ctx, text, whiteRoom), width - pad, cy);
       } else {
-        ctx.fillStyle = "#ddd";
+        ctx.fillStyle = onBlack;
         ctx.fillText(fitText(ctx, text, blackW - pad * 2), blackW - pad, cy);
       }
     }

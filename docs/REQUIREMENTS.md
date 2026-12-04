@@ -48,7 +48,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 ### Display
 - ✅ Arrangement: clips (none (default) / segments / single / full), mini piano roll inside clips, drum dots
 - ✅ Waveforms (mirror / bars / line), normalised, optionally symmetric (`waveform.symmetric`)
-- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, e.g. drums), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`), pedal strip (sustain / sostenuto / soft from CC64/66/67: `showPedals`)
+- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, default for drum-only rolls), drum tracks as a fitted list of kit pieces instead of a keyboard (`keyStyle: "drums"`), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`), pedal strip (sustain / sostenuto / soft from CC64/66/67: `showPedals`)
 - ✅ Note coloring by track / velocity / pitch / custom function
 - ✅ Ruler in bars (tempo & time-signature aware) or seconds
 - ✅ **Time grid on/off** (`showGrid`, `showRuler`)
@@ -57,13 +57,14 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Transport tempo display** (`"tempo"` item) from the MIDI tempo map or the given beat grid (`transport: { tempoSource: "auto" | "midi" | "beats" }`); transport in the header corner or its own row (`transport.position`)
 - ✅ **Custom track colors**: `trackColors` (array / map by id or name), `trackOverrides`, `trackColor` function, palette, in-UI color picker (popover at the click position), `setTrackColor()` at runtime
 - ✅ Zoom (⌘/ctrl + wheel), scroll, fit, playhead follow (anchor / page / center / off)
-- ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`; playback is held during a scrub and resumes on release, `Player.beginScrub/endScrub`); falling notes: two-finger scrub + pinch fall speed (`oneFingerScrub`); key audition on tap; arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner and scrolls sideways when crowded; bigger hit targets and no sticky hover on coarse pointers
+- ✅ **Phones / touch**: drag to pan (momentum), pinch to zoom, tap to seek / show a note tooltip, ruler drag scrubs (`touchGestures`; playback is held during a scrub and resumes on release, `Player.beginScrub/endScrub`); falling notes: two-finger scrub + pinch fall speed (`oneFingerScrub`); key audition on tap; arrangement header capped to a fraction of the width (`maxHeaderFraction`) with a two-line narrow header; transport leaves a too-narrow corner, and buttons that still don't fit go into a "⋯" overflow menu; bigger hit targets and no sticky hover on coarse pointers
 - ✅ **Track sidebar** in `tracks`, `pianoroll` and `tracks+pianoroll` (`sidebar`, `setSidebar` / `toggleSidebar`, `"sidebar"` transport item): arrangement header column, or a track list left of the piano roll (`PianoRollView.sidebar`); header parts rearranged with `headerLayout`
 - ✅ Dark / light theme, all tokens overridable, CSS variables
 - ✅ Keyboard shortcuts (space, Home / Enter, ←/→, +/−/0, 1 = readable zoom, M/S on the selected track); on the widget, or page-wide with `keyboardShortcuts: "document"`
 - ✅ Switching songs in place: `clear()` empties every track at once and keeps the lanes, mixer, tempo, beat grid and length; `load()` then fills in the next song
 
 ### Customisation & docs
+- ✅ **Keyboard access**: every control shows an accent focus ring (`:focus-visible`); faders and pan are ARIA sliders (←/→/↑/↓ step, shift = fine, PageUp/Down coarse, Home/End the ends); M/S report `aria-pressed`; legend chips and color strips are buttons (Enter; alt+Enter solos a chip)
 - ✅ ~90 options with defaults; custom header renderer; custom lane drawer
 - ✅ **Export / download**: `"download"` transport item (direct single format or a format menu) and `exportSong` / `player.export` → WAV, MP3, Opus (offline render, mixer applied) or the MIDI file
 - ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`

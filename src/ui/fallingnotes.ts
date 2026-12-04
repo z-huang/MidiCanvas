@@ -5,7 +5,8 @@ import { BaseView, type BaseViewOptions } from "./view";
 import { HiDPICanvas, animateLegendAdd, h, roundRect } from "./canvas";
 import { computeGrid, type GridSpec } from "./grid";
 import type { Viewport } from "./viewport";
-import { alpha, mix, type TrackColor } from "./theme";
+import { alpha, fontPx, mix, type TrackColor } from "./theme";
+import { keyButton } from "./trackheader";
 
 export interface FallingNotesViewOptions extends BaseViewOptions {
   /** Which MIDI tracks to show: ids, or a predicate. Default: all MIDI tracks. */
@@ -279,6 +280,9 @@ export class FallingNotesView extends BaseView {
     const visible = show === true || (show === "auto" && this.shown.length > 1);
     this.legend.style.display = visible ? "" : "none";
     if (!visible) return;
+    // re-rendered on every mixer change: keep keyboard focus on the same chip
+    const focused = this.legend.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const refocus = focused && { id: focused.closest<HTMLElement>(".mc-chip")?.dataset.trackId, dot: focused.tagName === "I" };
     this.legend.replaceChildren(
       ...this.shown.map((t) => {
         const c = this.colorOf(t);
@@ -297,6 +301,9 @@ export class FallingNotesView extends BaseView {
             this.pickColor(t, dot, ev);
           };
         }
+        keyButton(chip, `${t.name}: mute (alt: solo)`);
+        chip.setAttribute("aria-pressed", String(m.muted));
+        if (dot.classList.contains("mc-pickable")) keyButton(dot, `Change color of ${t.name}`);
         chip.onclick = (ev) => {
           if (ev.altKey) this.player.setSolo(t.id, !m.solo);
           else this.player.setMuted(t.id, !m.muted);
@@ -304,6 +311,10 @@ export class FallingNotesView extends BaseView {
         return chip;
       }),
     );
+    if (refocus?.id) {
+      const chip = [...this.legend.querySelectorAll<HTMLElement>(".mc-chip")].find((c) => c.dataset.trackId === refocus.id);
+      ((refocus.dot ? chip?.querySelector("i") : chip) as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+    }
   }
 
   protected layout(): void {
@@ -401,7 +412,7 @@ export class FallingNotesView extends BaseView {
         ctx.fillRect(0, Math.round(height - l.x) - 0.5, width, 1);
         if (l.label && this.opts.showRuler !== false) {
           ctx.fillStyle = theme.rulerText;
-          ctx.font = `${Math.round(theme.fontSize * 0.95)}px ${theme.font}`;
+          ctx.font = `${fontPx(theme, "sm")}px ${theme.font}`;
           ctx.textBaseline = "bottom";
           ctx.textAlign = "left";
           ctx.fillText(l.label, 4, Math.round(height - l.x) - 2);
@@ -524,7 +535,7 @@ export class FallingNotesView extends BaseView {
       ctx.font = `${Math.max(8, Math.min(12, this.whiteW * 0.55))}px ${theme.font}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillStyle = "#555";
+      ctx.fillStyle = mix(theme.keyWhite, theme.keyBlack, 0.7);
       for (let p = this.lo; p <= this.hi; p++) {
         if (p % 12 !== 0) continue;
         ctx.fillText(noteName(p, mc), this.keyX[p] + this.whiteW / 2, height - 4);

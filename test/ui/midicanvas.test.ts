@@ -41,7 +41,7 @@ async function widget(opts: MidiCanvasOptions = {}): Promise<MidiCanvas> {
   await frame();
   return mc;
 }
-const buttons = (mc: MidiCanvas) => [...(mc.transport?.el.querySelectorAll("button") ?? [])].map((b) => b.title);
+const buttons = (mc: MidiCanvas) => [...(mc.transport?.el.querySelectorAll<HTMLButtonElement>("button:not(.mc-more)") ?? [])].map((b) => b.title);
 
 describe("layouts", () => {
   test("tracks (default): arrangement only, transport in the corner", async () => {

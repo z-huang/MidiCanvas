@@ -20,7 +20,9 @@ Change it at runtime with `mc.setTheme(...)` (or `view.setTheme(...)`).
 | `panel` | Headers column, ruler, transport, legend. |
 | `lane` | Timeline background, piano-roll white-key rows. |
 | `laneAlt` | Piano-roll black-key rows. |
-| `selected` | Selected header, active segmented button. |
+| `selected` | Selected header, active segmented button, lit legend chip. The presets tint it toward `accent` so the selected track reads at a glance. |
+| `hover` | Hover background of buttons, toggles, menu items (an overlay: use alpha). |
+| `control` | Resting fill of the play button, faders, pan, legend chips (an overlay: use alpha). |
 | `border` | Separators. |
 | `text`, `textDim` | Primary / secondary text. |
 | `accent` | Active toggles (follow, loop), key click flash. |
@@ -29,11 +31,13 @@ Change it at runtime with `mc.setTheme(...)` (or `view.setTheme(...)`).
 | `rulerText` | Ruler numbers. |
 | `keyWhite`, `keyBlack`, `keyActive` | Piano keyboard. |
 | `mute`, `solo` | M / S "on" colors. |
-| `font`, `fontSize` | Typography (px). |
-| `radius` | Clip/button corner radius (px). |
+| `danger` | Error text in the transport status. |
+| `tooltip`, `tooltipText` | Note tooltip background / text. |
+| `font`, `fontSize` | Typography (px). Every text size is one of three steps: small (×0.9), `fontSize`, large (×1.08), see `FONT_SCALE` / `fontPx(theme, "sm" \| "md" \| "lg")`. |
+| `radius` | Clip/button corner radius (px). Two steps derive from it: small (×⅔: M/S, faders, swatches) and large (×2: the widget frame, popovers). |
 | `clipTint` | How much track color tints the clip body (0–1). |
 | `mutedOpacity` | Opacity for inaudible tracks' content. |
-| `palette` | `TrackColor[]` cycled across tracks. |
+| `palette` | `TrackColor[]` cycled across tracks. Dark: `DEFAULT_PALETTE` (darker strip, lighter notes). Light: `LIGHT_PALETTE` (same hue order, one color per track, ≥ 3:1 on the lane). |
 
 ## Track colors
 
@@ -58,5 +62,10 @@ so you can also restyle them with CSS:
 ```css
 #my-widget .mc-root { --mc-panel: #101418; --mc-radius: 3px; }
 ```
+
+The scale steps are derived variables: `--mc-radius-sm`, `--mc-radius-lg`, `--mc-font-size-sm`, `--mc-font-size-lg`
+(computed from `--mc-radius` / `--mc-font-size`, so overriding the base moves the whole scale).
+
+Piano-key label colors are mixed from `keyWhite` / `keyBlack`, so a custom keyboard keeps readable labels.
 
 Canvas-drawn parts (lanes, notes, ruler, keyboard) read the JS theme, so change those through `theme`.

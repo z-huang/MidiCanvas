@@ -79,6 +79,17 @@ export interface TransportOptions {
   sidebar?: { visible: () => boolean; toggle: () => void };
 }
 
+/** An entry of a transport popup menu. */
+interface MenuItem {
+  label: string;
+  /** SVG markup shown before the label. */
+  icon?: string;
+  /** Toggle state (shows a check, role menuitemcheckbox); undefined = a plain action. */
+  checked?: boolean;
+  disabled?: boolean;
+  run: () => void;
+}
+
 /** Default transport layout. */
 export const DEFAULT_TRANSPORT_ITEMS: TransportItem[] = ["play", "stop", "time", "position", "title", "status", "follow", "fit", "zoomComfort"];
 
@@ -100,6 +111,9 @@ export class TransportBar {
   private sidebarBtn?: HTMLButtonElement;
   private exporting = false;
   private closeMenu?: () => void;
+  /** "⋯" button collecting the buttons that don't fit (see {@link TransportBar.fit}). */
+  private moreBtn: HTMLButtonElement;
+  private ro?: ResizeObserver;
 
   constructor(private opts: TransportOptions) {
     const p = opts.player;
@@ -112,9 +126,12 @@ export class TransportBar {
           this.playBtn = btn(icons.play, "Play / pause (space)", () => void p.toggle(), "mc-btn-play");
           this.el.append(this.playBtn);
           break;
-        case "stop":
-          this.el.append(btn(icons.stop, "Stop", () => p.stop()));
+        case "stop": {
+          const b = btn(icons.stop, "Stop", () => p.stop());
+          b.dataset.item = "stop";
+          this.el.append(b);
           break;
+        }
         case "rewind":
           this.el.append(btn(icons.rewind, "Back to start", () => p.seek(0)));
           break;
@@ -178,6 +195,15 @@ export class TransportBar {
           break;
         }
       }
+    }
+    // Buttons that don't fit go into a "⋯" menu (rightmost first) instead of being cut off or scrolled away.
+    this.moreBtn = btn(icons.more, "More", () => this.toggleMoreMenu(), "mc-more");
+    this.moreBtn.setAttribute("aria-haspopup", "menu");
+    this.moreBtn.style.display = "none";
+    this.el.append(this.moreBtn);
+    if (typeof ResizeObserver !== "undefined") {
+      this.ro = new ResizeObserver(() => this.fit());
+      this.ro.observe(this.el);
     }
     this.subs.push(
       p.on("timeupdate", ({ time }) => this.updateTime(time)),
@@ -334,21 +360,89 @@ export class TransportBar {
     if (this.closeMenu) return this.closeMenu();
     const anchor = this.downloadBtn;
     if (!anchor || this.exporting) return;
+    this.openMenu(anchor, "Download as", this.downloadFormats.map((f) => ({
+      label: EXPORT_FORMAT_LABELS[f],
+      disabled: !this.canExport(f),
+      run: () => void this.download(f),
+    })));
+  }
+
+  /** Buttons that can move into the "⋯" menu: every button but play / stop and "⋯" itself, user elements excluded. */
+  private get collapsible(): HTMLButtonElement[] {
+    return [...this.el.children].filter(
+      (c): c is HTMLButtonElement => c instanceof HTMLButtonElement && c.classList.contains("mc-btn") && !c.classList.contains("mc-btn-play") && c !== this.moreBtn && c.dataset.item !== "stop",
+    );
+  }
+
+  /** Buttons currently moved into the "⋯" menu, in bar order. */
+  get overflowed(): HTMLButtonElement[] {
+    return this.collapsible.filter((b) => b.dataset.overflow === "1");
+  }
+
+  /**
+   * Fit the bar to its width: show every button, then while it overflows move buttons into the "⋯" menu,
+   * rightmost first. Runs on resize; call it after changing the bar's container by hand.
+   */
+  fit(): void {
+    const el = this.el;
+    const all = this.collapsible;
+    for (const b of all) {
+      b.style.display = "";
+      delete b.dataset.overflow;
+    }
+    this.moreBtn.style.display = "none";
+    const over = () => el.scrollWidth > el.clientWidth + 1;
+    if (!el.clientWidth || !over()) return;
+    this.moreBtn.style.display = "";
+    for (let i = all.length - 1; i >= 0 && over(); i--) {
+      all[i].style.display = "none";
+      all[i].dataset.overflow = "1";
+    }
+    if (!this.overflowed.length) this.moreBtn.style.display = "none";
+  }
+
+  private toggleMoreMenu(): void {
+    if (this.closeMenu) return this.closeMenu();
+    const items: MenuItem[] = [];
+    for (const b of this.overflowed) {
+      if (b === this.downloadBtn) {
+        // a collapsed download button lists its formats directly
+        for (const f of this.downloadFormats) {
+          items.push({ label: `Download ${EXPORT_FORMAT_LABELS[f]}`, icon: icons.download, disabled: !this.canExport(f) || this.exporting, run: () => void this.download(f) });
+        }
+        continue;
+      }
+      const on = b.classList.contains("mc-on");
+      items.push({ label: b.getAttribute("aria-label") ?? b.title, icon: b.innerHTML, checked: b.hasAttribute("aria-pressed") ? on : undefined, run: () => b.click() });
+    }
+    this.openMenu(this.moreBtn, "", items);
+  }
+
+  /** A popup menu below (or above) `anchor`, in <body>. */
+  private openMenu(anchor: HTMLElement, label: string, items: MenuItem[]): void {
     const menu = h("div", { class: "mc-menu", attrs: { role: "menu" } });
     // The menu lives in <body>; carry over the theme variables from where the button sits.
     const cs = getComputedStyle(anchor);
-    for (const v of ["--mc-panel", "--mc-text", "--mc-text-dim", "--mc-border", "--mc-radius", "--mc-font", "--mc-font-size", "--mc-accent"]) {
+    for (const v of ["--mc-panel", "--mc-text", "--mc-text-dim", "--mc-border", "--mc-hover", "--mc-radius", "--mc-font", "--mc-font-size", "--mc-accent"]) {
       const val = cs.getPropertyValue(v);
       if (val) menu.style.setProperty(v, val);
     }
-    menu.append(h("div", { class: "mc-menu-label" }, ["Download as"]));
-    for (const f of this.downloadFormats) {
-      const item = h("button", { class: "mc-menu-item", attrs: { type: "button", role: "menuitem" } }, [EXPORT_FORMAT_LABELS[f]]) as HTMLButtonElement;
-      item.disabled = !this.canExport(f);
+    if (label) menu.append(h("div", { class: "mc-menu-label" }, [label]));
+    for (const it of items) {
+      const role = it.checked === undefined ? "menuitem" : "menuitemcheckbox";
+      const item = h("button", { class: "mc-menu-item", attrs: { type: "button", role } }) as HTMLButtonElement;
+      if (it.icon) item.append(h("span", { class: "mc-menu-icon" }));
+      if (it.icon) (item.firstChild as HTMLElement).innerHTML = it.icon;
+      item.append(h("span", { class: "mc-menu-text", text: it.label }));
+      if (it.checked !== undefined) {
+        item.setAttribute("aria-checked", String(it.checked));
+        item.append(h("span", { class: "mc-menu-check", text: it.checked ? "✓" : "" }));
+      }
+      item.disabled = !!it.disabled;
       item.addEventListener("click", (e) => {
         e.stopPropagation();
         close();
-        void this.download(f);
+        it.run();
       });
       menu.append(item);
     }
@@ -360,6 +454,7 @@ export class TransportBar {
     menu.style.left = Math.max(pad, Math.min(r.right - mw, window.innerWidth - mw - pad)) + "px";
     menu.style.top = Math.max(pad, top) + "px";
     anchor.classList.add("mc-on");
+    anchor.setAttribute("aria-expanded", "true");
     (menu.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus();
 
     const onDown = (e: PointerEvent) => {
@@ -369,9 +464,9 @@ export class TransportBar {
       if (e.key === "Escape") { e.stopPropagation(); close(); anchor.focus(); }
       else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-        const i = items.indexOf(document.activeElement as HTMLButtonElement);
-        items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+        const els = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        const i = els.indexOf(document.activeElement as HTMLButtonElement);
+        els[(i + (e.key === "ArrowDown" ? 1 : -1) + els.length) % els.length]?.focus();
       }
     };
     const close = () => {
@@ -381,6 +476,7 @@ export class TransportBar {
       window.removeEventListener("scroll", close, true);
       menu.remove();
       anchor.classList.remove("mc-on");
+      anchor.removeAttribute("aria-expanded");
       this.closeMenu = undefined;
     };
     document.addEventListener("pointerdown", onDown, true);
@@ -400,7 +496,9 @@ export class TransportBar {
       this.titleEl.title = t;
     }
     this.followBtn?.classList.toggle("mc-on", this.opts.viewport?.follow !== "off");
+    this.followBtn?.setAttribute("aria-pressed", String(this.opts.viewport?.follow !== "off"));
     this.loopBtn?.classList.toggle("mc-on", p.loop);
+    this.loopBtn?.setAttribute("aria-pressed", String(p.loop));
     if (this.metroBtn) {
       const on = p.metronome.enabled;
       this.metroBtn.classList.toggle("mc-on", on);
@@ -419,6 +517,7 @@ export class TransportBar {
 
   destroy(): void {
     clearTimeout(this.bufferTimer);
+    this.ro?.disconnect();
     this.closeMenu?.();
     this.subs.forEach((u) => u());
     this.el.remove();

@@ -76,7 +76,7 @@ mc.load({ midi: bytes, title: "Live sample" });
 
 ```ts
 tracks: { laneHeight: 40, showMixer: false, headerWidth: 160 }
-// < 48 px hides the second header row automatically
+// headers adapt to the height: < 64 px drops fader / pan (name over instrument + M/S), < 40 px one line, < 28 px name only
 ```
 
 ### Different height per track type

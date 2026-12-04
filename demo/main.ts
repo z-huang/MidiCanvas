@@ -38,7 +38,7 @@ all.push(
     title: "Band demo",
     audio: [{ src: "./media/vocal-take.wav", name: "Vocal take", offset: BAR3 }],
     layout: "tracks+pianoroll",
-    tracks: { laneHeight: 58, maxHeight: 300 },
+    tracks: { maxHeight: 440 }, // 72 px lanes: all six tracks without scrolling
   }),
 );
 
@@ -146,7 +146,6 @@ const gridDemo = createMidiCanvas("#demo-grid", {
     items: ["play", "stop", "time", "position", "spacer", "status", "follow", "fit", "zoomComfort", "download"],
     position: "top",
   },
-  tracks: { laneHeight: 56 },
   pianoRoll: { height: 260 },
 });
 all.push(gridDemo);
@@ -325,27 +324,50 @@ for (const s of samples) {
 const theme = setupThemeSwitch(all);
 if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
 
-// Highlight the sidebar link for the section at the top of the viewport.
+// Highlight the sidebar link for the section being read.
 {
   const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
   const sections = links.map((a) => document.querySelector<HTMLElement>(a.hash)!);
   const toc = document.querySelector<HTMLElement>(".toc")!;
   let current = -2;
-  const update = () => {
-    const y = 80;
-    let idx = -1;
-    sections.forEach((s, i) => { if (s.getBoundingClientRect().top <= y) idx = i; });
-    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 2) idx = sections.length - 1;
+  // After a sidebar click, show that link until the jump settles (widgets loading above can still shift the page).
+  let pinned = -1, pinTimer = 0;
+  const show = (idx: number) => {
     if (idx === current) return;
     current = idx;
-    links.forEach((a, i) => a.classList.toggle("on", i === idx));
+    links.forEach((a, i) => {
+      a.classList.toggle("on", i === idx);
+      if (i === idx) a.setAttribute("aria-current", "location");
+      else a.removeAttribute("aria-current");
+    });
     // Keep the active link visible when the nav overflows horizontally (narrow screens).
     const a = links[idx];
     if (a && toc.scrollWidth > toc.clientWidth) {
       toc.scrollTo({ left: a.offsetLeft - toc.offsetLeft - 16, behavior: "smooth" });
     }
   };
+  const update = () => {
+    if (pinned >= 0) return show(pinned);
+    // the current section is the last one whose top has passed a line a third down the viewport (a fixed 80 px
+    // line picked the previous section whenever a heading landed just below it)
+    const line = window.innerHeight * 0.33;
+    let idx = -1;
+    sections.forEach((s, i) => { if (s.getBoundingClientRect().top <= line) idx = i; });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) idx = sections.length - 1;
+    show(idx);
+  };
+  links.forEach((a, i) => a.addEventListener("click", () => {
+    pinned = i;
+    show(i);
+    clearTimeout(pinTimer);
+    pinTimer = window.setTimeout(() => { pinned = -1; update(); }, 900);
+  }));
+  // the user scrolling by hand ends the pin right away
+  for (const ev of ["wheel", "touchstart", "keydown"]) window.addEventListener(ev, () => { if (pinned >= 0) { pinned = -1; update(); } }, { passive: true });
   window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  // widgets grow as they load: re-check when the page height changes
+  new ResizeObserver(update).observe(document.body);
   update();
 }
 
