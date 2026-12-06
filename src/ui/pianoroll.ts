@@ -207,6 +207,14 @@ export class PianoRollView extends BaseView {
   private autoSpan: [number, number] | null = null;
   /** usedPitchesOnly: the pitches that get a row, top to bottom; null = every pitch in lo..hi. */
   private rows: number[] | null = null;
+  /**
+   * Between songs (`Player.clear()` until the next load, nothing to show): the rows / keys of the last song are
+   * kept (`held`), with its drum-ness, so the roll doesn't flash a default piano range while the next one loads.
+   */
+  private held = false;
+  private heldDrums = false;
+  /** A range has been computed from notes (something to hold). */
+  private ranged = false;
   private rowIdx = new Map<number, number>();
   private hoveredId: string | null = null;
   private highlightFns = new Set<(trackId: string | null, track: MidiTrackData | null) => void>();
@@ -274,6 +282,7 @@ export class PianoRollView extends BaseView {
   }
 
   private get allDrums(): boolean {
+    if (this.held) return this.heldDrums;
     return this.shown.length > 0 && this.shown.every((t) => t.isDrum);
   }
 
@@ -638,6 +647,14 @@ export class PianoRollView extends BaseView {
   }
 
   private computeRange() {
+    const empty = !this.shown.some((t) => t.notes.length);
+    if (empty && this.player.cleared && this.ranged) {
+      this.held = true;
+      return;
+    }
+    this.held = false;
+    this.ranged = !empty;
+    if (!empty) this.heldDrums = this.allDrums;
     const kr = this.opts.keyRange ?? "auto";
     this.autoSpan = null;
     this.rows = null;

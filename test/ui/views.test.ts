@@ -444,6 +444,22 @@ describe("PianoRollView", () => {
       return ctx;
     };
 
+    // Regression: switching songs with Player.clear() (then load()) flashed a default piano range (C3–C5 padded to
+    // the height) in a drum roll while the next song loaded: the emptied lanes have no notes to pack rows from.
+    test("between songs (clear() until the next load) the kit rows stay; the next song's rows replace them", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], theme: lightTheme });
+      const names = [42, 38, 36].map((n) => GM_DRUM_NAMES[n]);
+      p.clear();
+      await frame();
+      const ctx = await redraw(v);
+      expect(ctx.texts()).toEqual(names);
+      expect(ctx.calls.some((c) => c.fillStyle === lightTheme.keyWhite || c.fillStyle === lightTheme.keyBlack)).toBe(false);
+      await p.load({ notes: [{ name: "Piano", program: 0, notes: [] }, { name: "Drums", isDrum: true, notes: [{ pitch: 49, start: 0, duration: 0.1 }] }] });
+      await frame();
+      expect((await redraw(v)).texts()).toEqual([GM_DRUM_NAMES[49]]);
+    });
+
     test("default: packed rows of the used kit pieces, no piano keys, left-aligned full names", async () => {
       const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
       const v = await pianoRoll(p, { tracks: ["midi-1"], theme: lightTheme });

@@ -34,6 +34,17 @@ describe("clear", () => {
     expect(player.tracks.find((t) => t.id === "audio-1")).toMatchObject({ subtitle: "Drums" });
   });
 
+  test("cleared: true from clear() (already while its load event runs) until the next load()", async () => {
+    const { player } = await loaded();
+    expect(player.cleared).toBe(false);
+    const seen: boolean[] = [];
+    player.on("load", () => seen.push(player.cleared));
+    player.clear();
+    expect([player.cleared, seen]).toEqual([true, [true]]);
+    await player.load({ notes: [lane(1)] });
+    expect([player.cleared, seen]).toEqual([false, [true, false]]);
+  });
+
   test("mixer, tempo, beat grid, title and length stay", async () => {
     const { player } = await loaded();
     player.setMuted("midi-1", true);

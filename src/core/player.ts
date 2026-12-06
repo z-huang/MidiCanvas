@@ -246,6 +246,14 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
    */
   beatSource: BeatSource;
   title = "";
+  /**
+   * True from {@link clear} until the next {@link load}: the tracks are emptied placeholders for the song to come.
+   * Views use it to keep their layout (e.g. the piano roll's rows) instead of falling back to an empty-song default.
+   */
+  get cleared(): boolean {
+    return this._cleared;
+  }
+  private _cleared = false;
   /** Total length (max of MIDI and audio ends and `minDuration`). */
   duration = 0;
   loop: boolean;
@@ -467,11 +475,12 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       beatGrid: g ? { beats: g.allBeats, downbeats: g.downbeats, firstBar: g.firstBar } : undefined,
       minDuration: Math.max(this.minDuration, this.duration),
       trackOverrides: Object.fromEntries(this.tracks.map((t) => [t.id, { name: t.name, color: t.color, meta: t.meta, ...this.mixer.get(t.id) }])),
-    }, song, audioList.map((a, i) => this.makeStreamTrack(a, i)), audioList, {});
+    }, song, audioList.map((a, i) => this.makeStreamTrack(a, i)), audioList, {}, true);
   }
 
   /** Replace the content with a parsed song + audio tracks (the synchronous part of {@link load} / {@link clear}). */
-  private apply(source: PlayerSource, song: MidiSong | null, audioTracks: Track[], audioList: AudioSource[], progOpts: ProgressiveAudioOptions): void {
+  private apply(source: PlayerSource, song: MidiSong | null, audioTracks: Track[], audioList: AudioSource[], progOpts: ProgressiveAudioOptions, cleared = false): void {
+    this._cleared = cleared; // before any event: views read it while handling "load"
     // play() may have been pressed while this was loading: stop the old song before replacing it
     // (else the clock kept running over the new song with nothing restarted: silence while "playing")
     this.pause();
