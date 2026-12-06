@@ -139,8 +139,13 @@ export interface PianoRollViewOptions extends BaseViewOptions {
   legendHoverDuration?: number;
   /** Fade notes of muted tracks. Default true. */
   dimInaudible?: boolean;
-  /** Drum note style. Default "bars". */
-  drumStyle?: "bars" | "diamonds";
+  /**
+   * Drum note style (a hit has no meaningful length, so none of these show the note's duration). "dots" = a round
+   * dot centered on the onset, at most 12 px across and shrinking as you zoom out so dense hi-hats stay apart;
+   * "diamonds" = a diamond centered on the onset (drum-editor style); "bars" = a short fixed-width bar starting at
+   * the onset. Default "dots".
+   */
+  drumStyle?: "dots" | "bars" | "diamonds";
   /**
    * Pedal strip below the notes: the pedal-down spans (sustain CC64, sostenuto CC66, soft CC67) of the shown
    * tracks, one row per pedal type, colored per track. `true` = every type that occurs; an array = only those
@@ -931,7 +936,11 @@ export class PianoRollView extends BaseView {
     const rad = Math.min(this.opts.noteRadius ?? 2, nh0 / 2);
     const outline = this.opts.noteOutline ?? false;
     const velOp = this.opts.velocityOpacity ?? false;
-    const diamonds = t.isDrum && this.opts.drumStyle === "diamonds";
+    const drumStyle = t.isDrum ? this.opts.drumStyle ?? "dots" : null;
+    const diamonds = drumStyle === "diamonds";
+    const dots = drumStyle === "dots";
+    // dot radius: fits the note height, at most 6 px, and shrinks with the zoom (≈ 0.04 s per radius)
+    const dotMax = Math.max(1.5, Math.min(6, vp.pxPerSecond * 0.04));
     const baseAlpha = dim ? theme.mutedOpacity : 1;
     const emph = this.emph.get(t.id) ?? this.emphTarget(t);
     for (let i = firstVisibleNote(notes, t0, t.maxNoteLength); i < notes.length; i++) {
@@ -957,7 +966,12 @@ export class PianoRollView extends BaseView {
         ctx.shadowBlur = 4;
         ctx.fillStyle = mix(color, "#ffffff", 0.55);
       } else ctx.fillStyle = color;
-      if (diamonds) {
+      if (dots) {
+        const r = Math.max(1.5, Math.min(dotMax, nh / 2));
+        ctx.beginPath();
+        ctx.arc(x, y + nh / 2, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (diamonds) {
         const s = nh / 2 + 1;
         ctx.beginPath();
         ctx.moveTo(x, y + nh / 2 - s);

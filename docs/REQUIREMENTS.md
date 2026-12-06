@@ -48,7 +48,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 ### Display
 - ✅ Arrangement: clips (none (default) / segments / single / full), mini piano roll inside clips, drum dots
 - ✅ Waveforms (mirror / bars / line), normalised, optionally symmetric (`waveform.symmetric`)
-- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, default for drum-only rolls), drum tracks as a fitted list of kit pieces instead of a keyboard (`keyStyle: "drums"`), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`), pedal strip (sustain / sostenuto / soft from CC64/66/67: `showPedals`)
+- ✅ Piano roll: auto key range (padding adapts to height: `keyPadding: "auto"`), realistic piano keyboard (`keyStyle`), C labels / GM drum names, compact rows for used pitches only (`usedPitchesOnly`, default for drum-only rolls), drum tracks as a fitted list of kit pieces instead of a keyboard (`keyStyle: "drums"`), drum hits as dots on the onset (`drumStyle`: dots (default) / diamonds / bars), active-note highlight, tooltips, legend (optional hover-to-emphasize track: `legendHoverHighlight`), pedal strip (sustain / sostenuto / soft from CC64/66/67: `showPedals`)
 - ✅ Note coloring by track / velocity / pitch / custom function
 - ✅ Ruler in bars (tempo & time-signature aware) or seconds
 - ✅ **Time grid on/off** (`showGrid`, `showRuler`)

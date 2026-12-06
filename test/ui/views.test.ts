@@ -392,6 +392,47 @@ describe("PianoRollView", () => {
   });
 
   // Drum kits aren't scales: a drum-only roll used to draw a piano (black-key stubs cutting the names, empty rows
+  // Drum hits have no meaningful length: the default draws a dot centered on the onset, sized by the zoom.
+  describe("drumStyle", () => {
+    const notesCtx = async (v: PianoRollView) => {
+      const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!);
+      ctx.reset();
+      v.relayout();
+      await frame();
+      return ctx;
+    };
+
+    test("default 'dots': one dot per drum hit, centered on the onset, melodic notes stay bars", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { viewport: new Viewport({ zoomAnimationMs: 0 }) });
+      v.viewport.setView(0, 100);
+      const ctx = await notesCtx(v);
+      const arcs = ctx.callsOf("arc");
+      expect(arcs.map((c) => c.args[0])).toEqual([0, 1, 3.5].map((t) => v.viewport.timeToX(t)));
+      expect(arcs.every((c) => (c.args[2] as number) <= 6)).toBe(true);
+      expect(ctx.callsOf("moveTo").length).toBeGreaterThanOrEqual(3); // the three piano notes (roundRect)
+    });
+
+    test("dots shrink as the view zooms out", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      const v = await pianoRoll(p, { tracks: ["midi-1"], viewport: new Viewport({ zoomAnimationMs: 0 }) }, 200);
+      v.viewport.setView(0, 300);
+      const big = (await notesCtx(v)).callsOf("arc")[0].args[2] as number;
+      v.viewport.setView(0, 1); // clamped to the fitted zoom (~30 px/s)
+      const small = (await notesCtx(v)).callsOf("arc")[0].args[2] as number;
+      expect(big).toBe(6);
+      expect(small).toBeLessThan(2);
+    });
+
+    test("'bars' and 'diamonds' draw no dots", async () => {
+      const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+      for (const drumStyle of ["bars", "diamonds"] as const) {
+        const v = await pianoRoll(p, { tracks: ["midi-1"], drumStyle });
+        expect((await notesCtx(v)).callsOf("arc")).toHaveLength(0);
+      }
+    });
+  });
+
   // for unused pitches, names truncated at a fixed 118 px). Now it's a fitted list of the kit pieces in use.
   describe("drum tracks: keyStyle 'drums'", () => {
     const keysCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!);
@@ -700,7 +741,7 @@ describe("shared viewport (regression 48c157e)", () => {
     expect(q(wide, ".mc-playhead").style.visibility).toBe("visible");
     // the drum hit at 3.5 s (x = 700) is drawn in the wide view only
     const hitAt700 = (v: PianoRollView) =>
-      fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!).callsOf("moveTo").some((c) => (c.args[0] as number) >= 699 && (c.args[0] as number) <= 703);
+      fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!).callsOf("arc").some((c) => (c.args[0] as number) >= 699 && (c.args[0] as number) <= 703);
     for (const v of [narrow, wide]) fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!).reset();
     vp.setView(0, 200 + 1e-9);
     await frame();

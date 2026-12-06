@@ -634,7 +634,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `legendHoverDim` | `number` | `0.2` | Opacity multiplier for the other tracks while one is emphasized. |
 | `legendHoverDuration` | `number` (ms) | `200` | Fade time when the emphasis changes; `0` = instant. |
 | `dimInaudible` | `boolean` | `true` | |
-| `drumStyle` | `"bars" \| "diamonds"` | `"bars"` | |
+| `drumStyle` | `"dots" \| "bars" \| "diamonds"` | `"dots"` | Drum hits ignore the note length. `"dots"`: a dot centered on the onset (≤ 12 px, shrinks as you zoom out); `"diamonds"`: a diamond centered on the onset; `"bars"`: a short fixed-width bar from the onset. |
 | `showPedals` | `boolean \| PedalType[]` | `false` | Pedal strip below the notes: pedal-down spans of the shown tracks (sustain CC64 → "Ped.", sostenuto CC66 → "Sost.", soft CC67 → "Soft"), one row per type, colored per track; the row label lights up while the pedal is held. `true` = every type that occurs; an array = only those types, in that order. Types without data get no row. The strip is added below the `height` note area. Hovering a span shows a tooltip (the `tooltip` function is for notes only). |
 | `pedalHeight` | `number` | `14` | Height of one pedal row (px). |
 | `noteRadius` | `number` | `2` | |
