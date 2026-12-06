@@ -385,6 +385,8 @@ export class ArrangementView extends BaseView {
     if (patch.headerWidth !== undefined) this.initialHeaderWidth = this.headerWidth;
     if ("maxHeight" in patch) this.body.style.maxHeight = this.opts.maxHeight ? this.opts.maxHeight + "px" : "";
     this.syncResizer();
+    // in the middle of a track change (e.g. lanes made smaller to fit one more): animate along with it
+    if (this.rowSnap || this.heightAnim) return this.animateRowChange();
     this.rebuild();
     this.relayout();
   }
@@ -653,7 +655,7 @@ export class ArrangementView extends BaseView {
   }
 
   private heightAnim: Animation | null = null;
-  /** Layout before the first of several track changes made in one task (see animateRowChange). */
+  /** Layout before the first of several track changes made before the next frame (see animateRowChange). */
   private rowSnap: { from: number; tops: Map<string, number> } | null = null;
   private bodyOverflow = "";
 
@@ -677,13 +679,15 @@ export class ArrangementView extends BaseView {
   private animateRowChange(): void {
     const ms = this.opts.trackAnimation ?? 320;
     const body = this.body;
-    // several changes in one go (e.g. a MIDI and an audio track added together) animate as one: from the state
-    // before the first of them
+    // several changes before the next frame (e.g. a MIDI and an audio track added together, then the lanes made
+    // smaller to fit them) animate as one: from the state before the first of them
     let snap = this.rowSnap;
     if (!snap) {
       // mid-animation height if one is running
-      snap = this.rowSnap = { from: body.getBoundingClientRect().height, tops: new Map(this.rows.map((r) => [r.track.id, r.el.offsetTop])) };
-      queueMicrotask(() => (this.rowSnap = null));
+      const s = (snap = this.rowSnap = { from: body.getBoundingClientRect().height, tops: new Map(this.rows.map((r) => [r.track.id, r.el.offsetTop])) });
+      const done = () => this.rowSnap === s && (this.rowSnap = null);
+      requestAnimationFrame(done);
+      setTimeout(done, 100); // no frames in a hidden tab
     }
     const { from, tops } = snap;
     this.stopHeightAnim();

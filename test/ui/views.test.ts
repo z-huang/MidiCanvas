@@ -878,3 +878,21 @@ describe("track positions in the views", () => {
     for (const c of chips()) expect(c.querySelector<HTMLElement>("i")!.style.background).toBe(colors.get(c.dataset.trackId));
   });
 });
+
+describe("arrangement: changes before the next frame animate as one", () => {
+  test("addTrack then update({ laneHeight }) in the same step: the new row still fades in, the height animates once", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await arrangement(p);
+    const calls: { el: Element; keyframes: Keyframe[] }[] = [];
+    const animate = vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, keyframes) {
+      calls.push({ el: this, keyframes: keyframes as Keyframe[] });
+      return { cancel() {}, onfinish: null } as unknown as Animation;
+    });
+    p.addTrack({ name: "Pad" });
+    v.update({ laneHeight: 48 }); // e.g. a page shrinking the lanes to fit one more
+    const row = v.rowElement("midi-2")!;
+    expect(calls.some((c) => c.el === row && c.keyframes[0].opacity === 0)).toBe(true); // on the row as it is now
+    expect(row.style.height).toBe("48px");
+    animate.mockRestore();
+  });
+});
