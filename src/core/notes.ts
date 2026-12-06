@@ -75,10 +75,13 @@ export function songFromNotes(input: NoteSongInput): MidiSong {
   return song;
 }
 
-/** Append a lane to `song` (before any audio tracks — the caller handles the player's track list). */
-export function addNoteTrack(song: MidiSong, input: NoteTrackInput): MidiTrackData {
+/**
+ * Append a lane to `song` (before any audio tracks — the caller handles the player's track list). A default channel
+ * avoids the channels of existing lanes and `reserved`.
+ */
+export function addNoteTrack(song: MidiSong, input: NoteTrackInput, reserved: Iterable<number> = []): MidiTrackData {
   const isDrum = input.isDrum ?? false;
-  const used = new Set(song.tracks.flatMap((t) => t.channels));
+  const used = new Set([...song.tracks.flatMap((t) => t.channels), ...reserved]);
   let channel = input.channel;
   if (channel === undefined) {
     if (isDrum) {
@@ -94,9 +97,11 @@ export function addNoteTrack(song: MidiSong, input: NoteTrackInput): MidiTrackDa
   const program = isDrum ? 0 : Math.max(0, Math.min(127, input.program ?? 0));
   const instrumentName = isDrum ? "Drums" : GM_PROGRAM_NAMES[program] ?? `Program ${program}`;
   const index = song.tracks.length;
+  const n = song.nextLaneId ?? index;
+  if (song.nextLaneId !== undefined) song.nextLaneId++;
   const track: MidiTrackData & { color?: NoteTrackInput["color"]; meta?: Record<string, unknown> } = {
     kind: "midi",
-    id: `midi-${index}`,
+    id: `midi-${n}`,
     index,
     name: input.name ?? instrumentName,
     smfTrackName: input.name ?? "",
@@ -161,6 +166,30 @@ export function insertNotes(song: MidiSong, track: MidiTrackData, input: NoteInp
   song.live = true;
   song.stale = true;
   return added;
+}
+
+/**
+ * Take a lane out of a song loaded from a file (`song.live` false): its channel messages (notes, controllers, program
+ * changes, pitch bend…) are deleted from the SMF tracks it came from, and `bytes` / `basicMIDI` are rewritten. Other
+ * lanes keep everything, controllers and pedals included. Removing it from `song.tracks` is up to the caller.
+ */
+export function removeLaneEvents(song: MidiSong, lane: MidiTrackData): void {
+  const mid = BasicMIDI.fromArrayBuffer(song.bytes.slice(0), song.name);
+  const offsets = mid.portChannelOffsetMap ?? [];
+  const channels = new Set(lane.channels);
+  for (const ti of lane.smfTracks) {
+    const tr = mid.tracks[ti];
+    if (!tr) continue;
+    const off = offsets[tr.port] ?? 0;
+    const keep = tr.events.filter((ev) => {
+      const status = ev.statusByte & 0xf0;
+      return status < 0x80 || status === 0xf0 || !channels.has((ev.statusByte & 0x0f) + off);
+    });
+    if (keep.length !== tr.events.length) (tr as { events: unknown }).events = keep;
+  }
+  mid.flush();
+  song.bytes = mid.writeMIDI();
+  song.basicMIDI = BasicMIDI.fromArrayBuffer(song.bytes.slice(0), song.name);
 }
 
 /** Rebuild `song.bytes` / `song.basicMIDI` from the lanes if notes were added since the last write. */

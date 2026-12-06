@@ -161,3 +161,21 @@ describe("inaudible tracks don't stall playback", () => {
     expect(chunkRequests.every((r) => r.url === A)).toBe(true);
   });
 });
+
+describe("removeTrack while loading", () => {
+  test("removing the track playback waits for resumes playback and stops its download", async () => {
+    const env = await stems();
+    server.hold(A);
+    await env.player.play();
+    await flush();
+    expect(env.player.buffering).toBe(true); // B is there, A is held
+    env.player.removeTrack("audio-0");
+    expect(env.player.buffering).toBe(false);
+    expect(env.player.tracks.map((t) => t.id)).toEqual(["audio-1"]);
+    const requests = server.requests.length;
+    server.release(A);
+    await flush();
+    await env.player.audioLoaded();
+    expect(server.requests.slice(requests).every((r) => r.url !== A)).toBe(true);
+  });
+});

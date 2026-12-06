@@ -825,3 +825,56 @@ describe("runtime theme switch and destroy", () => {
     expect(canvases.every((c) => fakeContextOf(c).calls.length === 0)).toBe(true);
   });
 });
+
+describe("removeTrack in the views", () => {
+  const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
+
+  test("arrangement: the row goes, a selection on it is cleared (onTrackSelect(null))", async () => {
+    const onTrackSelect = vi.fn();
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await arrangement(p, { onTrackSelect, selectedTrackId: "midi-1" });
+    p.removeTrack("midi-1");
+    expect([...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
+    expect(v.selectedTrack).toBeNull();
+    expect(onTrackSelect).toHaveBeenCalledWith(null);
+  });
+
+  test("piano roll: the legend chip goes; the other tracks keep their colours", async () => {
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    const chipColor = (id: string) => v.root.querySelector<HTMLElement>(`.mc-chip[data-track-id="${id}"] i`)?.style.background;
+    const before = chipColor("midi-2");
+    expect(before).toBeTruthy();
+    v.highlightTrack("midi-1");
+    p.removeTrack("midi-1");
+    expect([...v.root.querySelectorAll<HTMLElement>(".mc-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
+    expect(v.highlightedTrackId).toBeNull();
+    expect(chipColor("midi-2")).toBe(before);
+  });
+});
+
+describe("track positions in the views", () => {
+  const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
+  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId);
+
+  test("arrangement: rows follow addTrack positions and moveTrack; selection stays on its track", async () => {
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await arrangement(p, { selectedTrackId: "midi-1" });
+    p.addTrack({ name: "Lead", at: 0 });
+    expect(rowIds(v)).toEqual(["midi-3", "midi-0", "midi-1", "midi-2"]);
+    p.moveTrack("midi-2", { before: "midi-0" });
+    expect(rowIds(v)).toEqual(["midi-3", "midi-2", "midi-0", "midi-1"]);
+    expect(v.selectedTrack?.id).toBe("midi-1");
+    expect(v.rowElement("midi-1")!.classList.contains("mc-selected")).toBe(true);
+  });
+
+  test("piano roll: the legend follows the order; colours stay with their tracks", async () => {
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    const chips = () => [...v.root.querySelectorAll<HTMLElement>(".mc-chip")];
+    const colors = new Map(chips().map((c) => [c.dataset.trackId, c.querySelector<HTMLElement>("i")!.style.background]));
+    p.moveTrack("midi-2", 0);
+    expect(chips().map((c) => c.dataset.trackId)).toEqual(["midi-2", "midi-0", "midi-1"]);
+    for (const c of chips()) expect(c.querySelector<HTMLElement>("i")!.style.background).toBe(colors.get(c.dataset.trackId));
+  });
+});

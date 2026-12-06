@@ -5,7 +5,7 @@ import { AudioStream, type AudioChunk } from "./audiostream";
 import { AudioLoader, ProgressiveAudio, type AudioSegment, type ProgressiveAudioOptions } from "./audioloader";
 import { parseMidi, type MidiSong, type MidiTrackData, type Note, type ParseMidiOptions } from "./midi";
 import { GM_PROGRAM_NAMES } from "./gm";
-import { addNoteTrack, insertNotes, refreshSongBytes, songFromNotes, type NoteInput, type NoteTrackInput } from "./notes";
+import { addNoteTrack, insertNotes, refreshSongBytes, removeLaneEvents, songFromNotes, type NoteInput, type NoteTrackInput } from "./notes";
 import { TempoMap } from "./tempo";
 import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
@@ -23,6 +23,20 @@ export type BeatSource = "auto" | "midi" | "beats";
 
 /** Where a displayed tempo comes from; see {@link Player.bpmAt}. Same values as {@link BeatSource}. */
 export type TempoSource = BeatSource;
+
+/**
+ * Where a track goes among the tracks of its kind (MIDI lanes, or audio tracks; MIDI lanes always come first).
+ * Give one of the three; `before` / `after` take a track id of the same kind. Used by {@link Player.addTrack},
+ * {@link Player.addAudioTrack} and {@link Player.moveTrack}.
+ */
+export interface TrackPosition {
+  /** Index among the tracks of its kind (0 = first), clamped to the valid range. */
+  at?: number;
+  /** Id of the track to go in front of. */
+  before?: string;
+  /** Id of the track to go behind. */
+  after?: string;
+}
 
 /** Per-track mixer state. */
 export interface MixerState {
@@ -203,8 +217,12 @@ export interface PlayerEvents {
   buffering: { buffering: boolean };
   /** A progressively loaded audio track finished loading (`track.loading` is now false). */
   audioloaded: { trackId: string };
-  /** A lane was added at runtime ({@link Player.addTrack} / {@link Player.addAudioTrack}). */
-  tracks: { tracks: Track[]; added: Track };
+  /**
+   * A track was added ({@link Player.addTrack} / {@link Player.addAudioTrack}, or a lane created on first use) or
+   * removed ({@link Player.removeTrack}) or moved ({@link Player.moveTrack}) at runtime. Exactly one of `added` /
+   * `removed` / `moved` is set.
+   */
+  tracks: { tracks: Track[]; added?: Track; removed?: Track; moved?: Track };
   /** Metronome settings changed ({@link Player.setMetronome}), or its source via {@link Player.setBeatSource}. */
   metronome: { metronome: MetronomeState };
   /** Engine status relayed (soundfont loading etc.). */
@@ -259,6 +277,16 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   loop: boolean;
 
   private mixer = new Map<string, MixerState>();
+  /**
+   * Synth channels of removed MIDI lanes that no remaining lane uses: kept muted (a file song's sequencer may still
+   * play their events until it is reloaded), and not handed to new lanes while the song plays through the sequencer.
+   */
+  private retired = new Set<number>();
+  /** Number in the next runtime audio track's id (`audio-<n>`), so a removed track's id isn't reused. */
+  private nextAudioId = 0;
+  /** Palette slot per track (see {@link paletteIndex}): fixed when the track is created. */
+  private slots = new WeakMap<Track, number>();
+  private nextSlot = 0;
   private _playing = false;
   /** Paused because the OS suspended the audio context (resume when it runs again). */
   private interrupted = false;
@@ -469,17 +497,35 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       refreshSongBytes(song);
     }
     const audioList: AudioSource[] = audio.map((t) => ({ subtitle: t.subtitle, offset: t.offset }));
+    const audioTracks = audioList.map((a, i) => this.makeStreamTrack(a, i, audio[i].id));
+    // same ids (they aren't contiguous once a track was removed), same palette slots
+    if (song) {
+      song.tracks.forEach((t, i) => (t.id = midi[i].id));
+      song.nextLaneId = this.song!.nextLaneId;
+    }
+    const slots = new Map(this.tracks.map((t) => [t.id, this.paletteIndex(t)]));
+    const nextAudioId = this.nextAudioId, nextSlot = this.nextSlot;
     const g = this.beatGrid;
     this.apply({
       title: this.title,
       beatGrid: g ? { beats: g.allBeats, downbeats: g.downbeats, firstBar: g.firstBar } : undefined,
       minDuration: Math.max(this.minDuration, this.duration),
       trackOverrides: Object.fromEntries(this.tracks.map((t) => [t.id, { name: t.name, color: t.color, meta: t.meta, ...this.mixer.get(t.id) }])),
-    }, song, audioList.map((a, i) => this.makeStreamTrack(a, i)), audioList, {}, true);
+    }, song, audioTracks, audioList, {}, true, (t) => slots.get(t.id));
+    this.nextAudioId = nextAudioId;
+    this.nextSlot = nextSlot;
   }
 
   /** Replace the content with a parsed song + audio tracks (the synchronous part of {@link load} / {@link clear}). */
-  private apply(source: PlayerSource, song: MidiSong | null, audioTracks: Track[], audioList: AudioSource[], progOpts: ProgressiveAudioOptions, cleared = false): void {
+  private apply(
+    source: PlayerSource,
+    song: MidiSong | null,
+    audioTracks: Track[],
+    audioList: AudioSource[],
+    progOpts: ProgressiveAudioOptions,
+    cleared = false,
+    slotOf?: (t: Track) => number | undefined,
+  ): void {
     this._cleared = cleared; // before any event: views read it while handling "load"
     // play() may have been pressed while this was loading: stop the old song before replacing it
     // (else the clock kept running over the new song with nothing restarted: silence while "playing")
@@ -498,11 +544,16 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     if (this.beatGrid?.isEmpty) this.beatGrid = null;
     if (source.beatSource) this.beatSource = source.beatSource;
     this.tracks = [...(song?.tracks ?? []), ...audioTracks];
+    this.retired.clear();
+    this.nextAudioId = audioTracks.length;
+    this.slots = new WeakMap();
+    this.tracks.forEach((t, i) => this.slots.set(t, slotOf?.(t) ?? i));
+    this.nextSlot = this.tracks.length;
     this.minDuration = source.minDuration ?? 0;
     this.mixer.clear();
     for (const t of this.tracks) this.mixer.set(t.id, defaultMix());
     audioList.forEach((a, i) => {
-      const m = this.mixer.get(`audio-${i}`)!;
+      const m = this.mixer.get(audioTracks[i].id)!;
       if (a.gainDb !== undefined) m.gainDb = a.gainDb;
       if (a.trimDb !== undefined) m.trimDb = a.trimDb;
       if (a.muted) m.muted = true;
@@ -1113,17 +1164,22 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   }
 
   /**
-   * Add a MIDI lane at runtime (after the existing MIDI lanes, before audio tracks). Creates an empty
-   * song first if nothing is loaded. Emits `tracks`. Returns the new lane.
+   * Add a MIDI lane at runtime. It goes after the existing MIDI lanes (MIDI lanes always come before audio tracks),
+   * or where `at` / `before` / `after` say ({@link TrackPosition}; an unknown `before` / `after` id throws). Creates an
+   * empty song first if nothing is loaded. Emits `tracks`. Returns the new lane.
    */
-  addTrack(input: NoteTrackInput = {}): MidiTrackData & Track {
+  addTrack(input: NoteTrackInput & TrackPosition = {}): MidiTrackData & Track {
+    const k = this.placeIndex("midi", this.tracks.filter((t) => t.kind === "midi"), input);
     if (!this.song) {
       this.song = songFromNotes({ tracks: [], name: this.title || undefined });
       this.tempoMap = this.song.tempoMap;
     }
-    const track = addNoteTrack(this.song, { ...input, notes: undefined }) as MidiTrackData & Track;
-    const midiCount = this.tracks.filter((t) => t.kind === "midi").length;
-    this.tracks.splice(midiCount, 0, track);
+    // while a file song plays through the sequencer, a removed lane's channel still carries its events until reloaded
+    const track = addNoteTrack(this.song, { ...input, notes: undefined }, this.song.live ? [] : this.retired) as MidiTrackData & Track;
+    const lanes = this.song.tracks.slice(0, -1) as (MidiTrackData & Track)[]; // addNoteTrack appended it
+    lanes.splice(k, 0, track);
+    this.order("midi", lanes);
+    this.slots.set(track, this.nextSlot++);
     this.mixer.set(track.id, defaultMix());
     if (this._playing && this.engine.isOwner(this) && !this.engine.synth) this.ensureSynth();
     else if (this._playing && this.engine.isOwner(this) && this.engine.synth) {
@@ -1148,7 +1204,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
    * - a {@link NoteTrackInput}: matched by name (default: the GM instrument name, or "Drums"); created with
    *   its program / isDrum / channel / color if missing. Its `notes` field is ignored.
    */
-  appendNotes(track: string | NoteTrackInput, notes: NoteInput[]): Note[] {
+  appendNotes(track: string | (NoteTrackInput & TrackPosition), notes: NoteInput[]): Note[] {
     const lane = this.findOrCreateLane(track);
     const song = this.song!;
     const wasLive = song.live;
@@ -1162,11 +1218,11 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   }
 
   /** The MIDI lane `track` refers to (see {@link appendNotes}), creating it if needed. */
-  lane(track: string | NoteTrackInput): MidiTrackData & Track {
+  lane(track: string | (NoteTrackInput & TrackPosition)): MidiTrackData & Track {
     return this.findOrCreateLane(track);
   }
 
-  private findOrCreateLane(track: string | NoteTrackInput): MidiTrackData & Track {
+  private findOrCreateLane(track: string | (NoteTrackInput & TrackPosition)): MidiTrackData & Track {
     const midi = this.tracks.filter((t): t is MidiTrackData & Track => t.kind === "midi");
     if (typeof track === "string") {
       return midi.find((t) => t.id === track) ?? midi.find((t) => t.name === track) ?? this.addTrack({ name: track });
@@ -1189,12 +1245,12 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   // ---------------------------------------------------------------- streaming audio
 
-  private makeStreamTrack(a: AudioSource, index: number): AudioTrackData & Track {
+  private makeStreamTrack(a: AudioSource, index: number, id = `audio-${index}`): AudioTrackData & Track {
     const stream = new AudioStream(a.sampleRate ?? 44100, a.channels ?? 0);
     const peaks = new Peaks({ sampleRate: stream.sampleRate });
     const track = {
       kind: "audio",
-      id: `audio-${index}`,
+      id,
       index,
       name: a.name ?? `Audio ${index + 1}`,
       subtitle: a.subtitle ?? "Audio",
@@ -1213,13 +1269,18 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   }
 
   /**
-   * Add an empty streaming audio track at runtime (after all other tracks), to fill with {@link appendAudio}.
-   * Emits `tracks`. Returns the new track.
+   * Add an empty streaming audio track at runtime, to fill with {@link appendAudio}. It goes after all other tracks,
+   * or where `at` / `before` / `after` say among the audio tracks ({@link TrackPosition}; an unknown `before` /
+   * `after` id throws). Emits `tracks`. Returns the new track.
    */
-  addAudioTrack(input: Omit<AudioSource, "src"> = {}): AudioTrackData & Track {
-    const index = this.tracks.filter((t) => t.kind === "audio").length;
-    const track = this.makeStreamTrack(input, index);
-    this.tracks.push(track);
+  addAudioTrack(input: Omit<AudioSource, "src"> & TrackPosition = {}): AudioTrackData & Track {
+    const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
+    const k = this.placeIndex("audio", audio, input);
+    const n = this.nextAudioId++;
+    const track = this.makeStreamTrack({ ...input, name: input.name ?? `Audio ${n + 1}` }, k, `audio-${n}`);
+    audio.splice(k, 0, track);
+    this.order("audio", audio);
+    this.slots.set(track, this.nextSlot++);
     this.mixer.set(track.id, { ...defaultMix(), muted: !!input.muted, gainDb: input.gainDb ?? 0, trimDb: input.trimDb ?? 0 });
     if (this.engine.isOwner(this) && this.engine.context) {
       this.ensureAudioNodes();
@@ -1242,7 +1303,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
    *   channels / offset / color / gainDb / trimDb if missing.
    * See {@link AudioChunk} for the sample formats.
    */
-  appendAudio(track: string | Omit<AudioSource, "src">, chunk: AudioChunk): void {
+  appendAudio(track: string | (Omit<AudioSource, "src"> & TrackPosition), chunk: AudioChunk): void {
     const t = this.findOrCreateAudio(track);
     const stream = this.streams.get(t);
     if (!stream) throw new Error(`[midicanvas] appendAudio: "${t.id}" is not a streaming audio track`);
@@ -1256,13 +1317,166 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     this.emit("audio", { trackId: t.id, start: t.offset + startSec, end: t.offset + t.duration });
   }
 
-  private findOrCreateAudio(track: string | Omit<AudioSource, "src">): AudioTrackData & Track {
+  private findOrCreateAudio(track: string | (Omit<AudioSource, "src"> & TrackPosition)): AudioTrackData & Track {
     const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
     if (typeof track === "string") {
       return audio.find((t) => t.id === track) ?? audio.find((t) => t.name === track) ?? this.addAudioTrack({ name: track });
     }
     const name = track.name ?? "Audio";
     return audio.find((t) => t.name === name) ?? this.addAudioTrack({ ...track, name });
+  }
+
+  /**
+   * Move a track to another place among the tracks of its kind (MIDI lanes stay before audio tracks): `to` is an
+   * index among them, or a {@link TrackPosition}, counted without the moved track (`at: 0` = first). Only the order
+   * changes: playback goes on untouched, and ids, mixer state and colours stay. Views show the new order (the
+   * arrangement rows slide there, animated by `trackAnimation`). Emits `tracks` with `moved` (nothing if the track is
+   * already there). Returns the track, or null for an unknown id; an unknown `before` / `after` id throws.
+   *
+   * The MIDI export follows the new order for songs built from notes or edited at runtime; a MIDI file loaded and
+   * not otherwise changed is exported as it is.
+   */
+  moveTrack(track: string | Track, to: number | TrackPosition): Track | null {
+    const t = typeof track === "string" ? this.tracks.find((tr) => tr.id === track) : this.tracks.includes(track) ? track : undefined;
+    if (!t) return null;
+    const list = this.tracks.filter((tr) => tr.kind === t.kind);
+    const from = list.indexOf(t);
+    list.splice(from, 1);
+    const pos = typeof to === "number" ? { at: to } : to;
+    if ((pos.before ?? pos.after) === t.id) return t; // relative to itself: stays
+    const k = this.placeIndex(t.kind, list, pos);
+    if (k === from) return t;
+    list.splice(k, 0, t);
+    this.order(t.kind, list);
+    if (t.kind === "midi" && this.song?.live) this.song.stale = true;
+    this.emit("tracks", { tracks: this.tracks, moved: t });
+    return t;
+  }
+
+  /** Index in `list` (the tracks of one kind, without the one being placed) that `pos` asks for; default: the end. */
+  private placeIndex(kind: Track["kind"], list: Track[], pos: TrackPosition): number {
+    const ref = pos.before ?? pos.after;
+    if (ref !== undefined) {
+      const i = list.findIndex((t) => t.id === ref);
+      if (i < 0) throw new Error(`[midicanvas] no ${kind === "midi" ? "MIDI" : "audio"} track "${ref}" to place a track ${pos.before !== undefined ? "before" : "after"}`);
+      return pos.before !== undefined ? i : i + 1;
+    }
+    if (pos.at !== undefined && Number.isFinite(pos.at)) return Math.max(0, Math.min(list.length, Math.round(pos.at)));
+    return list.length;
+  }
+
+  /** Make `list` the order of the tracks of `kind` (song lanes too), renumbering their `index`. */
+  private order(kind: Track["kind"], list: Track[]) {
+    list.forEach((t, i) => (t.index = i));
+    if (kind === "midi" && this.song) this.song.tracks.splice(0, Infinity, ...(list as MidiTrackData[]));
+    const midi = kind === "midi" ? list : this.tracks.filter((t) => t.kind === "midi");
+    const audio = kind === "audio" ? list : this.tracks.filter((t) => t.kind === "audio");
+    this.tracks.splice(0, Infinity, ...midi, ...audio);
+  }
+
+  /**
+   * Remove a track at runtime (a MIDI lane or an audio track), by id or by the track object. Playback goes on: the
+   * other tracks keep sounding without a restart, the removed one falls silent right away (an audio track fades out
+   * over a few ms). The other tracks keep their ids, mixer state and palette colours; a removed id is never given to
+   * a new track. Views drop the track (animated, like an added one). Emits `tracks` with `removed`. Returns the
+   * removed track, or null if there is none with that id.
+   *
+   * A MIDI lane of a loaded file is taken out of the file too (export, the next play): its notes, controllers and
+   * program changes go, the other lanes keep theirs. When the lane shares a synth channel with another lane (e.g. two
+   * SMF tracks on one channel), a file song playing at that moment is reloaded at the current position, which leaves
+   * a short gap in the MIDI (audio tracks are not affected).
+   */
+  removeTrack(track: string | Track): Track | null {
+    const t = typeof track === "string" ? this.tracks.find((tr) => tr.id === track) : this.tracks.includes(track) ? track : undefined;
+    if (!t) return null;
+    this.tracks.splice(this.tracks.indexOf(t), 1);
+    this.mixer.delete(t.id);
+    if (t.kind === "midi") this.removeLane(t);
+    else this.removeAudio(t);
+    this.updateDuration();
+    this.applyMixer(); // mutes the freed channels; the loader and a pending resume forget the track
+    this.emit("tracks", { tracks: this.tracks, removed: t });
+    return t;
+  }
+
+  private removeLane(t: MidiTrackData & Track) {
+    const song = this.song!;
+    const lanes = song.tracks;
+    const i = lanes.indexOf(t);
+    if (i < 0) return;
+    song.nextLaneId ??= 1 + Math.max(lanes.length - 1, ...lanes.map((l) => Number(l.id.slice(5)) || 0));
+    lanes.splice(i, 1);
+    lanes.forEach((l, k) => (l.index = k));
+    const endOf = (l: MidiTrackData) => l.notes.reduce((e, n) => Math.max(e, n.end), 0);
+    if (t.notes.length && endOf(t) >= song.duration - 1e-6) song.duration = Math.max(0, ...lanes.map(endOf));
+    // channels no other lane plays: silence them now (notes still sounding, events still queued)
+    const freed = t.channels.filter((ch) => !lanes.some((l) => l.channels.includes(ch)));
+    for (const ch of freed) this.retired.add(ch);
+    const synth = this.engine.isOwner(this) ? this.engine.synth : null;
+    if (synth) for (const ch of freed) if (ch < synth.midiChannels.length) synth.controllerChange(ch, 120 as never, 0); // all sound off
+    if (song.live) {
+      song.stale = true;
+      return;
+    }
+    const playingFile = this._playing && !!synth && !!this.engine.sequencer;
+    removeLaneEvents(song, t);
+    // muting can't single out a lane on a shared channel: play the file without it from here
+    if (freed.length < t.channels.length && playingFile) void this.reloadSequencer();
+  }
+
+  /** Load `song.bytes` (changed while playing) into the sequencer and continue at the current position. */
+  private async reloadSequencer() {
+    const song = this.song!;
+    const bytes = song.bytes;
+    await this.engine.loadMidi(bytes);
+    const seq = this.engine.sequencer;
+    if (!seq || this.song !== song || song.live || song.bytes !== bytes || !this._playing || !this.engine.isOwner(this)) return;
+    const t = this.currentTime;
+    if (t >= song.duration) return;
+    this.applyMixer();
+    seq.playbackRate = this._rate;
+    seq.currentTime = t;
+    seq.play();
+  }
+
+  private removeAudio(t: AudioTrackData & Track) {
+    this.tracks.forEach((a) => a.kind === "audio" && a.index > t.index && a.index--);
+    const pa = this.progressive.get(t);
+    if (pa) this.loader?.remove(pa);
+    const nodes = this.audioNodes.get(t.id);
+    if (!nodes) return;
+    this.audioNodes.delete(t.id);
+    const ctx = this.engine.context;
+    const srcs = nodes.srcs;
+    nodes.srcs = [];
+    const release = () => {
+      nodes.gain.disconnect();
+      nodes.pan.disconnect();
+    };
+    if (!ctx || !srcs.length) return release();
+    // a short fade instead of a click; the nodes go once the last source has stopped
+    const end = ctx.currentTime + 0.05;
+    nodes.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+    let left = srcs.length;
+    for (const src of srcs) {
+      src.onended = () => {
+        src.disconnect();
+        if (--left === 0) release();
+      };
+      try {
+        src.stop(end);
+      } catch {
+        src.onended(new Event("ended"));
+      }
+    }
+  }
+
+  /**
+   * @internal Palette position of a track for the default colours: its position when it was created (or loaded),
+   * so the colours of the others don't change when a track is added or removed.
+   */
+  paletteIndex(track: Track): number {
+    return this.slots.get(track) ?? this.tracks.indexOf(track);
   }
 
   /** Play a just-appended chunk at its place on the timeline (or from now, if that is already past). */
@@ -1483,6 +1697,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     }
     const out = new Map<number, { muted: boolean; gain: number; pan: number }>();
     for (const [ch, s] of chState) out.set(ch, { muted: !s.audible, gain: s.gain / s.n, pan: s.pan / s.n });
+    // channels of removed lanes stay silent (until a new lane takes one over)
+    for (const ch of this.retired) if (!out.has(ch)) out.set(ch, { muted: true, gain: 1, pan: 0 });
     return out;
   }
 

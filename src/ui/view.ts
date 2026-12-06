@@ -59,7 +59,8 @@ export interface BaseViewOptions {
    */
   trackColor?: (track: Track, index: number, theme: Theme) => string | TrackColor | undefined;
   /**
-   * Static track colors: an array (by track index; MIDI lanes first, then audio) or a map keyed by
+   * Static track colors: an array (by track position when loaded, MIDI lanes first, then audio; a track added at
+   * runtime takes the next entry, and moving / removing tracks doesn't shift them) or a map keyed by
    * track id (`"midi-0"`, `"audio-1"`) or track name. Entries are CSS colors or `{ base, light }`.
    */
   trackColors?: TrackColorMap;
@@ -76,9 +77,9 @@ export interface BaseViewOptions {
   noteAnimation?: number;
   /**
    * Duration (ms) of the animation when a track is added at runtime (e.g. `player.appendNotes()` meeting a new
-   * instrument). Arrangement: the track area grows smoothly to its new height and the new row fades in.
-   * Piano roll / falling notes: the new legend chip fades in and the legend height eases if it wraps.
-   * 0 = instant. Default 320.
+   * instrument) or removed ({@link Player.removeTrack}). Arrangement: the track area eases to its new height and
+   * a new row fades in. Piano roll / falling notes: a new legend chip fades in and the legend height eases if it
+   * wraps. 0 = instant. Default 320.
    */
   trackAnimation?: number;
   /** Don't wrap in a themed `.mc-root` (used when embedding in a composite). */
@@ -96,11 +97,19 @@ export type TrackColorMap = (string | TrackColor | null | undefined)[] | Record<
  * Resolve a track's colors. Precedence: `trackColor()` function → `track.color`
  * (overrides / `setTrackColor`) → `trackColors` (id, then name, then index) → theme palette.
  */
-export function trackColorOf(track: Track, index: number, theme: Theme, fn?: BaseViewOptions["trackColor"], colors?: TrackColorMap): TrackColor {
+export function trackColorOf(
+  track: Track,
+  index: number,
+  theme: Theme,
+  fn?: BaseViewOptions["trackColor"],
+  colors?: TrackColorMap,
+  /** Position in the palette and in a `trackColors` array: the track's position when loaded / created. Default `index`. */
+  paletteIndex = index,
+): TrackColor {
   let fromMap: string | TrackColor | null | undefined;
-  if (Array.isArray(colors)) fromMap = colors[index];
+  if (Array.isArray(colors)) fromMap = colors[paletteIndex];
   else if (colors) fromMap = colors[track.id] ?? colors[track.name];
-  const c = fn?.(track, index, theme) ?? track.color ?? fromMap ?? theme.palette[index % theme.palette.length];
+  const c = fn?.(track, index, theme) ?? track.color ?? fromMap ?? theme.palette[paletteIndex % theme.palette.length];
   return toTrackColor(c, theme);
 }
 
@@ -142,7 +151,12 @@ export abstract class BaseView {
       this.player.on("trackchange", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
       this.player.on("grid", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
       this.player.on("timeupdate", ({ time }) => this.onTime(time)),
-      this.player.on("tracks", ({ added }) => { this.onTrackAdded(added); this.syncDuration(); }),
+      this.player.on("tracks", ({ added, removed, moved }) => {
+        if (added) this.onTrackAdded(added);
+        if (removed) this.onTrackRemoved(removed);
+        if (moved) this.onTrackMoved(moved);
+        this.syncDuration();
+      }),
       this.player.on("notes", ({ trackId, notes }) => { this.onNotes(trackId, notes); this.syncDuration(); }),
       this.player.on("audio", (ev) => { this.onAudio(ev.trackId, ev); this.syncDuration(); }),
     );
@@ -166,7 +180,8 @@ export abstract class BaseView {
   }
 
   protected colorOf(track: Track): TrackColor {
-    return trackColorOf(track, this.player.tracks.indexOf(track), this.theme, this.opts.trackColor, this.opts.trackColors);
+    const p = this.player;
+    return trackColorOf(track, p.tracks.indexOf(track), this.theme, this.opts.trackColor, this.opts.trackColors, p.paletteIndex(track));
   }
 
   protected onLoad(): void {
@@ -192,6 +207,18 @@ export abstract class BaseView {
 
   /** A lane was added at runtime. Default: rebuild. */
   protected onTrackAdded(_track: Track): void {
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** A track was removed at runtime ({@link Player.removeTrack}). Default: rebuild. */
+  protected onTrackRemoved(_track: Track): void {
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** A track was moved at runtime ({@link Player.moveTrack}). Default: rebuild. */
+  protected onTrackMoved(_track: Track): void {
     this.rebuild();
     this.relayout();
   }

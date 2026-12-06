@@ -912,6 +912,14 @@ export class PianoRollView extends BaseView {
     animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320);
   }
 
+  protected onTrackRemoved(track: Track): void {
+    const from = this.legend.style.display === "none" ? 0 : this.legend.getBoundingClientRect().height;
+    if (this.hoveredId === track.id) this.highlightTrack(null);
+    if (this.topId === track.id) this.topId = null;
+    super.onTrackRemoved(track);
+    animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320); // eases the legend's height
+  }
+
   protected onNotes(trackId: string, notes: Note[]): void {
     // Grow the key range when a streamed note falls outside it (fixed ranges stay as they are).
     // Compact rows: a new pitch needs its own row.

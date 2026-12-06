@@ -443,6 +443,23 @@ export class AudioLoader {
     }
   }
 
+  /** Stop loading `src` (its track was removed): its requests are aborted and it no longer counts for {@link done}. */
+  remove(src: ProgressiveAudio): void {
+    const i = this.sources.indexOf(src);
+    if (i < 0) return;
+    this.sources.splice(i, 1);
+    this.served.delete(src);
+    this.audible.delete(src);
+    src.listener = null;
+    for (const c of src.chunks) c.ctrl?.abort();
+    if (this.done) {
+      const w = this.waiters;
+      this.waiters = [];
+      w.forEach((r) => r());
+    }
+    this.pump();
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const s of this.sources) for (const c of s.chunks) c.ctrl?.abort();

@@ -656,18 +656,40 @@ export class ArrangementView extends BaseView {
   private bodyOverflow = "";
 
   protected onTrackAdded(_track: Track): void {
+    this.animateRowChange();
+  }
+
+  protected onTrackRemoved(track: Track): void {
+    if (track.id === this.selectedId) this.select(null);
+    this.animateRowChange();
+  }
+
+  protected onTrackMoved(_track: Track): void {
+    this.animateRowChange();
+  }
+
+  /**
+   * Rebuild after a track was added / removed / moved: new rows fade in, rows that changed place slide there, the
+   * body eases to its new height.
+   */
+  private animateRowChange(): void {
     const ms = this.opts.trackAnimation ?? 320;
     const body = this.body;
     const from = body.getBoundingClientRect().height; // mid-animation height if one is running
-    const before = new Set(this.rows.map((r) => r.track.id));
+    const tops = new Map(this.rows.map((r) => [r.track.id, r.el.offsetTop]));
     this.stopHeightAnim();
     this.rebuild();
     this.relayout();
     if (ms <= 0 || typeof body.animate !== "function") return;
     const easing = "cubic-bezier(.2,.75,.25,1)";
     for (const r of this.rows) {
-      if (before.has(r.track.id)) continue;
-      r.el.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: ms, easing, fill: "backwards" });
+      const top = tops.get(r.track.id);
+      if (top === undefined) {
+        r.el.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: ms, easing, fill: "backwards" });
+        continue;
+      }
+      const dy = top - r.el.offsetTop;
+      if (Math.abs(dy) >= 0.5) r.el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: ms, easing });
     }
     const to = body.getBoundingClientRect().height;
     if (Math.abs(to - from) < 0.5) return;

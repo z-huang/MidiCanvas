@@ -139,7 +139,7 @@ export interface MidiCanvasOptions extends PlayerSource {
   keyboardShortcuts?: boolean | "document";
   /** Pop-in duration (ms) for appended notes. 0 = off. Default 450. */
   noteAnimation?: number;
-  /** Animation (ms) when a track is added at runtime. 0 = off. Default 320. */
+  /** Animation (ms) when a track is added or removed at runtime. 0 = off. Default 320. */
   trackAnimation?: number;
   /** Loop playback. Default false. */
   loop?: boolean;

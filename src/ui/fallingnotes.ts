@@ -225,6 +225,12 @@ export class FallingNotesView extends BaseView {
     animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320);
   }
 
+  protected onTrackRemoved(track: Track): void {
+    const from = this.legend.style.display === "none" ? 0 : this.legend.getBoundingClientRect().height;
+    super.onTrackRemoved(track);
+    animateLegendAdd(this.legend, track.id, from, this.opts.trackAnimation ?? 320); // eases the legend's height
+  }
+
   protected onNotes(trackId: string, notes: Note[]): void {
     const t = this.shown.find((tr) => tr.id === trackId);
     if (t && !t.isDrum && (this.opts.keyRange ?? "auto") === "auto" && notes.some((n) => n.pitch < this.lo || n.pitch > this.hi)) {

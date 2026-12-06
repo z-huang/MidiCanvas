@@ -49,7 +49,8 @@ docs/                   REQUIREMENTS.md (feature/status tracking: update it when
 
 ## Conventions
 
-- Track ids: `midi-<laneIndex>`, `audio-<index>`. `player.tracks` = MIDI lanes then audio tracks.
+- Track ids: `midi-<n>`, `audio-<n>`, fixed when the track is created (`n` = its index then) and never reused, so after
+  `removeTrack` they are not contiguous: look tracks up by id, not by index. `player.tracks` = MIDI lanes then audio tracks.
 - Time is **seconds** everywhere in the UI; ticks only inside `TempoMap`/`Note.startTick`.
 - Views draw to canvases in CSS pixels; `viewport.timeToX(t)` maps time → x within the content area.
 - Static drawing happens in `draw()` (on viewport/mixer/theme changes); per-frame things (playhead,

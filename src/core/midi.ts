@@ -59,9 +59,12 @@ export interface ParseMidiOptions {
 /** A display lane built from MIDI data. */
 export interface MidiTrackData {
   kind: "midi";
-  /** Stable id, e.g. `"midi-0"`. */
+  /**
+   * Stable id, e.g. `"midi-0"`: assigned when the lane is created (`midi-<its index then>`) and kept for the lane's
+   * life. After {@link Player.removeTrack} ids are no longer contiguous, and a removed id is never reused.
+   */
   id: string;
-  /** Lane index in display order (0-based, among MIDI lanes). */
+  /** Lane index in display order (0-based, among MIDI lanes). Renumbered when a lane is removed. */
   index: number;
   name: string;
   /** Raw SMF track name ("" if none). */
@@ -112,6 +115,8 @@ export interface MidiSong {
   hasTempo?: boolean;
   /** @internal `bytes` / `basicMIDI` are out of date (rebuilt on export). */
   stale?: boolean;
+  /** @internal Number in the next new lane's id (`midi-<n>`); set once a lane was removed, so ids aren't reused. */
+  nextLaneId?: number;
 }
 
 const ENC = new TextDecoder("latin1");

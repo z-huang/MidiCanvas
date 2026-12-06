@@ -26,7 +26,7 @@ export { injectStyles, STYLESHEET } from "./ui/styles";
 export { HiDPICanvas, roundRect, formatTime } from "./ui/canvas";
 
 // Headless core
-export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource, type BeatSource } from "./core/player";
+export { Player, type PlayerOptions, type PlayerSource, type PlayerEvents, type AudioSource, type AudioTrackData, type Track, type MixerState, type TempoSource, type BeatSource, type TrackPosition } from "./core/player";
 export { TimeSync, syncTime, type SyncTarget } from "./core/sync";
 export { exportSong, renderMix, encodeWav, downloadBlob, exportFileName, EXPORT_FORMATS, EXPORT_FORMAT_LABELS, type ExportFormat, type ExportOptions } from "./core/export";
 export { AudioEngine, DEFAULT_SOUNDFONT_URL, type EngineOptions, type EngineStatus, type SoundFontProgress } from "./core/engine";

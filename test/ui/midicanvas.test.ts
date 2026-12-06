@@ -457,3 +457,13 @@ describe("destroy", () => {
     expect(again.arrangement!.rowElement("midi-0")).toBeDefined();
   });
 });
+
+describe("removeTrack", () => {
+  test("tracks+pianoroll: removing the selected track selects the first remaining one and the roll follows", async () => {
+    const mc = await widget({ layout: "tracks+pianoroll" });
+    expect(mc.arrangement!.selectedTrack?.id).toBe("midi-0");
+    mc.player.removeTrack("midi-0");
+    expect(mc.arrangement!.selectedTrack?.id).toBe("midi-1");
+    expect(mc.pianoRoll!.focusTrackId).toBe("midi-1");
+  });
+});

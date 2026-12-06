@@ -63,7 +63,7 @@ Layout and behaviour:
 | `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
 | `zoomAnimationMs` | `number` | `250` | **Ignored by `falling` and with `viewport`.** Duration of the animated zoom of the zoom / fit / readable-zoom buttons and the + / − / 0 / 1 shortcuts (wheel and pinch stay immediate). `0` = jump. |
 | `comfortPxPerSecond` | `number` | `80` | **Ignored by `falling` and with `viewport`.** Zoom of the `"zoomComfort"` button / `1` shortcut: a readable scale for long songs (see `Viewport.zoomComfort`). |
-| `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track index, or map by id / name). See [Track colors](#track-colors). |
+| `trackColors` | `(string \| TrackColor)[] \| Record<idOrName, string \| TrackColor>` | – | Static track colors (array by track position at load, or map by id / name). See [Track colors](#track-colors). |
 | `trackColor` | `(track, index, theme) => string \| TrackColor \| undefined` | palette | Per-track color function (highest precedence). |
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
@@ -122,7 +122,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
 | `viewport`, `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | ✅ | ✅ | ✅ | – |
-| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
+| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`, `removeTrack`, `moveTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
@@ -232,10 +232,12 @@ player.on("timeupdate", ({ time }) => …);
 | `isAudible(id)` | After mute/solo resolution. |
 | `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
 | `export(format, options?) → Promise<Blob>` | `"wav" \| "mp3" \| "opus" \| "midi"`; see [Export](#export). |
-| `addTrack(input?: NoteTrackInput) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Emits `tracks`. |
+| `addTrack(input?: NoteTrackInput & TrackPosition) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Goes after the other MIDI lanes, or where `at` / `before` / `after` say (see [Track positions](#track-positions)). Emits `tracks`. |
 | `appendNotes(track, notes: NoteInput[]) → Note[]` | Add notes at runtime (e.g. streamed from a model). Heard right away if playback is there; views animate them in. Emits `notes`. `track` is a track id, a lane name, or a `NoteTrackInput` (matched by name, default GM instrument name / "Drums"); **a missing lane is created on first use** (emits `tracks`), so instruments needn't be declared up front. |
 | `lane(track) → MidiTrackData` | Resolve / create a lane the same way without adding notes. |
-| `addAudioTrack(input?) → AudioTrackData` | Add an empty streaming audio track at runtime (after all tracks). `input` is an `AudioSource` without `src` (`name`, `sampleRate` default 44100, `channels`, `offset`, `color`, `gainDb`, `trimDb`, `muted`). Emits `tracks`. |
+| `addAudioTrack(input?) → AudioTrackData` | Add an empty streaming audio track at runtime (after all tracks, or where `at` / `before` / `after` say among the audio tracks; see [Track positions](#track-positions)). `input` is an `AudioSource` without `src` (`name`, `sampleRate` default 44100, `channels`, `offset`, `color`, `gainDb`, `trimDb`, `muted`). Emits `tracks`. |
+| `moveTrack(track: string \| Track, to: number \| TrackPosition) → Track \| null` | Reorder a track among the tracks of its kind, without touching playback (no restart; ids, mixer state and colours stay). `to`: index among them, or a `TrackPosition`, counted without the moved track. Views follow (arrangement rows slide, `trackAnimation`). Emits `tracks` with `moved` (nothing if it's already there). `null` for an unknown id. See [Track positions](#track-positions). |
+| `removeTrack(track: string \| Track) → Track \| null` | Remove a MIDI lane or an audio track at runtime, by id or object, **without reloading and without interrupting playback**: the other tracks sound on with no restart, the removed one falls silent at once (audio fades out over a few ms; a progressive download stops). The rest keep their ids, mixer state and palette colours; ids are not renumbered and a removed id is never reused (so ids are no longer contiguous: `midi-0`, `midi-2`). Views drop the track (animated by `trackAnimation`); a selected arrangement row is deselected. A lane of a loaded MIDI file is also taken out of the file (export, next play), keeping the other lanes' controllers and pedals; if it shares a synth channel with another lane while the file plays, the MIDI is reloaded at the current position (a short MIDI-only gap). Emits `tracks` with `removed`. Returns the removed track, or `null` for an unknown id. |
 | `appendAudio(track, chunk: AudioChunk)` | Append PCM to a streaming audio track (e.g. audio a model generates). Chunks are laid end to end from the track's `offset`; heard as soon as playback reaches them (a chunk arriving after playback passed its start plays from the current position); the waveform and clip grow. Emits `audio`. `track` is a track id, a track name, or an `AudioSource` without `src` (matched by name, default "Audio"); **a missing track is created on first use**. `chunk`: `Float32Array` (-1…1) or `Int16Array` (16-bit PCM) for mono, an array of them per channel (`[left, right]`), or an `AudioBuffer` at the track's sample rate. |
 | `noteAge(note) → ms` | Time since a note was appended (`Infinity` for loaded notes); for custom animations. |
 | `destroy()` | |
@@ -258,7 +260,7 @@ player.on("timeupdate", ({ time }) => …);
 | `audio` (progressive) | same payload: a chunk of a progressively loaded track arrived; `refresh: true` when nothing new arrived and the audio was only re-laid out (positions corrected, or consolidated when the track finished) |
 | `buffering` | `{ buffering }` (playback waits for / resumes after missing audio at the playhead) |
 | `audioloaded` | `{ trackId }` (a progressively loaded track is complete; `track.loading` is now false) |
-| `tracks` | `{ tracks, added }` (track added at runtime) |
+| `tracks` | `{ tracks, added }` (track added at runtime), `{ tracks, removed }` (`removeTrack`) or `{ tracks, moved }` (`moveTrack`) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `soundfont` | `{ loaded, total, done }` (soundfont download progress in bytes, relayed from the engine; `total` is `null` without a Content-Length) |
 | `error` | `{ error }` |
@@ -696,7 +698,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `gridSubdivision` | `4` | Max grid lines per beat (density adapts to zoom). |
 | `showGrid` | `true` | Draw the time grid. |
 | `gridDetail` | `"sub"` | `"bar" \| "beat" \| "sub"`: finest level drawn. |
-| `trackColors` | – | Static colors: array by index or map by id / name. |
+| `trackColors` | – | Static colors: array by position at load (see [Track colors](#track-colors)) or map by id / name. |
 | `colorPicker` | `true` | Clickable color strip (arrangement) / legend dot (piano roll). Opens an in-page popover at the click; `"native"` for the browser picker. |
 | `showRuler` | `true` | Show the time ruler (toggle at runtime with `update({ showRuler })`). |
 | `rulerHeight` | `34` | Ignored by `FallingNotesView` (no ruler row). |
@@ -708,7 +710,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `showPlayhead` | `true` | Ignored by `FallingNotesView` (the keyboard edge is the playhead). |
 | `trackColor` | palette | |
 | `noteAnimation` | `450` | Pop-in duration (ms) for notes added with `appendNotes`. 0 = off. |
-| `trackAnimation` | `320` | Animation (ms) when a track is added at runtime: arrangement height eases and the new row fades in; piano roll / falling: the new legend chip fades in. 0 = instant. |
+| `trackAnimation` | `320` | Animation (ms) when a track is added or removed at runtime: arrangement height eases (a new row fades in); piano roll / falling: a new legend chip fades in and the legend height eases. 0 = instant. |
 | `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
 | `injectCSS` | `true` | `false` = ship your own CSS (see `STYLESHEET`). |
 | `className` | – | |
@@ -836,14 +838,33 @@ Behaviour:
 
 `BeatGrid` class: `lines(t0, t1, pxPerSecond, subdivision)`, `positionAt(t)`, `barStart(t)`, `barEnd(t)`, `spacingAt(t, "bar" | "beat")`, `bpmAt(t)`, `downbeats`, `beats`, `allBeats`, `hasBars`, `isEmpty`.
 
+## Track positions
+
+MIDI lanes always come before audio tracks; within each kind the order is yours. `TrackPosition` places a track
+among the tracks of its kind: `{ at: index }` (clamped), `{ before: id }` or `{ after: id }` (an id of the same kind;
+an unknown one throws). Changing the order never touches playback, ids, mixer state or colours; `index` is renumbered.
+
+```ts
+player.addTrack({ name: "Pad", program: 88, at: 0 });       // first MIDI lane
+player.addTrack({ name: "Lead", before: "midi-2" });
+player.addAudioTrack({ name: "Vox", after: "audio-0" });
+player.appendNotes({ name: "Bells", program: 14, at: 1 }, notes); // a lane created on first use, too
+player.moveTrack("midi-3", 0);                                // or { before } / { after } / { at }
+```
+
+The MIDI export follows the order for songs built from notes or edited at runtime; a loaded MIDI file that wasn't
+otherwise changed is exported as it is.
+
 ## Track colors
 
 Resolution order, first match wins:
 
 1. `trackColor(track, index, theme)` function, if it returns a value.
 2. `track.color`: set by `trackOverrides`, `AudioSource.color`, `setTrackColor()` or the UI color picker.
-3. `trackColors`: map key = track id, then track name; or array index (MIDI lanes first, then audio).
-4. `theme.palette[index % length]`.
+3. `trackColors`: map key = track id, then track name; or array index = the track's position when loaded (MIDI lanes first, then audio; tracks added at runtime take the next entries).
+4. `theme.palette[slot % length]`, `slot` counted the same way.
+
+Array and palette colours are fixed when a track is loaded or created: adding, moving or removing other tracks doesn't change them.
 
 Every color is a CSS string or `{ base, light }` (`base` = clip header / strip, `light` = notes / waveform).
 A string is expanded automatically (lighter variant on dark themes).
