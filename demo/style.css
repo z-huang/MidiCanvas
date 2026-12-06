@@ -286,3 +286,7 @@ kbd { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 
   .side .toc { flex-basis: 100%; order: 2; }
   .side-tools { margin-left: auto; }
 }
+
+/* 11 — compare runs: the run checkboxes, each with its lane colour */
+.run-list { display: flex; gap: 6px 16px; flex-wrap: wrap; flex: 1; }
+.run-opt i { width: 10px; height: 10px; border-radius: 3px; flex: none; }

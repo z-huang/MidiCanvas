@@ -70,7 +70,7 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 - ✅ **Export / download**: `"download"` transport item (direct single format or a format menu) and `exportSong` / `player.export` → WAV, MP3, Opus (offline render, mixer applied) or the MIDI file
 - ✅ Headless `Player`; composable `ArrangementView` / `PianoRollView` / `TransportBar` with a shared `Viewport`
 - ✅ docs: README, API.md, CUSTOMIZATION.md (recipes), THEMING.md, AGENTS.md, this file
-- ✅ Demo page showing every layout + results grid + time-locked generated / ground-truth pair; separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)
+- ✅ Demo page showing every layout + results grid + time-locked generated / ground-truth pair + compare runs (tracks added / removed / reordered while playing); separate options playground page (demo/playground.html) (live controls for ~50 options, generated code, drag-and-drop files)
 
 ## Change log
 
@@ -103,3 +103,4 @@ experiment results (model-generated MIDI) takes no UI work. Others should be abl
 | 2026-12-03 | Mouse / pen drag on the piano-roll note grid and the arrangement lanes scrubs the playhead, like the ruler (it seeked once on press and ignored the drag); a plain click only seeks; touch unchanged (drag pans) |
 | 2026-12-06 | `player.removeTrack(id)`: remove a MIDI lane or audio track at runtime without reloading or interrupting playback (ids stay stable and aren't reused; palette colours no longer shift when tracks are added / removed; `tracks` event carries `added` or `removed`) |
 | 2026-12-06 | Track positions: `addTrack` / `addAudioTrack` (and lanes created by `appendNotes` / `appendAudio`) take `at` / `before` / `after` (`TrackPosition`); `moveTrack(id, to)` reorders within a kind without touching playback (`tracks` event with `moved`; arrangement rows slide); `trackColors` arrays map by the position at load, like the palette |
+| 2026-12-06 | `addAudioTrack({ src })`: an audio file added at runtime shows at once and loads in the background (progressive for http(s) URLs by default, `progressiveAudio` per track), joining playback without making it wait; several track changes in one step animate as one in the arrangement; "Compare runs" demo section |

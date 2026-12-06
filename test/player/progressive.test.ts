@@ -1,8 +1,8 @@
 // Progressive audio loading from the Player's side: buffering while audio at the playhead is missing, resuming once
 // it arrives, and muted / un-soloed tracks not stalling playback. Files are real WAVs served in byte ranges by a fake
 // fetch (the loader and the WAV chunk decoder are the real ones).
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { advance, FakeServer, flush, installAudioGlobals, wavBytes } from "../support/fake-audio";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { advance, audioBuffer, FakeServer, flush, installAudioGlobals, wavBytes } from "../support/fake-audio";
 import { record, setup } from "./helpers";
 
 const A = "http://test/a.wav";
@@ -177,5 +177,92 @@ describe("removeTrack while loading", () => {
     await flush();
     await env.player.audioLoaded();
     expect(server.requests.slice(requests).every((r) => r.url !== A)).toBe(true);
+  });
+});
+
+describe("addAudioTrack({ src }) at runtime", () => {
+  /** One stem, playing (A only; B is added at runtime). */
+  async function playingA() {
+    const env = setup();
+    await env.player.load({ audio: [A] });
+    await env.player.play();
+    await flush();
+    expect(env.player.buffering).toBe(false);
+    return env;
+  }
+
+  test("the track is there at once; its audio arrives in chunks, joins playback and never makes it wait", async () => {
+    const env = await playingA();
+    await advance(1);
+    server.hold(B);
+    const ev = record(env.player, "tracks", "buffering", "audioloaded", "pause");
+    const t = env.player.addAudioTrack({ src: B, name: "Late stem", at: 0 });
+    // at once: in the list (first, as asked), loading, no length yet; playback goes on
+    expect(env.player.tracks.map((x) => x.name)).toEqual(["Late stem", "a"]);
+    expect(ev.map((e) => e.event)).toEqual(["tracks"]);
+    expect(t.loading).toBe(true);
+    expect(t.duration).toBe(0);
+    await advance(1);
+    expect(env.player.buffering).toBe(false); // waiting for B's probe doesn't stall playback
+    expect(env.player.currentTime).toBeCloseTo(2, 1);
+    const played = env.ctx.played.length;
+    server.release(B);
+    await flush();
+    await env.player.audioLoaded();
+    await flush();
+    expect(t.duration).toBe(12);
+    expect(t.loading).toBe(false);
+    expect(ev.map((e) => e.event)).toEqual(["tracks", "audioloaded"]);
+    // B's pieces were scheduled into the running playback (A's sources weren't restarted)
+    const added = env.ctx.played.slice(played);
+    expect(added.length).toBeGreaterThan(0);
+    expect(env.ctx.played.slice(0, played).every((s) => !s.stopped)).toBe(true);
+  });
+
+  test("removed while loading: nothing more is fetched for it", async () => {
+    const env = await playingA();
+    server.hold(B);
+    const t = env.player.addAudioTrack({ src: B });
+    env.player.removeTrack(t.id);
+    const ev = record(env.player, "audio", "audioloaded", "error");
+    server.release(B);
+    await flush();
+    await env.player.audioLoaded();
+    expect(ev).toEqual([]);
+    expect(server.requests.filter((r) => r.url === B)).toHaveLength(1); // the probe only
+  });
+
+  test("progressive by default, whatever the last load() said; progressiveAudio: false decodes it whole", async () => {
+    const env = setup();
+    await env.player.load({ audio: [{ src: audioBuffer(1) }], progressiveAudio: false });
+    server.hold(B);
+    const t = env.player.addAudioTrack({ src: B });
+    await flush();
+    // the probe: a range request for the header only
+    expect(server.requests.filter((r) => r.url === B).map((r) => r.range.startsWith("0-"))).toEqual([true]);
+    server.release(B);
+    await env.player.audioLoaded();
+    expect(t.duration).toBe(12);
+    // whole: one plain download, decoded
+    const decoded = audioBuffer(3);
+    const decode = vi.fn(async () => decoded);
+    vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = decode; });
+    try {
+      const w = env.player.addAudioTrack({ src: A, name: "Whole", progressiveAudio: false });
+      await env.player.audioLoaded();
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect([w.duration, w.loading]).toEqual([3, false]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  test("an AudioBuffer is ready at once and sounds from the current position", async () => {
+    const env = await playingA();
+    await advance(1.5);
+    const played = env.ctx.played.length;
+    const t = env.player.addAudioTrack({ src: audioBuffer(4), name: "Take", offset: 1 });
+    expect(t.loading).toBe(false);
+    expect(t.duration).toBe(4);
+    const src = env.ctx.played.slice(played)[0];
+    expect(src.started!.offset).toBeCloseTo(0.5, 2);
   });
 });

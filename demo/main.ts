@@ -3,6 +3,7 @@ import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
 import { setupEngine, setupThemeSwitch } from "./shared";
 import { installThrottle, type ThrottledRequest } from "./throttle";
+import { setupRuns } from "./runs";
 
 const engine = setupEngine();
 const all: MidiCanvas[] = [];
@@ -319,6 +320,9 @@ for (const s of samples) {
     if (my === run) await mc.play();
   };
 }
+
+// 11 — compare runs: ticking / unticking a run adds / removes its lane while playing (demo/runs.ts)
+all.push(setupRuns(document.getElementById("demo-runs")!, document.getElementById("runs-list")!, document.getElementById("runs-rotate") as HTMLButtonElement));
 
 // Theme switch (the choice is shared with the playground page).
 const theme = setupThemeSwitch(all);

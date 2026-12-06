@@ -23,6 +23,7 @@
         <a href="#results">8 · Results grid</a>
         <a href="#compare">9 · A/B compare</a>
         <a href="#progressive">10 · Progressive loading</a>
+        <a href="#runs">11 · Compare runs</a>
         <span class="toc-sep" aria-hidden="true"></span>
         <a href="#how-to">How to use</a>
         <a href="./playground.html" class="toc-out">Playground →</a>
@@ -283,6 +284,29 @@ mc.player.on("buffering", ({ buffering }) => …); // e.g. your own spinner
 await mc.play();           // same as the play button: with preload "metadata", downloading starts here;
                            // playback begins once ~2 s of every stem is in
 await mc.player.audioLoaded(); // everything downloaded (export already waits for this)</code></pre></details>
+      </section>
+
+      <section id="runs">
+        <div class="sec-head">
+          <h2><span class="num">11</span> Compare runs: add / remove tracks while playing</h2>
+          <p>One song, a drum lane per model run. Tick a run to add its lane, untick it to remove it, without reloading: playback goes on, the other lanes keep their mix and colours, and the rows grow in, collapse and slide into place. New lanes keep the list's order.</p>
+        </div>
+        <div class="controls">
+          <div class="run-list" id="runs-list"></div>
+          <button class="pg-btn" id="runs-rotate" title="player.moveTrack(): the last drum lane goes to the top">Rotate order</button>
+        </div>
+        <div class="demo" id="demo-runs"></div>
+        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#runs", { notes: [keys, bass, groundTruth, ours], bpm: 100, layout: "tracks", loop: true });
+const p = mc.player;
+
+// tick: add the run's lane, in front of the next ticked run's lane (else last)
+p.addTrack({ name: run.name, isDrum: true, color: run.color, notes: run.notes, before: nextLaneId });
+// untick: remove it
+p.removeTrack(p.tracks.find((t) =&gt; t.name === run.name).id);
+// reorder
+p.moveTrack(lastId, { before: firstId });   // or moveTrack(id, 0), { at }, { after }
+
+// none of these reload or interrupt playback; the views animate (trackAnimation, default 320 ms)</code></pre></details>
       </section>
 
       <section id="how-to">

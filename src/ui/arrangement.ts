@@ -653,6 +653,8 @@ export class ArrangementView extends BaseView {
   }
 
   private heightAnim: Animation | null = null;
+  /** Layout before the first of several track changes made in one task (see animateRowChange). */
+  private rowSnap: { from: number; tops: Map<string, number> } | null = null;
   private bodyOverflow = "";
 
   protected onTrackAdded(_track: Track): void {
@@ -675,8 +677,15 @@ export class ArrangementView extends BaseView {
   private animateRowChange(): void {
     const ms = this.opts.trackAnimation ?? 320;
     const body = this.body;
-    const from = body.getBoundingClientRect().height; // mid-animation height if one is running
-    const tops = new Map(this.rows.map((r) => [r.track.id, r.el.offsetTop]));
+    // several changes in one go (e.g. a MIDI and an audio track added together) animate as one: from the state
+    // before the first of them
+    let snap = this.rowSnap;
+    if (!snap) {
+      // mid-animation height if one is running
+      snap = this.rowSnap = { from: body.getBoundingClientRect().height, tops: new Map(this.rows.map((r) => [r.track.id, r.el.offsetTop])) };
+      queueMicrotask(() => (this.rowSnap = null));
+    }
+    const { from, tops } = snap;
     this.stopHeightAnim();
     this.rebuild();
     this.relayout();

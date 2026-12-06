@@ -307,6 +307,12 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private streams = new WeakMap<Track, AudioStream>();
   private progressive = new WeakMap<Track, ProgressiveAudio>();
   private loader: AudioLoader | null = null;
+  /** Progressive options of the last load(), for audio tracks added from a source at runtime. */
+  private progOpts: boolean | ProgressiveAudioOptions = true;
+  /** Tracks added from a source at runtime ({@link addAudioTrack}): they join playback as they load, never stall it. */
+  private joining = new WeakSet<Track>();
+  /** Audio tracks added from a source at runtime that are still being fetched / decoded whole. */
+  private pendingAudio = new Set<Promise<unknown>>();
   /** Segments of progressive tracks scheduled in the current run. */
   private scheduledSegs = new WeakSet<AudioSegment>();
   private _buffering = false;
@@ -378,7 +384,9 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
 
   /** Resolves once every progressively loaded audio track has finished loading (or failed). */
   audioLoaded(): Promise<void> {
-    return this.loader?.whenDone() ?? Promise.resolve();
+    const pending = [...this.pendingAudio];
+    const loaded = this.loader?.whenDone() ?? Promise.resolve();
+    return pending.length ? Promise.allSettled(pending).then(() => this.audioLoaded()) : loaded;
   }
 
   /** Bytes of progressively loaded audio downloaded so far, over all tracks (`total` null while unknown). */
@@ -469,6 +477,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         }),
       );
       if (token !== this.loadToken) return;
+      this.progOpts = prog;
       this.apply(source, song, audioTracks, audioList, progOpts);
     } catch (error) {
       this.emit("error", { error });
@@ -817,7 +826,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private audioReadyAt(t: number, ahead: number): boolean {
     for (const tr of this.tracks) {
       const pa = this.progressive.get(tr);
-      if (!pa || pa.complete || tr.kind !== "audio" || !this.isAudible(tr.id)) continue;
+      if (!pa || pa.complete || tr.kind !== "audio" || !this.isAudible(tr.id) || this.joining.has(tr)) continue;
       if (pa.format && t + ahead < tr.offset) continue;
       if (!pa.readyAt(t - tr.offset, ahead)) return false;
     }
@@ -850,8 +859,13 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const tracks = this.tracks.filter((t): t is AudioTrackData & Track => this.progressive.has(t));
     if (!tracks.length) return;
     const loader = (this.loader = new AudioLoader(() => this.currentTime, options));
-    for (const t of tracks) {
-      const pa = this.progressive.get(t)!;
+    for (const t of tracks) this.attachProgressive(loader, t, this.progressive.get(t)!);
+    loader.pump();
+  }
+
+  /** Hand a progressive track to the loader: its pieces are scheduled / shown as they arrive. */
+  private attachProgressive(loader: AudioLoader, t: AudioTrackData & Track, pa: ProgressiveAudio) {
+    {
       pa.listener = {
         segment: (seg) => {
           if (this.loader !== loader) return;
@@ -887,7 +901,6 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       };
       loader.add(pa, () => this.isAudible(t.id)); // muted tracks load after the audible ones
     }
-    loader.pump();
   }
 
   /** Play a loaded piece of a progressive track at its place on the timeline (the rest of it, if already begun). */
@@ -937,6 +950,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         for (const seg of pa.segments) this.scheduleSegment(tr, seg);
         continue;
       }
+      if (tr.duration <= 0) continue; // nothing there yet (empty stream, a source still loading)
       const nodes = this.audioNodes.get(tr.id)!;
       const local = t - tr.offset;
       if (local >= tr.duration) continue;
@@ -1269,14 +1283,23 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   }
 
   /**
-   * Add an empty streaming audio track at runtime, to fill with {@link appendAudio}. It goes after all other tracks,
-   * or where `at` / `before` / `after` say among the audio tracks ({@link TrackPosition}; an unknown `before` /
-   * `after` id throws). Emits `tracks`. Returns the new track.
+   * Add an audio track at runtime. It goes after all other tracks, or where `at` / `before` / `after` say among the
+   * audio tracks ({@link TrackPosition}; an unknown `before` / `after` id throws). Emits `tracks`. Returns the new track.
+   *
+   * - With `src` (URL / bytes / File / AudioBuffer): the track is there at once (`loading: true`, empty waveform) and
+   *   its audio loads in the background: an http(s) URL progressively, in byte-range chunks starting at the playhead,
+   *   like {@link PlayerSource.progressiveAudio} (`progressiveAudio` here: options, or `false` to download and decode
+   *   it whole; default true, with the chunk options of the last `load()` if it gave any), the waveform filling in as
+   *   they arrive (`audio` events, then `audioloaded`); bytes / File / blob: URLs are decoded whole. Its length is known once the file header is read. While
+   *   playing, it joins as its audio arrives and never makes playback wait (`buffering`). A failed load emits `error`
+   *   and leaves an empty track.
+   * - Without `src`: an empty streaming track, to fill with {@link appendAudio}.
    */
-  addAudioTrack(input: Omit<AudioSource, "src"> & TrackPosition = {}): AudioTrackData & Track {
+  addAudioTrack(input: AudioSource & TrackPosition & { progressiveAudio?: boolean | ProgressiveAudioOptions } = {}): AudioTrackData & Track {
     const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
     const k = this.placeIndex("audio", audio, input);
     const n = this.nextAudioId++;
+    if (input.src !== undefined) return this.addSourceTrack(input as AudioSource & { src: BinarySource | AudioBuffer }, audio, k, `audio-${n}`, `Audio ${n + 1}`, input.progressiveAudio);
     const track = this.makeStreamTrack({ ...input, name: input.name ?? `Audio ${n + 1}` }, k, `audio-${n}`);
     audio.splice(k, 0, track);
     this.order("audio", audio);
@@ -1287,6 +1310,92 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.applyMixer();
     }
     this.emit("tracks", { tracks: this.tracks, added: track });
+    return track;
+  }
+
+  /** {@link addAudioTrack} with a `src`: the track at once, its audio in the background. */
+  private addSourceTrack(
+    a: AudioSource & { src: BinarySource | AudioBuffer },
+    audio: (AudioTrackData & Track)[],
+    k: number,
+    id: string,
+    fallbackName: string,
+    progressive: boolean | ProgressiveAudioOptions = typeof this.progOpts === "object" ? this.progOpts : true,
+  ): AudioTrackData & Track {
+    const src = a.src;
+    let buffer: AudioBuffer | null = src instanceof AudioBuffer ? src : null;
+    let pa: ProgressiveAudio | null = null;
+    const track = {
+      kind: "audio",
+      id,
+      index: k,
+      name: a.name ?? (src instanceof AudioBuffer ? "" : sourceName(src)) ?? fallbackName,
+      subtitle: a.subtitle ?? "Audio",
+      get buffer() {
+        // nothing loaded yet (or the load failed): one sample of silence
+        return pa ? pa.buffer() : (buffer ?? new AudioBuffer({ length: 1, sampleRate: 44100 }));
+      },
+      peaks: buffer ? new Peaks(buffer) : new Peaks({ sampleRate: 44100 }),
+      offset: a.offset ?? 0,
+      duration: buffer?.duration ?? 0,
+      loading: !buffer,
+      color: a.color,
+      meta: a.meta,
+    } as AudioTrackData & Track;
+    if (!track.name) track.name = fallbackName;
+    audio.splice(k, 0, track);
+    this.order("audio", audio);
+    this.slots.set(track, this.nextSlot++);
+    this.mixer.set(track.id, { ...defaultMix(), muted: !!a.muted, gainDb: a.gainDb ?? 0, trimDb: a.trimDb ?? 0 });
+    this.joining.add(track);
+    if (this.engine.isOwner(this) && this.engine.context) {
+      this.ensureAudioNodes();
+      this.applyMixer();
+    }
+    this.updateDuration();
+    this.emit("tracks", { tracks: this.tracks, added: track });
+    if (buffer) {
+      // already decoded: like a loaded track (sounds from the current position when playing)
+      if (this._playing && this.engine.isOwner(this) && this.engine.context) this.scheduleSegment(track, { start: 0, buffer } as AudioSegment);
+      return track;
+    }
+    const alive = () => this.tracks.includes(track);
+    const url = progressive !== false ? httpUrl(src) : null;
+    const opts = typeof progressive === "object" ? progressive : {};
+    const job = (async () => {
+      if (url) {
+        const p = await ProgressiveAudio.open(url, opts);
+        if (!alive()) return;
+        p.offset = track.offset;
+        pa = p;
+        this.progressive.set(track, p);
+        track.peaks = p.peaks;
+        track.duration = p.duration;
+        this.updateDuration();
+        this.emit("audio", { trackId: track.id, start: track.offset, end: track.offset + track.duration, refresh: true });
+        // a loader of its own if none is running: it starts downloading now (whatever the last load()'s preload)
+        const loader = (this.loader ??= new AudioLoader(() => this.currentTime, { ...opts, preload: "auto" }));
+        this.attachProgressive(loader, track, p);
+        loader.pump();
+        return;
+      }
+      const decoded = await decodeAudio(await loadBinary(src as BinarySource));
+      if (!alive()) return;
+      buffer = decoded;
+      track.peaks = new Peaks(decoded);
+      track.duration = decoded.duration;
+      track.loading = false;
+      this.updateDuration();
+      if (this._playing && this.engine.isOwner(this) && this.engine.context) this.scheduleSegment(track, { start: 0, buffer: decoded } as AudioSegment);
+      this.emit("audio", { trackId: track.id, start: track.offset, end: track.offset + track.duration });
+      this.emit("audioloaded", { trackId: track.id });
+    })().catch((error) => {
+      if (!alive()) return;
+      track.loading = false;
+      this.emit("error", { error });
+    });
+    this.pendingAudio.add(job);
+    void job.finally(() => this.pendingAudio.delete(job));
     return track;
   }
 
