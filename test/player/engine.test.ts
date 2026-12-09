@@ -49,6 +49,23 @@ describe("initAudio", () => {
   });
 });
 
+describe("init without AudioWorklet", () => {
+  test("insecure HTTP: rejects with a readable error and an error status, not a TypeError on addModule", async () => {
+    const ctx = new FakeAudioContext();
+    expect((ctx as unknown as AudioContext).audioWorklet).toBeUndefined();
+    const engine = new AudioEngine({ ignoreSilentSwitch: false, audioContext: ctx as unknown as AudioContext, workletUrl: "w.js" });
+    const statuses: { status: string; message?: string }[] = [];
+    engine.on("status", (s) => statuses.push(s));
+    vi.stubGlobal("isSecureContext", false);
+    try {
+      await expect(engine.init()).rejects.toThrow(/needs HTTPS or localhost/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(statuses.at(-1)).toMatchObject({ status: "error", message: expect.stringMatching(/needs HTTPS or localhost/) });
+  });
+});
+
 describe("ownership", () => {
   test("acquire tells the previous owner to stop; release / isOwner", () => {
     const { engine } = createTestEngine();

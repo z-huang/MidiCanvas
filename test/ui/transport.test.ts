@@ -253,6 +253,16 @@ describe("status", () => {
     emit(player, "status", { status: "ready" });
     expect(status.textContent).toBe("");
   });
+
+  test("an engine error status shows as an error, without the [midicanvas] prefix", () => {
+    const b = bar({ items: ["status"] });
+    const status = b.el.querySelector(".mc-status")!;
+    emit(player, "status", { status: "error", message: "[midicanvas] MIDI playback needs HTTPS or localhost" });
+    expect(status.textContent).toBe("MIDI playback needs HTTPS or localhost");
+    expect(status.classList.contains("mc-error")).toBe(true);
+    emit(player, "error", { error: new Error("[midicanvas] MIDI playback needs HTTPS or localhost") });
+    expect(status.textContent).toBe("MIDI playback needs HTTPS or localhost");
+  });
 });
 
 describe("download item (d1fccf1)", () => {

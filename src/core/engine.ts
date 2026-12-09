@@ -211,6 +211,16 @@ export class AudioEngine extends Emitter<EngineEvents> {
     this.setStatus("loading", "Starting audio…");
     await this.initAudio();
     const ctx = this.context!;
+    // AudioWorklet exists only in secure contexts (HTTPS or localhost): over plain HTTP to an IP or hostname it is
+    // undefined, which would otherwise surface as "Cannot read properties of undefined (reading 'addModule')".
+    if (!ctx.audioWorklet) {
+      const insecure = typeof isSecureContext !== "undefined" && !isSecureContext;
+      throw new Error(
+        insecure
+          ? "[midicanvas] MIDI playback needs HTTPS or localhost: this page is served over insecure HTTP, so the browser disables AudioWorklet"
+          : "[midicanvas] MIDI playback needs AudioWorklet, which this browser does not provide",
+      );
+    }
     const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
     const sfPromise = this.prefetchSoundFont();
     await ctx.audioWorklet.addModule(url);

@@ -216,6 +216,8 @@ export class TransportBar {
       p.on("notes", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("audio", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("status", ({ status, message }) => {
+        // an engine failure (e.g. no AudioWorklet over insecure HTTP) is shown as an error until the next status
+        if (status === "error") return this.setStatus((message ?? "Audio failed to start").replace(/^\[midicanvas\] /, ""), true);
         this.engineMessage = status === "loading" ? message ?? "Loading…" : "";
         this.showEngineStatus();
       }),
@@ -224,7 +226,7 @@ export class TransportBar {
         this.showEngineStatus();
         this.showBuffering(buffering);
       }),
-      p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error), true)),
+      p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midicanvas\] /, ""), true)),
     );
     this.refresh();
     this.showEngineStatus();
