@@ -4,6 +4,8 @@ Realtime in-browser MIDI → audio (via [SpessaSynth](https://github.com/spessas
 DAW-style views: **multi-track arrangement**, **piano roll**, and **audio waveforms**. Built for showing
 model-generated MIDI (experiment results, demo pages, papers) without spending time on UI.
 
+![The "tracks" layout: five MIDI tracks and two audio tracks with waveforms, per-track mute/solo/volume/pan](docs/images/tracks.png)
+
 ```ts
 import { createMidiCanvas } from "midicanvas";
 
