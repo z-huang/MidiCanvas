@@ -1,6 +1,7 @@
 import { Sequencer, WorkletSynthesizer, type SynthConfig } from "spessasynth_lib";
 import { Emitter } from "./emitter";
 import { loadBinary, type BinarySource, type LoadProgress } from "./audio";
+import { LevelTap } from "./meter";
 
 /** Default General MIDI soundfont (GeneralUser GS by S. Christian Collins, via the SpessaSynth repo). */
 export const DEFAULT_SOUNDFONT_URL =
@@ -224,7 +225,13 @@ export class AudioEngine extends Emitter<EngineEvents> {
     const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
     const sfPromise = this.prefetchSoundFont();
     await ctx.audioWorklet.addModule(url);
-    const synth = new WorkletSynthesizer(ctx, this.options.synthConfig);
+    // keep the worklet node: MIDI channel levels arrive on its port (see channelLevel)
+    const cfg = this.options.synthConfig;
+    const make = cfg?.audioNodeCreators?.worklet ?? ((c, name, o) => new AudioWorkletNode(c, name, o));
+    const synth = new WorkletSynthesizer(ctx, {
+      ...cfg,
+      audioNodeCreators: { ...cfg?.audioNodeCreators, worklet: (c, name, o) => (this.workletNode = make(c, name, o)) },
+    });
     synth.connect(this.output!);
     this.setStatus("loading", "Loading soundfont…");
     const sf = await sfPromise;
@@ -335,8 +342,65 @@ export class AudioEngine extends Emitter<EngineEvents> {
     return ctx.currentTime;
   }
 
+  private masterTap: LevelTap | null = null;
+  private workletNode: AudioWorkletNode | null = null;
+  /** Latest per-channel peaks from the worklet ([L0, R0, L1, R1, ...]) and when they arrived (Date ms). */
+  private channelPeaks: Float32Array | null = null;
+  private channelPeaksAt = 0;
+  private meterOn = false;
+
+  /**
+   * Whether {@link channelLevel} can measure synth channels: the bundled worklet measures them, a custom
+   * `workletUrl` (unpatched SpessaSynth) doesn't.
+   */
+  get canMeterChannels(): boolean {
+    return !this.options.workletUrl;
+  }
+
+  /**
+   * Sample peak (linear) of a synth channel's output, `[left, right]`, over the last ~20 ms: its dry signal after
+   * the channel's gain and pan (no reverb / chorus). `[0, 0]` before the synthesizer exists, and for a moment
+   * after the first call, which turns measuring on in the worklet.
+   */
+  channelLevel(channel: number): number[] {
+    const node = this.workletNode;
+    if (!node || !this.synth || !this.canMeterChannels) return [0, 0];
+    if (!this.meterOn) {
+      this.meterOn = true;
+      node.port.addEventListener("message", (e: MessageEvent) => {
+        if (!Array.isArray(e.data)) return;
+        for (const m of e.data) {
+          if (m?.type !== "midicanvasLevels") continue;
+          this.channelPeaks = m.data;
+          this.channelPeaksAt = Date.now();
+        }
+      });
+      node.port.postMessage({ type: "midicanvasMeter", channelNumber: -1, data: 0.02 });
+    }
+    const p = this.channelPeaks;
+    // stale (the context stopped rendering): silence rather than a frozen bar
+    if (!p || Date.now() - this.channelPeaksAt > 200 || channel * 2 + 1 >= p.length) return [0, 0];
+    return [p[channel * 2], p[channel * 2 + 1]];
+  }
+
+  /**
+   * Sample peak (linear, 1 = 0 dBFS) of each output channel over the last ~20 ms, after the master gain: what is
+   * heard, whoever owns the engine. `[0, 0]` before the AudioContext exists. The analysers are created on the first
+   * call.
+   */
+  masterLevel(): number[] {
+    if (!this.output) return [0, 0];
+    if (this.masterTap?.source !== this.output) this.masterTap = new LevelTap(this.output);
+    return this.masterTap.read();
+  }
+
   /** Tear everything down. */
   destroy(): void {
+    this.masterTap?.disconnect();
+    this.masterTap = null;
+    this.workletNode = null;
+    this.channelPeaks = null;
+    this.meterOn = false;
     this.sequencer?.pause();
     this.synth?.destroy();
     if (!this.options.audioContext) void this.context?.close();

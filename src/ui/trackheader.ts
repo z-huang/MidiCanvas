@@ -1,6 +1,7 @@
 import type { Player, Track } from "../core/player";
 import { h } from "./canvas";
 import type { TrackColor } from "./theme";
+import { LevelMeter } from "./meter";
 
 /** A part of the default track header, for {@link TrackHeaderConfig.layout}. `"spacer"` takes the free width. */
 export type TrackHeaderItem = "name" | "sub" | "mute" | "solo" | "fader" | "pan" | "spacer";
@@ -46,6 +47,13 @@ export interface TrackHeaderConfig {
   layout?: TrackHeaderItem[][];
   /** Volume fader range and curve. Default {@link DEFAULT_FADER_RANGE}. */
   faderRange?: FaderRange;
+  /**
+   * Level meter for tracks {@link Player.hasLevel} can measure (audio tracks, and MIDI lanes with the bundled worklet; others get an empty slot): `"strip"` a
+   * vertical stereo meter at the right edge of the header, shown at every row height; `"fader"` a thin bar along
+   * the bottom of the volume fader, on the fader's scale (hidden with the fader: short rows, narrow headers,
+   * `showMixer: false`); `false` none. Default "strip".
+   */
+  meter?: "strip" | "fader" | false;
   /** Called when the color strip is clicked; omit to make the strip not clickable. */
   pickColor?: (anchor: HTMLElement, ev: MouseEvent) => void;
 }
@@ -114,6 +122,15 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   header.append(strip, main);
 
   const fr = faderScale(cfg.faderRange);
+  const meterMode = cfg.meter ?? "strip";
+  if (meterMode && p.hasLevel(track.id) && (meterMode === "strip" || showMixer)) {
+    const inFader = meterMode === "fader";
+    const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", stereo: !inFader, scale: fr.dbToPos, className: inFader ? "mc-meter-fader" : "mc-meter-strip" });
+    (inFader ? fader : header).append(m.el);
+  } else if (meterMode === "strip") {
+    // an empty slot of the strip's width, shown only when some row of the widget has a meter, so controls line up
+    header.append(h("div", { class: "mc-meter-slot", attrs: { "aria-hidden": "true" } }));
+  }
   dragValue(fader, () => fr.dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, fr.posToDb(v)), 120, () => p.setGainDb(track.id, 0));
   // the center is magnetic: drags near it land exactly on it (alt: no snapping)
   dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0), 0.5, true);
@@ -229,7 +246,7 @@ export function keyButton(el: HTMLElement, label?: string): void {
 
 /** True when a pointer event on a header hit one of its controls (not the header background). */
 export function isHeaderControl(target: EventTarget | null): boolean {
-  return !!(target as HTMLElement | null)?.closest?.(".mc-tog,.mc-fader,.mc-pan,.mc-pickable");
+  return !!(target as HTMLElement | null)?.closest?.(".mc-tog,.mc-fader,.mc-pan,.mc-pickable,.mc-meter-clip");
 }
 
 // --- fader helpers: map dB [min, max] to [0, 1] with more resolution near the top (curve > 1).

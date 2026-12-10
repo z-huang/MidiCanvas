@@ -10,6 +10,7 @@ import { TempoMap } from "./tempo";
 import { exportSong, type ExportFormat, type ExportOptions } from "./export";
 import { BeatGrid, type BeatGridInput } from "./beatgrid";
 import { clickGain, makeClickBuffer, metronomeClicks, METRONOME_DEFAULTS, type MetronomeClick, type MetronomeOptions, type MetronomeState } from "./metronome";
+import { LevelTap } from "./meter";
 import { MediaSessionBinding, type MediaSessionInfo } from "./mediasession";
 import type { TrackColor } from "../ui/theme";
 
@@ -303,7 +304,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private _rate: number;
   /** `synth.midiChannels.length` when applyMixer last ran (to catch channels created since). */
   private mixedChannels = 0;
-  private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; srcs: AudioBufferSourceNode[] }>();
+  private audioNodes = new Map<string, { gain: GainNode; pan: StereoPannerNode; srcs: AudioBufferSourceNode[]; tap?: LevelTap }>();
   private streams = new WeakMap<Track, AudioStream>();
   private progressive = new WeakMap<Track, ProgressiveAudio>();
   private loader: AudioLoader | null = null;
@@ -1559,6 +1560,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const srcs = nodes.srcs;
     nodes.srcs = [];
     const release = () => {
+      nodes.tap?.disconnect();
       nodes.gain.disconnect();
       nodes.pan.disconnect();
     };
@@ -1625,6 +1627,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private disposeAudioNodes() {
     this.stopSources();
     for (const n of this.audioNodes.values()) {
+      n.tap?.disconnect();
       n.gain.disconnect();
       n.pan.disconnect();
     }
@@ -1775,6 +1778,46 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.emit("mixer", { trackId: t.id, state: { ...m } });
     }
     this.applyMixer();
+  }
+
+  /**
+   * Whether {@link getLevel} can measure the track: audio tracks can; MIDI lanes too, unless the engine runs a
+   * custom `workletUrl` (only the bundled worklet measures synth channels). Without an id: the master output,
+   * always.
+   */
+  hasLevel(trackId?: string): boolean {
+    if (trackId === undefined) return true;
+    const t = this.tracks.find((t) => t.id === trackId);
+    return t?.kind === "audio" || (t?.kind === "midi" && this.engine.canMeterChannels);
+  }
+
+  /**
+   * Current output level for a meter: the sample peak (linear, 1 = 0 dBFS) of each channel over the last ~20 ms.
+   * With a track id, the track after its fader and pan (so mute, solo and trim show); without, the master output.
+   * A MIDI lane is measured on its synth channels (the loudest of them per side), dry: without the shared reverb /
+   * chorus, so a lane's meter falls before its reverb tail does; lanes that share a channel show the same level.
+   * `[0, 0]` while nothing has played yet or another player owns the engine; `null` for a track {@link hasLevel}
+   * can't measure or an unknown id. Cheap enough to call every frame; the analysers
+   * are created on the first call. Smoothing (fall-off, peak hold) is up to the meter.
+   */
+  getLevel(trackId?: string): number[] | null {
+    if (trackId === undefined) return this.engine.isOwner(this) ? this.engine.masterLevel() : [0, 0];
+    if (!this.hasLevel(trackId)) return null;
+    const t = this.tracks.find((t) => t.id === trackId)!;
+    if (t.kind === "midi") {
+      if (!this.engine.isOwner(this)) return [0, 0];
+      let l = 0, r = 0;
+      for (const ch of t.channels) {
+        const [a, b] = this.engine.channelLevel(ch);
+        if (a > l) l = a;
+        if (b > r) r = b;
+      }
+      return [l, r];
+    }
+    const nodes = this.audioNodes.get(trackId);
+    if (!nodes) return [0, 0];
+    nodes.tap ??= new LevelTap(nodes.pan);
+    return nodes.tap.read();
   }
 
   /** Whether the track is audible after mute/solo resolution. */

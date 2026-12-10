@@ -29,6 +29,15 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
         TOTAL_OUTPUT_COUNT - VISUAL_CHANNEL_OUTPUTS_START
     );
 
+    /**
+     * MidiCanvas level metering: seconds between `midicanvasLevels` posts, 0 = off (the default). Turned on with a
+     * `{ type: "midicanvasMeter", data: seconds }` message.
+     */
+    private meterInterval = 0;
+    /** Per-channel sample peaks since the last post: [L0, R0, L1, R1, ...]. */
+    private meterPeaks = new Float32Array(64);
+    private lastMeterPost = 0;
+
     public constructor(synthCoreConfig: SynthCoreConfig, port: MessagePort) {
         super(synthCoreConfig, (data, transfer) => {
             port.postMessage(data, transfer!);
@@ -79,6 +88,7 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
             undefined,
             this.channelOutputs
         );
+        if (this.meterInterval > 0) this.measureChannels(outputs[0][0].length);
 
         // Send reverb
         this.reverbCapture?.moveCapturedData(
@@ -92,7 +102,54 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
         return true;
     }
 
+    /**
+     * MidiCanvas: take the sample peak of every channel's output of this block (its dry signal after channel gain
+     * and pan, as `process()` leaves it in `outputLeft` / `outputRight`), and post the peaks per channel every
+     * `meterInterval` seconds as `{ type: "midicanvasLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The
+     * main-thread synthesizer ignores message types it does not know; MidiCanvas listens for this one.
+     */
+    private measureChannels(sampleCount: number) {
+        const channels = this.synthesizer.midiChannels;
+        if (this.meterPeaks.length < channels.length * 2) {
+            const grown = new Float32Array(channels.length * 4);
+            grown.set(this.meterPeaks);
+            this.meterPeaks = grown;
+        }
+        const peaks = this.meterPeaks;
+        for (let c = 0; c < channels.length; c++) {
+            const ch = channels[c];
+            if (!ch.outputDirty) continue; // silent this block
+            const { outputLeft, outputRight } = ch;
+            let l = peaks[c * 2],
+                r = peaks[c * 2 + 1];
+            for (let i = 0; i < sampleCount; i++) {
+                const a = Math.abs(outputLeft[i]),
+                    b = Math.abs(outputRight[i]);
+                if (a > l) l = a;
+                if (b > r) r = b;
+            }
+            peaks[c * 2] = l;
+            peaks[c * 2 + 1] = r;
+        }
+        const t = this.synthesizer.currentTime;
+        if (t - this.lastMeterPost < this.meterInterval) return;
+        this.lastMeterPost = t;
+        const data = peaks.slice(0, channels.length * 2);
+        peaks.fill(0);
+        this.post({
+            type: "midicanvasLevels",
+            data,
+            currentTime: t
+        } as unknown as Parameters<typeof this.post>[0]);
+    }
+
     protected handleMessage(m: BasicSynthesizerMessage) {
+        const own = m as unknown as { type: string; data: unknown };
+        if (own.type === "midicanvasMeter") {
+            this.meterInterval = Math.max(0, Number(own.data) || 0);
+            this.meterPeaks.fill(0);
+            return;
+        }
         if (m.type === "startOfflineRender") {
             this.startOfflineRender(m.data);
             return;

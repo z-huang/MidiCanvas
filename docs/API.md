@@ -230,6 +230,8 @@ player.on("timeupdate", ({ time }) => …);
 | `setMuted / setSolo / setGainDb / setTrimDb / setPan(id, v)` | Shortcuts. `setTrimDb` sets the hidden pre-fader gain ([Per-track trim](#per-track-trim)); the fader doesn't move. |
 | `soloOnly(id \| null)` | Exclusive solo (or clear). |
 | `isAudible(id)` | After mute/solo resolution. |
+| `getLevel(id?) → number[] \| null` | Level for a meter: sample peak per channel (linear, 1 = 0 dBFS) over the last ~20 ms. With an audio track id: after its fader and pan. With a MIDI lane: the loudest of its synth channels per side, after the channel's gain and pan but dry (no shared reverb / chorus, so the meter falls before a reverb tail does); lanes sharing a channel read the same. Without: the master output. `[0, 0]` before anything played or while another player owns the engine; `null` for unknown ids, and for MIDI lanes when the engine uses a custom `workletUrl` (only the bundled worklet measures channels). Cheap per frame. |
+| `hasLevel(id?)` | Whether `getLevel` can measure it (audio tracks, the master, and MIDI lanes unless `workletUrl` is custom). |
 | `previewNote(pitch, trackId?, velocity?)` | Audition a note with a track's instrument. |
 | `export(format, options?) → Promise<Blob>` | `"wav" \| "mp3" \| "opus" \| "midi"`; see [Export](#export). |
 | `addTrack(input?: NoteTrackInput & TrackPosition) → MidiTrackData` | Add a MIDI lane at runtime (creates an empty song if none). Goes after the other MIDI lanes, or where `at` / `before` / `after` say (see [Track positions](#track-positions)). Emits `tracks`. |
@@ -530,6 +532,8 @@ AudioEngine.configureShared({
 | `status` | `"idle" \| "loading" \| "ready" \| "error"`; plus a `status` event. |
 | `context`, `synth`, `sequencer`, `output` | Raw SpessaSynth / Web Audio objects after init (`output` is a GainNode before the destination, good for analysers). After `initAudio()` only `context` and `output` are set. |
 | `prefetchSoundFont()` | Start downloading early. |
+| `channelLevel(ch) → number[]` | `[left, right]` sample peak of a synth channel over the last ~20 ms (dry, after channel gain / pan). Measured in the bundled worklet (patch 0002), turned on by the first call; `[0, 0]` before the synth exists or with a custom `workletUrl` (`canMeterChannels`). |
+| `masterLevel() → number[]` | Sample peak per output channel (linear) over the last ~20 ms, after `masterGain`; `[0, 0]` before the AudioContext exists. `Player.getLevel()` uses it. |
 | `soundFontProgress` | `{ loaded, total, done } \| null`: latest soundfont download progress (bytes; `total` is `null` without a Content-Length); plus a `soundfont` event. Also fires during `preload`, before `init()`. The transport `"status"` item shows it as "Loading soundfont… 42%". |
 | `destroy()` | |
 
@@ -552,6 +556,7 @@ AudioEngine.configureShared({
 | `showMuteSolo` | `boolean` | `true` | M / S buttons. |
 | `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. Ignored with `renderHeader`. |
 | `faderRange` | `{ min?, max?, curve? }` | `{ min: -60, max: 6, curve: 2.2 }` | Volume fader range in dB. The far left is silence (-∞); `min` is the lowest finite value. Position = ((dB − min) / (max − min))^`curve`, so `curve` > 1 gives more resolution near the top (1 = linear in dB). The player treats −120 dB and below as silence. Only affects the built-in fader; `setGainDb` accepts any value. |
+| `meter` | `"strip" \| "fader" \| false` | `"strip"` | Level meter per track. Audio tracks: post-fader. MIDI lanes: their synth channels, dry (see `Player.getLevel`); with a custom `workletUrl` they get none, only an empty slot so the controls stay aligned. `"strip"`: a vertical stereo meter at the right edge of the header, at every row height. `"fader"`: a thin bar under the volume fader, on the fader's scale; hidden with the fader (rows under 64 px, narrow headers, `showMixer: false`). Clip mark lights for 2 s over 0 dBFS (click to clear). Ignored with `renderHeader`. |
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
 | `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
@@ -629,6 +634,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
 | `headerLayout` | `TrackHeaderItem[][]` | `[["name","mute","solo"],["sub","fader","pan"]]` | Rows of header parts (`"name"`, `"sub"`, `"mute"`, `"solo"`, `"fader"`, `"pan"`, `"spacer"`). `name` / `sub` / `spacer` stretch, so later items sit at the right; parts left out are hidden. Compact rows show only the first row; narrow headers still hide fader + pan. |
 | `faderRange` | `{ min?, max?, curve? }` | `{ min: -60, max: 6, curve: 2.2 }` | Volume fader range in dB. The far left is silence (-∞); `min` is the lowest finite value. Position = ((dB − min) / (max − min))^`curve`, so `curve` > 1 gives more resolution near the top (1 = linear in dB). The player treats −120 dB and below as silence. Only affects the built-in fader; `setGainDb` accepts any value. |
+| `meter` | `"strip" \| "fader" \| false` | `"strip"` | Level meter in sidebar rows; as the arrangement's `meter`. |
 | `subtitle` | `(track) => string` | GM instrument | Sidebar row subtitle. |
 | `onTrackSelect` | `(track \| null) => void` | – | A sidebar click changed `focusTrackId`. |
 | `showLegend` | `boolean \| "auto"` | `"auto"` | Auto = when ≥2 tracks and no `sidebar`. Click = mute, alt-click = solo. |
@@ -724,7 +730,7 @@ const tb = new TransportBar({ player, viewport?, items?, title?, tempoSource?, c
 someEl.append(tb.el);
 ```
 
-`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "zoomComfort" | "download" | "sidebar"` or any `HTMLElement`.
+`items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "zoomComfort" | "download" | "sidebar" | "meter"` or any `HTMLElement`.
 
 `"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiCanvas` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
 `"zoomComfort"` zooms to `viewport.comfortPxPerSecond` (default 80 px/s) around the playhead: the playhead keeps its
@@ -742,6 +748,8 @@ its formats). The bar re-fits on resize; `tb.fit()` forces it, `tb.overflowed` l
 where it comes from. Default: the player's [`beatSource`](#beat-source), so the shown tempo matches the grid, bar.beat
 and metronome; set `tempoSource` only to decouple it. Values: `"midi"` = MIDI tempo map, `"beats"` = spacing of the beat grid around the playhead, `"auto"` = beat grid if set, else MIDI.
 The item hides itself when the chosen source has no data (e.g. `"beats"` without a beat grid).
+
+`"meter"` is a horizontal stereo meter of the master output (`player.getLevel()`); not in the default items.
 
 `"metronome"` toggles `player.setMetronome({ enabled })` (lit when on, dimmed when the source has no beats).
 Its beats follow the player's [`beatSource`](#beat-source).
@@ -923,4 +931,4 @@ interface TrackColor { base: string; light: string }  // base = clip header/stri
 
 ## Utilities
 
-`parseMidi(bytes, opts)`, `loadBinary(src, { onProgress? })`, `decodeAudio(bytes)`, `Peaks` (`new Peaks(buffer)` or `new Peaks({ sampleRate })` + `append(channels)`), `AudioStream`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `injectStyles`, `STYLESHEET`, `Emitter`.
+`parseMidi(bytes, opts)`, `loadBinary(src, { onProgress? })`, `decodeAudio(bytes)`, `Peaks` (`new Peaks(buffer)` or `new Peaks({ sampleRate })` + `append(channels)`), `AudioStream`, `noteName(pitch, middleCOctave)`, `isBlackKey`, `GM_PROGRAM_NAMES`, `GM_DRUM_NAMES`, `resolveTheme`, `applyThemeVars`, `mix`, `alpha`, `toTrackColor`, `computeGrid`, `drawGrid`, `drawRuler`, `HiDPICanvas`, `roundRect`, `formatTime`, `LevelMeter` (`new LevelMeter({ player, trackId?, orientation?, stereo?, scale? })`: the meter widget for your own headers; append `.el`, it updates itself while playing and stops once `.el` leaves the document), `injectStyles`, `STYLESHEET`, `Emitter`.

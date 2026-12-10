@@ -32,6 +32,7 @@ Change it at runtime with `mc.setTheme(...)` (or `view.setTheme(...)`).
 | `keyWhite`, `keyBlack`, `keyActive` | Piano keyboard. |
 | `mute`, `solo` | M / S "on" colors. |
 | `danger` | Error text in the transport status. |
+| `meterLow`, `meterMid`, `meterHigh` | Level meter colors: below -12 dB, -12 to 0 dB, over 0 dB (and the clip mark). |
 | `tooltip`, `tooltipText` | Note tooltip background / text. |
 | `font`, `fontSize` | Typography (px). Every text size is one of three steps: small (×0.9), `fontSize`, large (×1.08), see `FONT_SCALE` / `fontPx(theme, "sm" \| "md" \| "lg")`. |
 | `radius` | Clip/button corner radius (px). Two steps derive from it: small (×⅔: M/S, faders, swatches) and large (×2: the widget frame, popovers). |

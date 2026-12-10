@@ -108,6 +108,14 @@ export interface ArrangementViewOptions extends BaseViewOptions {
    * more resolution near the top. Default `{ min: -60, max: 6, curve: 2.2 }`.
    */
   faderRange?: FaderRange;
+  /**
+   * Level meter in the track headers (audio tracks; MIDI lanes on their synth channels, dry, unless the engine uses a
+   * custom `workletUrl`): `"strip"` a vertical stereo
+   * meter at the right edge, shown at every row height; `"fader"` a thin bar under the volume fader, hidden with
+   * the fader (short rows, narrow headers, `showMixer: false`); `false` none. Ignored with `renderHeader`.
+   * Default "strip".
+   */
+  meter?: "strip" | "fader" | false;
   /** Header subtitle. Default: GM instrument name / "Audio". */
   subtitle?: (track: Track) => string;
   /** Replace the default header contents. Return an element (or mutate `el`). */
@@ -466,6 +474,7 @@ export class ArrangementView extends BaseView {
       subtitle: this.opts.subtitle,
       layout: this.opts.headerLayout,
       faderRange: this.opts.faderRange,
+      meter: this.opts.meter,
       pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(track, anchor, ev) : undefined,
     });
   }

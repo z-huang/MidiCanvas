@@ -126,6 +126,28 @@ const CSS = /* css */ `
 .mc-h-narrow .mc-row:not(.mc-compact):not(.mc-medium) .mc-h-main:not(.mc-h-custom) .mc-h-sub{grid-row:2;grid-column:1;align-self:center}
 .mc-h-narrow .mc-row:not(.mc-compact):not(.mc-medium) .mc-h-main:not(.mc-h-custom) .mc-mute{grid-row:2;grid-column:2}
 .mc-h-narrow .mc-row:not(.mc-compact):not(.mc-medium) .mc-h-main:not(.mc-h-custom) .mc-solo{grid-row:2;grid-column:3}
+/* level meter (meter.ts): channels side by side (vertical) or stacked (horizontal), clip mark at the loud end */
+.mc-meter{display:flex;gap:1px;pointer-events:auto}
+.mc-meter-chs{flex:1;display:flex;gap:1px;min-width:0;min-height:0}
+.mc-meter-ch{position:relative;flex:1;background:var(--mc-control);border-radius:1px;overflow:hidden}
+.mc-meter-fill{position:absolute;inset:0}
+.mc-meter-hold{position:absolute;background:var(--mc-text);opacity:0}
+.mc-meter-clip{flex:none;border-radius:1px;background:var(--mc-control);cursor:pointer}
+.mc-meter-clip.mc-on{background:var(--mc-meter-high)}
+.mc-meter-v{flex-direction:column}
+.mc-meter-v .mc-meter-clip{height:3px}
+.mc-meter-v .mc-meter-hold{left:0;right:0;height:1px;transform:translateY(1px)}
+.mc-meter-h .mc-meter-chs{flex-direction:column}
+.mc-meter-h .mc-meter-clip{order:1;width:3px}
+.mc-meter-h .mc-meter-hold{top:0;bottom:0;width:1px;transform:translateX(-1px)}
+.mc-meter-strip{flex:none;width:7px;align-self:stretch;margin:2px -4px 2px -2px}
+.mc-meter-slot{display:none;flex:none;width:7px;margin:0 -4px 0 -2px}
+.mc-root:has(.mc-meter-strip) .mc-meter-slot{display:block}
+.mc-tiny .mc-meter-strip{margin-top:1px;margin-bottom:1px}
+.mc-meter-fader{position:absolute;left:0;right:0;bottom:0;height:3px;pointer-events:none}
+.mc-meter-fader .mc-meter-clip{display:none}
+.mc-meter-fader .mc-meter-ch{background:transparent}
+.mc-meter-master{flex:none;width:96px;height:12px;margin:0 6px;align-self:center}
 .mc-lane{position:relative;flex:1;min-width:0;cursor:default}
 .mc-lane canvas{position:absolute;inset:0;display:block}
 .mc-playhead-clip{position:absolute;top:0;bottom:0;right:0;overflow:hidden;pointer-events:none;z-index:5}

@@ -54,6 +54,12 @@ export interface Theme {
   solo: string;
   /** Error text (transport status). */
   danger: string;
+  /** Level meter below -12 dB. */
+  meterLow: string;
+  /** Level meter from -12 to 0 dB. */
+  meterMid: string;
+  /** Level meter over 0 dB, and the clip mark. */
+  meterHigh: string;
   /** Note tooltip background. */
   tooltip: string;
   /** Note tooltip text. */
@@ -137,6 +143,9 @@ export const darkTheme: Theme = {
   mute: "#e0a74a",
   solo: "#6cc3ff",
   danger: "#ff8a80",
+  meterLow: "#4cc97a",
+  meterMid: "#e6c34f",
+  meterHigh: "#ef5a50",
   tooltip: "rgba(10,10,10,0.92)",
   tooltipText: "#eeeeee",
   font: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
@@ -169,6 +178,9 @@ export const lightTheme: Theme = {
   keyBlack: "#2b2b2b",
   keyActive: "#3d6be0",
   danger: "#c62828",
+  meterLow: "#2e9e57",
+  meterMid: "#c99a12",
+  meterHigh: "#d93a30",
   tooltip: "rgba(255,255,255,0.97)",
   tooltipText: "#1d1d1d",
   clipTint: 0.16,

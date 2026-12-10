@@ -240,7 +240,7 @@ for (const s of samples) {
     engine,
     layout: "tracks",
     timeUnit: "seconds", // ruler in time (the beat grid still drives the bar.beat position and tempo display)
-    transport: ["play", "stop", "time"], // the play button spins while waiting for audio
+    transport: ["play", "stop", "time", "spacer", "meter"], // the play button spins while waiting for audio; master meter
     tracks: { laneHeight: 44, clipMode: "none", emptyText: "Reading the file headers…", emptyHeaderText: "" },
   });
   all.push(mc);

@@ -2,6 +2,7 @@ import type { Player, TempoSource } from "../core/player";
 import type { Unsubscribe } from "../core/emitter";
 import type { FollowMode, Viewport } from "./viewport";
 import { formatTime, h, icons } from "./canvas";
+import { LevelMeter } from "./meter";
 import { downloadBlob, EXPORT_FORMAT_LABELS, EXPORT_FORMATS, exportFileName, exportSong, type ExportFormat, type ExportOptions } from "../core/export";
 
 /** Built-in transport items. */
@@ -23,7 +24,8 @@ export type TransportItem =
   | "zoomComfort"
   | "metronome"
   | "download"
-  | "sidebar";
+  | "sidebar"
+  | "meter";
 
 /** Options of the `"download"` transport item. */
 export interface TransportDownloadOptions {
@@ -109,6 +111,7 @@ export class TransportBar {
   private metroBtn?: HTMLButtonElement;
   private downloadBtn?: HTMLButtonElement;
   private sidebarBtn?: HTMLButtonElement;
+  private meter?: LevelMeter;
   private exporting = false;
   private closeMenu?: () => void;
   /** "⋯" button collecting the buttons that don't fit (see {@link TransportBar.fit}). */
@@ -185,6 +188,10 @@ export class TransportBar {
           this.el.append(this.sidebarBtn);
           break;
         }
+        case "meter":
+          this.meter = new LevelMeter({ player: p, orientation: "horizontal", className: "mc-meter-master" });
+          this.el.append(this.meter.el);
+          break;
         case "download": {
           const formats = this.downloadFormats;
           const single = formats.length === 1;
@@ -522,6 +529,7 @@ export class TransportBar {
     this.ro?.disconnect();
     this.closeMenu?.();
     this.subs.forEach((u) => u());
+    this.meter?.destroy();
     this.el.remove();
   }
 }

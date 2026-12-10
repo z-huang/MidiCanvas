@@ -54,12 +54,16 @@ export class FakeAudioNode {
   outputs: FakeAudioNode[] = [];
   disconnects = 0;
   constructor(readonly context: FakeAudioContext) {}
-  connect<T extends FakeAudioNode>(dest: T): T {
+  /** Which output of this node feeds each destination (`connect(dest, output)`; default 0). */
+  readonly outputIndex = new Map<FakeAudioNode, number>();
+  connect<T extends FakeAudioNode>(dest: T, output = 0): T {
     this.outputs.push(dest);
+    this.outputIndex.set(dest, output);
     return dest;
   }
-  disconnect() {
-    this.outputs = [];
+  /** `disconnect()` removes every connection; `disconnect(dest)` only those to `dest`, as in Web Audio. */
+  disconnect(dest?: FakeAudioNode) {
+    this.outputs = dest ? this.outputs.filter((o) => o !== dest) : [];
     this.disconnects++;
   }
 }
@@ -70,6 +74,22 @@ export class FakeGainNode extends FakeAudioNode {
 
 export class FakeStereoPannerNode extends FakeAudioNode {
   readonly pan = new FakeAudioParam(0);
+}
+
+export class FakeChannelSplitter extends FakeAudioNode {
+  constructor(context: FakeAudioContext, readonly channels: number) {
+    super(context);
+  }
+}
+
+/** An analyser whose time-domain data is whatever the test puts in `samples`. */
+export class FakeAnalyser extends FakeAudioNode {
+  fftSize = 2048;
+  samples: number[] = [];
+  getFloatTimeDomainData(out: Float32Array) {
+    out.fill(0);
+    out.set(this.samples.slice(0, out.length));
+  }
 }
 
 export class FakeBufferSource extends FakeAudioNode {
@@ -131,6 +151,8 @@ export class FakeAudioContext {
   readonly gains: FakeGainNode[] = [];
   readonly panners: FakeStereoPannerNode[] = [];
   readonly sources: FakeBufferSource[] = [];
+  readonly analysers: FakeAnalyser[] = [];
+  readonly splitters: FakeChannelSplitter[] = [];
   resumeCalls = 0;
   private _state: CtxState;
   /** Clock: seconds accumulated while running, plus the running stretch since `runSince` (Date ms). */
@@ -166,6 +188,16 @@ export class FakeAudioContext {
     const p = new FakeStereoPannerNode(this);
     this.panners.push(p);
     return p;
+  }
+  createChannelSplitter(channels = 6) {
+    const s = new FakeChannelSplitter(this, channels);
+    this.splitters.push(s);
+    return s;
+  }
+  createAnalyser() {
+    const a = new FakeAnalyser(this);
+    this.analysers.push(a);
+    return a;
   }
   createBufferSource() {
     const s = new FakeBufferSource(this);

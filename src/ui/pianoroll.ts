@@ -122,6 +122,14 @@ export interface PianoRollViewOptions extends BaseViewOptions {
    * more resolution near the top. Default `{ min: -60, max: 6, curve: 2.2 }`.
    */
   faderRange?: FaderRange;
+  /**
+   * Level meter in the track headers (audio tracks; MIDI lanes on their synth channels, dry, unless the engine uses a
+   * custom `workletUrl`): `"strip"` a vertical stereo
+   * meter at the right edge, shown at every row height; `"fader"` a thin bar under the volume fader, hidden with
+   * the fader (short rows, narrow headers, `showMixer: false`); `false` none. In the sidebar rows.
+   * Default "strip".
+   */
+  meter?: "strip" | "fader" | false;
   /** Sidebar row subtitle. Default: GM instrument name. */
   subtitle?: (track: Track) => string;
   /** Called when a sidebar click changes {@link focusTrackId} (`null` = unfocused). */
@@ -633,6 +641,7 @@ export class PianoRollView extends BaseView {
           subtitle: this.opts.subtitle,
           layout: this.opts.headerLayout,
           faderRange: this.opts.faderRange,
+          meter: this.opts.meter,
           pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(t, anchor, ev) : undefined,
         }));
         header.addEventListener("click", (ev) => {
