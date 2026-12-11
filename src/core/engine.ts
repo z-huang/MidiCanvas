@@ -32,7 +32,29 @@ export interface EngineOptions {
    * `<audio>` element on older iOS), so the widget is heard like a video player. Default true.
    */
   ignoreSilentSwitch?: boolean;
+  /**
+   * Repair a stalled audio clock. Chromium renders a context that has an AudioWorklet at half speed after the page is
+   * frozen and resumed (background tab freezing, Edge / Dia sleeping tabs) or restored from the back-forward cache
+   * (https://issues.chromium.org/issues/575891839): playback crackles and runs at 0.5x, even across pause / play,
+   * until the page is reloaded; `suspend()` / `resume()` doesn't help. Detaching and re-attaching the output device
+   * (`setSinkId({ type: "none" })`, then the previous sink) recreates the sink and restores normal speed. With this
+   * option the engine does that on the page's `resume` event and on `pageshow` from the back-forward cache, and, as a
+   * safety net for other triggers, when `currentTime` has advanced below 80% of the wall clock for 2 s (at most 3 tries
+   * until the clock is healthy again). Nothing happens in browsers without `AudioContext.setSinkId`. Default true.
+   */
+  repairClock?: boolean;
 }
+
+/** Clock watchdog ({@link EngineOptions.repairClock}): check interval, slow threshold, checks before repairing, tries. */
+const CLOCK_CHECK_MS = 1000;
+const CLOCK_SLOW_RATIO = 0.8;
+const CLOCK_SLOW_CHECKS = 2;
+const CLOCK_MAX_REPAIRS = 3;
+
+type SinkContext = AudioContext & {
+  sinkId?: string | { type: "none" };
+  setSinkId?: (id: string | { type: "none" }) => Promise<void>;
+};
 
 /** 50 ms of silence (8 kHz, 8-bit WAV). */
 const SILENT_WAV = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
@@ -192,15 +214,99 @@ export class AudioEngine extends Emitter<EngineEvents> {
     if (!this.context) {
       const ctx = this.options.audioContext ?? new AudioContext({ latencyHint: "interactive" });
       this.context = ctx;
-      ctx.addEventListener("statechange", () => this.owner?.contextStateChanged?.(ctx.state));
+      // not while the clock repair detaches the output: Chromium may suspend the context then, which isn't a pause
+      ctx.addEventListener("statechange", () => this.clockRepairing || this.owner?.contextStateChanged?.(ctx.state));
       // resume synchronously within the gesture where possible
       if (ctx.state === "suspended") void ctx.resume();
       unlockMobileAudio(ctx, this.options.ignoreSilentSwitch ?? true);
       this.output = ctx.createGain();
       this.output.gain.value = this.options.masterGain ?? 1;
       this.output.connect(ctx.destination);
+      if (this.options.repairClock ?? true) this.startClockWatchdog(ctx);
     }
     return Promise.resolve();
+  }
+
+  private clockTimer: ReturnType<typeof setInterval> | null = null;
+  private clockRepairing = false;
+  private stopPageListeners: (() => void) | null = null;
+
+  /**
+   * Watch the context's clock against the wall clock and re-attach the output device when it renders slower than real
+   * time ({@link EngineOptions.repairClock}).
+   *
+   * WORKAROUND for Chromium bug 575891839 (https://issues.chromium.org/issues/575891839), not fixed as of 2026-12-11.
+   * How to check whether it's fixed, and what to remove then: docs/BROWSER-BUGS.md.
+   */
+  private startClockWatchdog(ctx: AudioContext): void {
+    const sinkCtx = ctx as SinkContext;
+    if (typeof sinkCtx.setSinkId !== "function") return;
+    let ctxStart = ctx.currentTime;
+    let wallStart = performance.now();
+    let slow = 0;
+    let repairs = 0;
+    const rebase = () => {
+      ctxStart = ctx.currentTime;
+      wallStart = performance.now();
+    };
+    // Chromium's 0.5x bug follows a page freeze / resume and a back-forward cache restore: repair right away, before
+    // it is heard. The page was frozen, so the short detach is silent anyway.
+    const onResume = () => {
+      if (this.context !== ctx || this.clockRepairing || ctx.state === "closed") return;
+      slow = 0;
+      void this.reattachOutput(sinkCtx).finally(rebase);
+    };
+    const onPageShow = (e: PageTransitionEvent) => e.persisted && onResume();
+    const doc = typeof document !== "undefined" && typeof document.addEventListener === "function" ? document : null;
+    const win = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : null;
+    doc?.addEventListener("resume", onResume);
+    win?.addEventListener("pageshow", onPageShow);
+    this.stopPageListeners = () => {
+      doc?.removeEventListener("resume", onResume);
+      win?.removeEventListener("pageshow", onPageShow);
+    };
+    this.clockTimer = setInterval(() => {
+      if (this.context !== ctx || this.clockRepairing) return;
+      const wall = performance.now() - wallStart;
+      const ratio = (ctx.currentTime - ctxStart) / (wall / 1000);
+      // not rendering on purpose (suspended / interrupted), or the timer itself was held back (throttled tab, sleep)
+      const measurable = ctx.state === "running" && wall >= CLOCK_CHECK_MS * 0.8 && wall <= CLOCK_CHECK_MS * 5;
+      rebase();
+      if (!measurable) return void (slow = 0);
+      if (ratio >= CLOCK_SLOW_RATIO) {
+        slow = 0;
+        repairs = 0;
+        return;
+      }
+      if (++slow < CLOCK_SLOW_CHECKS || repairs >= CLOCK_MAX_REPAIRS) return;
+      slow = 0;
+      repairs++;
+      console.warn(`[midicanvas] the AudioContext renders at ${ratio.toFixed(2)}x real time (Chromium bug 575891839?): re-attaching the output device`);
+      void this.reattachOutput(sinkCtx).finally(rebase);
+    }, CLOCK_CHECK_MS);
+  }
+
+  /**
+   * Detach the context from its output device and attach it again: unsticks a context rendering at a fraction of real
+   * time. Chromium can leave the context suspended after this (seen when done right after a back-forward cache
+   * restore), so a context that was running is resumed. The owner hears about a state change only if the state
+   * ends up different from before.
+   */
+  private async reattachOutput(ctx: SinkContext): Promise<void> {
+    this.clockRepairing = true;
+    const before = ctx.state;
+    const sink = ctx.sinkId ?? "";
+    try {
+      await ctx.setSinkId!({ type: "none" });
+      await ctx.setSinkId!(sink);
+      if (before === "running" && ctx.state !== "running") await ctx.resume();
+      await new Promise((r) => setTimeout(r, 0)); // let the queued statechange events pass while they are ignored
+    } catch (error) {
+      console.warn("[midicanvas] re-attaching the output device failed", error);
+    } finally {
+      this.clockRepairing = false;
+    }
+    if (ctx.state !== before && this.context === ctx) this.owner?.contextStateChanged?.(ctx.state);
   }
 
   /** True once {@link initAudio} (or {@link init}) has created the AudioContext. */
@@ -396,6 +502,10 @@ export class AudioEngine extends Emitter<EngineEvents> {
 
   /** Tear everything down. */
   destroy(): void {
+    if (this.clockTimer) clearInterval(this.clockTimer);
+    this.clockTimer = null;
+    this.stopPageListeners?.();
+    this.stopPageListeners = null;
     this.masterTap?.disconnect();
     this.masterTap = null;
     this.workletNode = null;

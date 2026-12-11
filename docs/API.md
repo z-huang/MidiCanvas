@@ -519,8 +519,11 @@ AudioEngine.configureShared({
   preload: true,                 // start downloading the soundfont immediately
   synthConfig: { /* spessasynth SynthConfig */ },
   audioContext: myCtx,
+  repairClock: true,             // default: re-attach the output device when the context renders below real time
 });
 ```
+
+`repairClock` (default true): works around [Chromium bug 575891839](https://issues.chromium.org/issues/575891839). After the page is frozen and resumed (background tab freezing, Edge / Dia sleeping tabs) or restored from the back-forward cache, Chromium renders a context that has an AudioWorklet (the synth) at half speed. Playback then crackles and runs at 0.5x, even across pause and play, until the page is reloaded; `suspend()` / `resume()` doesn't help. Detaching and re-attaching the output device (`setSinkId({ type: "none" })`, then the previous sink) recreates the sink and restores normal speed. Chromium may leave the context suspended after that, so a running context is resumed, without the player seeing it as a pause. The engine does this on the page's `resume` event and on `pageshow` from the back-forward cache. As a safety net for other triggers, it also compares `currentTime` with the wall clock every second and repairs after 2 s below 80% speed, at most 3 times until the clock is healthy again, logging a warning each time. Browsers without `AudioContext.setSinkId` (Safari, Firefox, which don't have the bug) are left alone. The bug's status, and how to check whether it's fixed: [BROWSER-BUGS.md](BROWSER-BUGS.md).
 
 | member | description |
 |---|---|
