@@ -164,7 +164,8 @@ export interface MidiCanvasOptions extends PlayerSource {
   sidebar?: boolean;
   /**
    * While the sidebar is hidden, keep a thin handle at the widget's left edge to drag it back out (or double-click
-   * it open). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. Default true.
+   * it open). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. Default true. In "tracks+pianoroll" it is the
+   * arrangement's handle only: the detail piano roll has none (`pianoRoll.sidebarEdgeHandle: true` to add one).
    */
   sidebarEdgeHandle?: boolean;
   /** Called when the track sidebar is shown / hidden ({@link MidiCanvas.setSidebar}, `"sidebar"` transport item). */
@@ -350,6 +351,8 @@ export class MidiCanvas {
           ...shared,
           topBar: options.detailBar === false ? null : this.buildDetailBar(),
           height: 320,
+          // the track list is the arrangement above: no handle to drag a second one out of the detail roll
+          sidebarEdgeHandle: false,
           ...options.pianoRoll,
         });
       }

@@ -375,6 +375,14 @@ describe("sidebar (c6c36b3)", () => {
     expect(onSidebarToggle).toHaveBeenCalledWith(false);
   });
 
+  test("tracks+pianoroll: the detail roll has no edge handle to drag a track list out", async () => {
+    const mc = await widget({ layout: "tracks+pianoroll" });
+    const prEdge = mc.pianoRoll!.root.querySelector<HTMLElement>(".mc-hresize")!;
+    expect(prEdge.style.display).toBe("none");
+    const opt = await widget({ layout: "tracks+pianoroll", pianoRoll: { sidebarEdgeHandle: true } });
+    expect(opt.pianoRoll!.root.querySelector<HTMLElement>(".mc-hresize")!.style.display).toBe("");
+  });
+
   test("pianoroll: the sidebar is the track list; falling: no sidebar", async () => {
     const pr = await widget({ layout: "pianoroll" });
     pr.setSidebar(true);

@@ -74,7 +74,7 @@ Layout and behaviour:
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
 | `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
 | `sidebar` | `boolean` | `true` (`false` in `pianoroll`) | Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline. `tracks` / `tracks+pianoroll`: the arrangement's header column (width from `tracks.headerWidth`). `pianoroll`: a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; replaces the auto legend). **Not in `falling`.** Toggle with `mc.setSidebar()` / `mc.toggleSidebar()` or the `"sidebar"` transport item; dragging its edge almost closed also hides it (`tracks.collapsibleHeader` / `pianoRoll.collapsibleSidebar`). |
-| `sidebarEdgeHandle` | `boolean` | `true` | While the sidebar is hidden, a thin handle at the widget's left edge drags it back out (double-click opens it). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. |
+| `sidebarEdgeHandle` | `boolean` | `true` | While the sidebar is hidden, a thin handle at the widget's left edge drags it back out (double-click opens it). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. In `tracks+pianoroll` only the arrangement's: the detail piano roll has no handle there (`pianoRoll.sidebarEdgeHandle: true` adds one). |
 | `onSidebarToggle` | `(visible) => void` | – | The sidebar was shown / hidden (also when its edge was dragged closed / open). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
 | `pianoRoll` | `Partial<PianoRollViewOptions>` | – | Forwarded to the piano roll. **Only `pianoroll` and `tracks+pianoroll`** (where a few fields are managed by the widget, see [Options by layout](#options-by-layout)). |
@@ -631,7 +631,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `minSidebarWidth` / `maxSidebarWidth` | `number` | `120` / `480` | Drag limits. |
 | `onSidebarResize` | `(width) => void` | – | While the sidebar is dragged. |
 | `collapsibleSidebar` | `boolean` | `true` | Dragging the edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back out while still holding the button shows it again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
-| `sidebarEdgeHandle` | `boolean` | `true` | While `sidebar` is `false`, a drag handle at the left edge drags the sidebar back out (double-click opens it). Needs `resizableSidebar`. |
+| `sidebarEdgeHandle` | `boolean` | `true` | While `sidebar` is `false`, a drag handle at the left edge drags the sidebar back out (double-click opens it). Needs `resizableSidebar`. Default `false` for the detail roll of `tracks+pianoroll` (the arrangement above is the track list). |
 | `onSidebarToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the sidebar. |
 | `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default; the header adapts to it the same way. |
 | `showMixer` / `showMuteSolo` | `boolean` | `true` | Fader + pan / M + S in sidebar rows. |
