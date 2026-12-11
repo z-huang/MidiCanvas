@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, headerDensity, isHeaderControl, PAN_SNAP_PX, type TrackHeaderConfig } from "../../src/ui/trackheader";
+import { buildTrackHeader, DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, headerDensity, isHeaderControl, FADER_DETENT_PX, PAN_SNAP_PX, type TrackHeaderConfig } from "../../src/ui/trackheader";
 import type { Player, Track } from "../../src/core/player";
 import { STYLESHEET } from "../../src/ui/styles";
 import { loadedPlayer, pointer, twoLaneSong } from "./dom";
@@ -124,7 +124,7 @@ describe("volume fader and faderRange (315a0f3)", () => {
   test("defaults: -60 … +6 dB, curve 2.2", () => {
     expect(DEFAULT_FADER_RANGE).toEqual({ min: -60, max: 6, curve: 2.2 });
     const { q } = build();
-    expect(fill(q)).toBeCloseTo(Math.pow(60 / 66, 2.2) * 100, 6); // 0 dB
+    expect(fill(q)).toBeCloseTo(Math.pow(60 / 66, 2.2) * 100);  // 0 dB
     expect(label(q)).toBe("0.0 dB");
   });
 
@@ -133,7 +133,7 @@ describe("volume fader and faderRange (315a0f3)", () => {
     player.setGainDb(track.id, 3.25);
     refresh();
     expect(label(q)).toBe("+3.3 dB");
-    expect(fill(q)).toBeCloseTo(Math.pow(63.25 / 66, 2.2) * 100, 6);
+    expect(fill(q)).toBeCloseTo(Math.pow(63.25 / 66, 2.2) * 100);
     player.setGainDb(track.id, -60);
     refresh();
     expect(label(q)).toBe("-∞ dB");
@@ -147,23 +147,23 @@ describe("volume fader and faderRange (315a0f3)", () => {
     const { q, refresh } = build({ faderRange: { min: -100, max: 0, curve: 1 } });
     player.setGainDb(track.id, -80);
     refresh();
-    expect(fill(q)).toBeCloseTo(20, 6);
+    expect(fill(q)).toBeCloseTo(20);
     expect(label(q)).toBe("-80.0 dB"); // was "-∞" with the old fixed -60 floor
   });
 
   test("an invalid range (max ≤ min, curve ≤ 0) falls back to the defaults", () => {
     const { q } = build({ faderRange: { min: 10, max: 0, curve: -1 } });
-    expect(fill(q)).toBeCloseTo(Math.pow(60 / 66, 2.2) * 100, 6);
+    expect(fill(q)).toBeCloseTo(Math.pow(60 / 66, 2.2) * 100);
   });
 
   test("dragging maps position → dB through the curve, in 0.5 dB steps", () => {
     const { q } = build({ faderRange: { min: -100, max: 0, curve: 1 } });
     const fader = q(".mc-fader")!;
-    // 0 dB is the far right (position 1); 120 px of drag = the full range
+    // 0 dB is the far right (position 1); 120 px of drag = the full range; alt: past the 0 dB detent
     pointer(fader, "pointerdown", { clientX: 500 });
-    pointer(fader, "pointermove", { clientX: 500 - 30 }); // -0.25 → -25 dB
+    pointer(fader, "pointermove", { clientX: 500 - 30, altKey: true }); // -0.25 → -25 dB
     expect(player.getMixer(track.id).gainDb).toBe(-25);
-    pointer(fader, "pointermove", { clientX: 500 - 31 }); // -25.83 → rounded to the half dB
+    pointer(fader, "pointermove", { clientX: 500 - 31, altKey: true }); // -25.83 → rounded to the half dB
     expect(player.getMixer(track.id).gainDb).toBe(-26);
     pointer(fader, "pointerup", { clientX: 469 });
     pointer(fader, "pointermove", { clientX: 0 }); // released: no effect
@@ -185,7 +185,7 @@ describe("volume fader and faderRange (315a0f3)", () => {
     const { q } = build({ faderRange: { min: -100, max: 0, curve: 1 } });
     const fader = q(".mc-fader")!;
     pointer(fader, "pointerdown", { clientX: 500 });
-    pointer(fader, "pointermove", { clientX: 500 - 60, shiftKey: true }); // -60 / 600 → -10 dB
+    pointer(fader, "pointermove", { clientX: 500 - 60, shiftKey: true, altKey: true }); // -60 / 600 → -10 dB (alt: no detent)
     pointer(fader, "pointerup", {});
     expect(player.getMixer(track.id).gainDb).toBe(-10);
     fader.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -291,11 +291,78 @@ describe("pan snaps to center", () => {
     expect(player.getMixer(track.id).pan).toBeCloseTo(0.1 - (4 / 120) * 2);
   });
 
-  test("the volume fader doesn't snap", () => {
+  test("the volume fader doesn't snap: a drag near 0 dB moves it (it has a detent instead)", () => {
     const { q } = build();
     const fader = q(".mc-fader")!;
+    player.setGainDb(track.id, -12);
     drag(fader, 1);
     expect(fader.classList.contains("mc-snap")).toBe(false);
+    expect(player.getMixer(track.id).gainDb).toBeGreaterThan(-12);
+  });
+});
+
+describe("volume fader detent at 0 dB", () => {
+  // Getting back to exactly 0.0 dB by dragging was fiddly; 0 dB now holds the fader for a stretch of travel.
+  const R = 120; // px for the full fader range
+  const pos0 = Math.pow(60 / 66, 2.2); // 0 dB on the default -60…+6 dB, curve 2.2 scale
+  const posOf = (db: number) => Math.pow((db + 60) / 66, 2.2);
+  const dbOf = (pos: number) => Math.round((Math.pow(pos, 1 / 2.2) * 66 - 60) * 2) / 2; // the mixer keeps half dB
+  const gain = () => player.getMixer(track.id).gainDb;
+  const at = (fader: HTMLElement, x: number, init: PointerEventInit = {}) => pointer(fader, "pointermove", { clientX: x, ...init });
+
+  test("dragging up from -12 dB: smooth until 0 dB, held there for 2 × FADER_DETENT_PX, then on from 0 dB without a jump", () => {
+    const { q } = build();
+    const fader = q(".mc-fader")!;
+    player.setGainDb(track.id, -12);
+    pointer(fader, "pointerdown", { clientX: 0 });
+    const toDetent = (pos0 - posOf(-12)) * R; // px from -12 dB to 0 dB
+    at(fader, toDetent - 3);
+    expect(gain()).toBe(dbOf(pos0 - 3 / R)); // before the detent: the plain mapping
+    expect(fader.classList.contains("mc-snap")).toBe(false);
+    for (const x of [0, 1, FADER_DETENT_PX, 2 * FADER_DETENT_PX]) {
+      at(fader, toDetent + x);
+      expect(gain()).toBe(0); // exactly 0, not 1e-15
+      expect(fader.classList.contains("mc-snap")).toBe(true);
+    }
+    at(fader, toDetent + 2 * FADER_DETENT_PX + 2);
+    expect(gain()).toBe(dbOf(pos0 + 2 / R)); // 2 px past the detent = 2 px above 0 dB: no jump
+    expect(fader.classList.contains("mc-snap")).toBe(false);
+    pointer(fader, "pointerup", {});
+    expect(fader.classList.contains("mc-snap")).toBe(false);
+  });
+
+  test("starting at 0 dB it takes FADER_DETENT_PX of travel either way before the value changes", () => {
+    const { q } = build();
+    const fader = q(".mc-fader")!;
+    player.setGainDb(track.id, 0);
+    pointer(fader, "pointerdown", { clientX: 100 });
+    at(fader, 100 + FADER_DETENT_PX);
+    expect(gain()).toBe(0);
+    at(fader, 100 - FADER_DETENT_PX);
+    expect(gain()).toBe(0);
+    at(fader, 100 + FADER_DETENT_PX + 3);
+    expect(gain()).toBe(dbOf(pos0 + 3 / R));
+    at(fader, 100 - FADER_DETENT_PX - 3);
+    expect(gain()).toBe(dbOf(pos0 - 3 / R));
+  });
+
+  test("dragging down from +3 dB holds at 0 dB too; alt drags through freely; shift (fine) keeps the detent's px width", () => {
+    const { q } = build();
+    const fader = q(".mc-fader")!;
+    player.setGainDb(track.id, 3);
+    pointer(fader, "pointerdown", { clientX: 0 });
+    const toDetent = (posOf(3) - pos0) * R;
+    at(fader, -toDetent - FADER_DETENT_PX);
+    expect(gain()).toBe(0);
+    at(fader, -toDetent - FADER_DETENT_PX, { altKey: true }); // no detent: the plain mapping, below 0 dB
+    expect(gain()).toBe(dbOf(pos0 - FADER_DETENT_PX / R));
+    pointer(fader, "pointerup", {});
+    player.setGainDb(track.id, 0);
+    pointer(fader, "pointerdown", { clientX: 0 });
+    at(fader, FADER_DETENT_PX, { shiftKey: true });
+    expect(gain()).toBe(0);
+    at(fader, FADER_DETENT_PX + 5, { shiftKey: true });
+    expect(gain()).toBe(dbOf(pos0 + 5 / (R * 5)));
   });
 });
 

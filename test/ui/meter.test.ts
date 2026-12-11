@@ -37,29 +37,41 @@ function header(t: Track, cfg: Partial<TrackHeaderConfig> = {}) {
 }
 
 describe("track header meter option", () => {
-  test('default "strip": a vertical stereo meter as the header\'s last part, for audio and MIDI tracks', () => {
+  test("no meter by default (and no slot)", () => {
     const el = header(track("audio-0"));
+    expect(el.querySelector(".mc-meter")).toBeNull();
+    expect(el.querySelector(".mc-meter-slot")).toBeNull();
+    expect(el.querySelector(".mc-fader-metered")).toBeNull();
+  });
+
+  test('"strip": a vertical stereo meter as the header\'s last part, for audio and MIDI tracks', () => {
+    const el = header(track("audio-0"), { meter: "strip" });
     const m = el.lastElementChild as HTMLElement;
     expect(m.classList.contains("mc-meter-strip")).toBe(true);
     expect(m.classList.contains("mc-meter-v")).toBe(true);
     expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(2);
-    expect(header(track("midi-0")).lastElementChild!.classList.contains("mc-meter-strip")).toBe(true);
+    expect(header(track("midi-0"), { meter: "strip" }).lastElementChild!.classList.contains("mc-meter-strip")).toBe(true);
   });
 
   test("a track that can't be metered gets an empty slot of the strip's width, so controls line up", async () => {
     player.hasLevel = (id?: string) => id !== "midi-0";
-    const midi = header(track("midi-0"));
+    const midi = header(track("midi-0"), { meter: "strip" });
     expect(midi.querySelector(".mc-meter")).toBeNull();
     expect(midi.lastElementChild!.className).toBe("mc-meter-slot");
     expect(header(track("midi-0"), { meter: "fader" }).querySelector(".mc-meter-slot")).toBeNull();
   });
 
-  test('the strip stays with showMixer: false; "fader" puts one bar inside the fader, and not without a fader', () => {
-    expect(header(track("audio-0"), { showMixer: false }).querySelector(".mc-meter-strip")).not.toBeNull();
+  test('the strip stays with showMixer: false; "fader" fills the fader background with a stereo meter, and not without a fader', () => {
+    expect(header(track("audio-0"), { meter: "strip", showMixer: false }).querySelector(".mc-meter-strip")).not.toBeNull();
     const el = header(track("audio-0"), { meter: "fader" });
     const m = el.querySelector(".mc-fader > .mc-meter-fader")!;
     expect(m.classList.contains("mc-meter-h")).toBe(true);
-    expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(1);
+    expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(2);
+    expect(el.querySelector(".mc-fader")!.classList.contains("mc-fader-metered")).toBe(true);
+    expect(header(track("audio-0")).querySelector(".mc-fader-metered")).toBeNull();
+    expect(el.querySelector(".mc-fader > .mc-fader-knob")).not.toBeNull(); // a neutral knob marks the gain
+    expect(header(track("audio-0")).querySelector(".mc-fader-knob")).toBeNull();
+    expect(el.querySelector(".mc-fader")!.firstElementChild).toBe(m); // under the gain handle and the label
     expect(el.querySelector(".mc-meter-strip")).toBeNull();
     expect(header(track("audio-0"), { meter: "fader", showMixer: false }).querySelector(".mc-meter")).toBeNull();
     expect(header(track("audio-0"), { meter: false }).querySelector(".mc-meter")).toBeNull();

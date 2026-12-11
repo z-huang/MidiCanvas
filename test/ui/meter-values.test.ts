@@ -168,6 +168,7 @@ describe("dB → position", () => {
           player.setGainDb("audio-0", x);
           refresh(); // what the views do on the player's "mixer" event
           const faderPos = parseFloat(header.querySelector<HTMLElement>(".mc-fader-fill")!.style.width);
+          near(parseFloat(header.querySelector<HTMLElement>(".mc-fader")!.style.getPropertyValue("--mc-fader-pos")) * 100, faderPos); // the knob
           levels["audio-0"] = [lin(x), lin(x)];
           await playOneFrame();
           near(fill(m), faderPos);

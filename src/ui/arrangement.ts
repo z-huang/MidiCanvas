@@ -111,9 +111,9 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   /**
    * Level meter in the track headers (audio tracks; MIDI lanes on their synth channels, dry, unless the engine uses a
    * custom `workletUrl`): `"strip"` a vertical stereo
-   * meter at the right edge, shown at every row height; `"fader"` a thin bar under the volume fader, hidden with
+   * meter at the right edge, shown at every row height; `"fader"` a stereo meter filling the volume fader's background (GarageBand style), hidden with
    * the fader (short rows, narrow headers, `showMixer: false`); `false` none. Ignored with `renderHeader`.
-   * Default "strip".
+   * Default false (no meters).
    */
   meter?: "strip" | "fader" | false;
   /** Header subtitle. Default: GM instrument name / "Audio". */

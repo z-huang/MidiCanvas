@@ -49,9 +49,9 @@ export interface TrackHeaderConfig {
   faderRange?: FaderRange;
   /**
    * Level meter for tracks {@link Player.hasLevel} can measure (audio tracks, and MIDI lanes with the bundled worklet; others get an empty slot): `"strip"` a
-   * vertical stereo meter at the right edge of the header, shown at every row height; `"fader"` a thin bar along
-   * the bottom of the volume fader, on the fader's scale (hidden with the fader: short rows, narrow headers,
-   * `showMixer: false`); `false` none. Default "strip".
+   * vertical stereo meter at the right edge of the header, shown at every row height; `"fader"` a stereo meter
+   * filling the volume fader's background, a knob for the gain and the dB value on hover, on the fader's scale (hidden with the fader: short rows, narrow headers,
+   * `showMixer: false`); `false` none. Default false.
    */
   meter?: "strip" | "fader" | false;
   /** Called when the color strip is clicked; omit to make the strip not clickable. */
@@ -122,18 +122,26 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   header.append(strip, main);
 
   const fr = faderScale(cfg.faderRange);
-  const meterMode = cfg.meter ?? "strip";
+  const meterMode = cfg.meter ?? false;
   if (meterMode && p.hasLevel(track.id) && (meterMode === "strip" || showMixer)) {
     const inFader = meterMode === "fader";
-    const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", stereo: !inFader, scale: fr.dbToPos, className: inFader ? "mc-meter-fader" : "mc-meter-strip" });
-    (inFader ? fader : header).append(m.el);
+    const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", scale: fr.dbToPos, className: inFader ? "mc-meter-fader" : "mc-meter-strip" });
+    if (inFader) {
+      // GarageBand style: the meter fills the fader's background and a neutral knob marks the gain; the dB value
+      // shows on hover / drag / focus (the meter fades back then)
+      fader.classList.add("mc-fader-metered");
+      fader.prepend(m.el);
+      flabel.before(h("div", { class: "mc-fader-knob" }));
+    } else header.append(m.el);
   } else if (meterMode === "strip") {
     // an empty slot of the strip's width, shown only when some row of the widget has a meter, so controls line up
     header.append(h("div", { class: "mc-meter-slot", attrs: { "aria-hidden": "true" } }));
   }
-  dragValue(fader, () => fr.dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, fr.posToDb(v)), 120, () => p.setGainDb(track.id, 0));
+  // 0 dB is a detent: the fader rests there for FADER_DETENT_PX of travel (alt: no detent)
+  const detent = fr.min < 0 && fr.max >= 0 ? fr.dbToPos(0) : undefined;
+  dragValue(fader, () => fr.dbToPos(p.getMixer(track.id).gainDb), (v) => p.setGainDb(track.id, v === detent ? 0 : fr.posToDb(v)), 120, () => p.setGainDb(track.id, 0), { detent });
   // the center is magnetic: drags near it land exactly on it (alt: no snapping)
-  dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0), 0.5, true);
+  dragValue(pan, () => (p.getMixer(track.id).pan + 1) / 2, (v) => p.setPan(track.id, v * 2 - 1), 120, () => p.setPan(track.id, 0), { snapTo: 0.5, knob: true });
   // keyboard: ←/↓ and →/↑ step (shift: fine), PageUp/Down coarse, Home/End the ends
   sliderKeys(fader, (key, fine) => {
     const db = p.getMixer(track.id).gainDb;
@@ -167,6 +175,7 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     solo.setAttribute("aria-pressed", String(m.solo));
     const pos = fr.dbToPos(m.gainDb);
     fill.style.width = pos * 100 + "%";
+    fader.style.setProperty("--mc-fader-pos", String(pos));
     const dbText = m.gainDb <= fr.min ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1);
     flabel.innerHTML = `${dbText} <i>dB</i>`;
     fader.setAttribute("aria-valuenow", pos.toFixed(3));
@@ -277,14 +286,27 @@ function knobArc(from: number, to: number): string {
 
 /** Pan drags snap to the center within this many px of it (alt held: no snapping). */
 export const PAN_SNAP_PX = 6;
+/** Fader drags rest at 0 dB for this many px of pointer travel before moving on (alt held: no detent). */
+export const FADER_DETENT_PX = 8;
+
+interface DragOptions {
+  /** Pulled to this value while the pointer is within {@link PAN_SNAP_PX} of it (a magnet: the value jumps). */
+  snapTo?: number;
+  /**
+   * A detent at this value: the drag stops there for {@link FADER_DETENT_PX} of travel, then carries on from it
+   * without a jump (resistance, like a fader's center click).
+   */
+  detent?: number;
+  /** Also vertical: up and right increase, like a DAW knob. */
+  knob?: boolean;
+}
 
 /**
- * Drag on an element mapping to a 0..1 value (shift: 5× finer): horizontal, or with `knob` also vertical (up and
- * right increase, like a DAW knob). With `snapTo`, the value is pulled to that point while the pointer is within
- * {@link PAN_SNAP_PX} of it, like the snap guides of a slide editor; the element carries `mc-snap` while it is held
- * there, and `mc-dragging` during the drag.
+ * Drag on an element mapping to a 0..1 value (shift: 5× finer), horizontal unless `knob`. The element carries
+ * `mc-snap` while held at `snapTo` / `detent`, and `mc-dragging` during the drag.
  */
-function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void, snapTo?: number, knob = false) {
+function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void, opts: DragOptions = {}) {
+  const { snapTo, detent, knob = false } = opts;
   el.addEventListener("pointerdown", (ev) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
@@ -295,10 +317,21 @@ function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void,
     const move = (e: PointerEvent) => {
       const range = e.shiftKey ? pxRange * 5 : pxRange;
       const d = e.clientX - startX - (knob ? e.clientY - startY : 0);
-      let v = Math.max(0, Math.min(1, startV + d / range));
-      const snapped = snapTo !== undefined && !e.altKey && Math.abs(v - snapTo) * range < PAN_SNAP_PX;
-      if (snapped) v = snapTo;
-      el.classList.toggle("mc-snap", snapped);
+      let v: number;
+      let held = false;
+      if (detent !== undefined && !e.altKey) {
+        // in px along a track where the detent spans 2 × FADER_DETENT_PX; starting on it starts mid-detent
+        const w = FADER_DETENT_PX, at = detent * range;
+        const x = startV * range + Math.sign(startV - detent) * w + d;
+        if (Math.abs(x - at) <= w) (v = detent), (held = true);
+        else v = (x - Math.sign(x - at) * w) / range;
+        v = Math.max(0, Math.min(1, v));
+      } else {
+        v = Math.max(0, Math.min(1, startV + d / range));
+        held = snapTo !== undefined && !e.altKey && Math.abs(v - snapTo) * range < PAN_SNAP_PX;
+        if (held) v = snapTo!;
+      }
+      el.classList.toggle("mc-snap", held);
       set(v);
     };
     const up = () => {

@@ -19,6 +19,7 @@ all.push(
       { src: "./media/room-mic.wav", name: "Room mic", gainDb: -6 },
     ],
     layout: "tracks",
+    tracks: { meter: "fader" }, // track meters are off by default; here they fill the faders
   }),
 );
 
