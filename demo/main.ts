@@ -19,7 +19,6 @@ all.push(
       { src: "./media/room-mic.wav", name: "Room mic", gainDb: -6 },
     ],
     layout: "tracks",
-    tracks: { meter: "fader" }, // track meters are off by default; here they fill the faders
   }),
 );
 
@@ -241,7 +240,7 @@ for (const s of samples) {
     engine,
     layout: "tracks",
     timeUnit: "seconds", // ruler in time (the beat grid still drives the bar.beat position and tempo display)
-    transport: ["play", "stop", "time", "spacer", "meter"], // the play button spins while waiting for audio; master meter
+    transport: ["play", "stop", "time"], // the play button spins while waiting for audio
     tracks: { laneHeight: 44, clipMode: "none", emptyText: "Reading the file headers…", emptyHeaderText: "" },
   });
   all.push(mc);
