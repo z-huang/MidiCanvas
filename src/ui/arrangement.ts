@@ -681,6 +681,13 @@ export class ArrangementView extends BaseView {
     this.animateRowChange();
   }
 
+  protected onTrackReplaced(track: Track, previous: Track): void {
+    // animations of the old content
+    this.waveAnims.delete(track.id);
+    this.clipAnims.delete(track.id);
+    super.onTrackReplaced(track, previous);
+  }
+
   /**
    * Rebuild after a track was added / removed / moved: new rows fade in, rows that changed place slide there, the
    * body eases to its new height.

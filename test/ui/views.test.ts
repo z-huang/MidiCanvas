@@ -853,6 +853,35 @@ describe("removeTrack in the views", () => {
   });
 });
 
+describe("replaceTrack in the views", () => {
+  const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
+  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId);
+
+  test("arrangement: the row stays in place and selected (no onTrackSelect), showing the new track", async () => {
+    const onTrackSelect = vi.fn();
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await arrangement(p, { onTrackSelect, selectedTrackId: "midi-1" });
+    const t = p.replaceTrack("midi-1", { notes: [{ pitch: 50, start: 0, end: 4 }] });
+    expect(rowIds(v)).toEqual(["midi-0", "midi-1", "midi-2"]);
+    expect(v.selectedTrack).toBe(t);
+    expect(v.rowElement("midi-1")!.classList.contains("mc-selected")).toBe(true);
+    expect(onTrackSelect).not.toHaveBeenCalled();
+  });
+
+  test("piano roll: the legend chip keeps its place and colour; a track filter by id still shows it", async () => {
+    const p = await loadedPlayer(threeLanes(), { bpm: 120 });
+    const v = await pianoRoll(p, { tracks: ["midi-1"] });
+    const all = await pianoRoll(p);
+    const chipColor = (id: string) => all.root.querySelector<HTMLElement>(`.mc-chip[data-track-id="${id}"] i`)?.style.background;
+    const before = chipColor("midi-1");
+    p.replaceTrack("midi-1", { notes: [{ pitch: 50, start: 0, end: 4 }] });
+    expect([...all.root.querySelectorAll<HTMLElement>(".mc-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-1", "midi-2"]);
+    expect(chipColor("midi-1")).toBe(before);
+    v.highlightTrack("midi-1");
+    expect(v.highlightedTrackId).toBe("midi-1");
+  });
+});
+
 describe("track positions in the views", () => {
   const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
   const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId);

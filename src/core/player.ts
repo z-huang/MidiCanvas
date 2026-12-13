@@ -220,10 +220,11 @@ export interface PlayerEvents {
   audioloaded: { trackId: string };
   /**
    * A track was added ({@link Player.addTrack} / {@link Player.addAudioTrack}, or a lane created on first use) or
-   * removed ({@link Player.removeTrack}) or moved ({@link Player.moveTrack}) at runtime. Exactly one of `added` /
-   * `removed` / `moved` is set.
+   * removed ({@link Player.removeTrack}) or moved ({@link Player.moveTrack}) or given new content
+   * ({@link Player.replaceTrack}: `replaced` is the new track object, `previous` the one it took the place of, same
+   * id) at runtime. Exactly one of `added` / `removed` / `moved` / `replaced` is set.
    */
-  tracks: { tracks: Track[]; added?: Track; removed?: Track; moved?: Track };
+  tracks: { tracks: Track[]; added?: Track; removed?: Track; moved?: Track; replaced?: Track; previous?: Track };
   /** Metronome settings changed ({@link Player.setMetronome}), or its source via {@link Player.setBeatSource}. */
   metronome: { metronome: MetronomeState };
   /** Engine status relayed (soundfont loading etc.). */
@@ -285,6 +286,8 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   private retired = new Set<number>();
   /** Number in the next runtime audio track's id (`audio-<n>`), so a removed track's id isn't reused. */
   private nextAudioId = 0;
+  /** Set while {@link replaceTrack} swaps a track: the id the new track takes; `tracks` events are held back. */
+  private replacing: string | null = null;
   /** Palette slot per track (see {@link paletteIndex}): fixed when the track is created. */
   private slots = new WeakMap<Track, number>();
   private nextSlot = 0;
@@ -1190,7 +1193,13 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.tempoMap = this.song.tempoMap;
     }
     // while a file song plays through the sequencer, a removed lane's channel still carries its events until reloaded
+    const nextId = this.song.nextLaneId;
     const track = addNoteTrack(this.song, { ...input, notes: undefined }, this.song.live ? [] : this.retired) as MidiTrackData & Track;
+    if (this.replacing) {
+      // replaceTrack: the lane takes the old one's id, and no new id is used up
+      track.id = this.replacing;
+      this.song.nextLaneId = nextId;
+    }
     const lanes = this.song.tracks.slice(0, -1) as (MidiTrackData & Track)[]; // addNoteTrack appended it
     lanes.splice(k, 0, track);
     this.order("midi", lanes);
@@ -1203,7 +1212,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
         this.applyMixer();
       } else this.restartLiveIfNeeded();
     }
-    this.emit("tracks", { tracks: this.tracks, added: track });
+    if (!this.replacing) this.emit("tracks", { tracks: this.tracks, added: track });
     if (input.notes?.length) this.appendNotes(track.id, input.notes);
     return track;
   }
@@ -1299,9 +1308,10 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   addAudioTrack(input: AudioSource & TrackPosition & { progressiveAudio?: boolean | ProgressiveAudioOptions } = {}): AudioTrackData & Track {
     const audio = this.tracks.filter((t): t is AudioTrackData & Track => t.kind === "audio");
     const k = this.placeIndex("audio", audio, input);
-    const n = this.nextAudioId++;
-    if (input.src !== undefined) return this.addSourceTrack(input as AudioSource & { src: BinarySource | AudioBuffer }, audio, k, `audio-${n}`, `Audio ${n + 1}`, input.progressiveAudio);
-    const track = this.makeStreamTrack({ ...input, name: input.name ?? `Audio ${n + 1}` }, k, `audio-${n}`);
+    const n = this.replacing ? -1 : this.nextAudioId++;
+    const id = this.replacing ?? `audio-${n}`;
+    if (input.src !== undefined) return this.addSourceTrack(input as AudioSource & { src: BinarySource | AudioBuffer }, audio, k, id, `Audio ${n + 1}`, input.progressiveAudio);
+    const track = this.makeStreamTrack({ ...input, name: input.name ?? `Audio ${n + 1}` }, k, id);
     audio.splice(k, 0, track);
     this.order("audio", audio);
     this.slots.set(track, this.nextSlot++);
@@ -1310,7 +1320,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.ensureAudioNodes();
       this.applyMixer();
     }
-    this.emit("tracks", { tracks: this.tracks, added: track });
+    if (!this.replacing) this.emit("tracks", { tracks: this.tracks, added: track });
     return track;
   }
 
@@ -1354,7 +1364,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
       this.applyMixer();
     }
     this.updateDuration();
-    this.emit("tracks", { tracks: this.tracks, added: track });
+    if (!this.replacing) this.emit("tracks", { tracks: this.tracks, added: track });
     if (buffer) {
       // already decoded: like a loaded track (sounds from the current position when playing)
       if (this._playing && this.engine.isOwner(this) && this.engine.context) this.scheduleSegment(track, { start: 0, buffer } as AudioSegment);
@@ -1505,8 +1515,55 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     else this.removeAudio(t);
     this.updateDuration();
     this.applyMixer(); // mutes the freed channels; the loader and a pending resume forget the track
-    this.emit("tracks", { tracks: this.tracks, removed: t });
+    if (!this.replacing) this.emit("tracks", { tracks: this.tracks, removed: t });
     return t;
+  }
+
+  /**
+   * Give a track new content at runtime, keeping its id, its place, its mixer state (mute / solo / fader / trim /
+   * pan) and its colour: e.g. swap an audio track to another take, or a MIDI lane to another set of notes. Same as
+   * {@link removeTrack} then {@link addTrack} / {@link addAudioTrack} in its place, without the interruption: playback
+   * goes on, the old content falls silent at once (audio fades out over a few ms) and the new one is heard from the
+   * current position (an audio `src` loads in the background as with `addAudioTrack`; streamed content can follow
+   * with {@link appendNotes} / {@link appendAudio} on the same id).
+   *
+   * `input` is of the track's kind: a {@link NoteTrackInput} for a MIDI lane (`notes`, `program`, `isDrum`,
+   * `channel`…), an {@link AudioSource} for an audio track (`src`, or none for an empty streaming track; `offset`,
+   * `progressiveAudio`…). `name`, `color`, `meta` and, for MIDI, `program` / `isDrum` (for audio, `offset`) default
+   * to the old track's; mixer fields in
+   * `input` (`muted`, `gainDb`, `trimDb`) are ignored, the mixer stays as it was (change it with {@link setMixer}).
+   * The track object is a new one: hold on to the id, or take the returned track.
+   *
+   * Views redraw the track in place (no add / remove animation; new notes and audio animate in as usual), and a
+   * selection by id stays. Emits `tracks` with `replaced` (the new track) and `previous`. Returns the new track, or
+   * null for an unknown id.
+   */
+  replaceTrack(track: string | Track, input: NoteTrackInput | (AudioSource & { progressiveAudio?: boolean | ProgressiveAudioOptions }) = {}): Track | null {
+    const old = typeof track === "string" ? this.tracks.find((tr) => tr.id === track) : this.tracks.includes(track) ? track : undefined;
+    if (!old) return null;
+    const mix = { ...this.getMixer(old.id) };
+    const slot = this.slots.get(old);
+    const k = this.tracks.filter((t) => t.kind === old.kind).indexOf(old);
+    const keep = { name: input.name ?? old.name, color: input.color ?? old.color, meta: input.meta ?? old.meta, at: k };
+    const notes = old.kind === "midi" ? (input as NoteTrackInput).notes : undefined;
+    let next: Track;
+    this.replacing = old.id;
+    try {
+      this.removeTrack(old);
+      next =
+        old.kind === "midi"
+          ? this.addTrack({ program: old.program, isDrum: old.isDrum, ...(input as NoteTrackInput), ...keep, notes: undefined })
+          : this.addAudioTrack({ ...(input as AudioSource), ...keep, offset: (input as AudioSource).offset ?? old.offset });
+    } finally {
+      this.replacing = null;
+    }
+    if (slot !== undefined) this.slots.set(next, slot);
+    this.mixer.set(next.id, mix);
+    this.applyMixer();
+    this.updateDuration();
+    this.emit("tracks", { tracks: this.tracks, replaced: next, previous: old });
+    if (notes?.length) this.appendNotes(next.id, notes);
+    return next;
   }
 
   private removeLane(t: MidiTrackData & Track) {

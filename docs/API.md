@@ -122,7 +122,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `timeUnit`, `showGrid`, `gridDetail`, `gridSubdivision` | ✅ | ✅ | ✅ | ✅ ³ |
 | `showRuler` | ✅ | ✅ | ✅ | ⚠️ ³ |
 | `viewport`, `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | ✅ | ✅ | ✅ | – |
-| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`, `removeTrack`, `moveTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
+| streaming (`appendNotes`, `addTrack`, `appendAudio`, `addAudioTrack`, `removeTrack`, `replaceTrack`, `moveTrack`; view options `noteAnimation`, `trackAnimation`; `tracks.clipAnimation`, `tracks.waveformAnimation`) | ✅ | ✅ | ✅ | ✅ |
 | `wheelZoom` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
 | `touchGestures` | ✅ | ✅ | ✅ | ⚠️ ⁷ |
 | `keyboardShortcuts` | ✅ | ✅ | ✅ | ⚠️ ⁴ |
@@ -240,6 +240,7 @@ player.on("timeupdate", ({ time }) => …);
 | `addAudioTrack(input?) → AudioTrackData` | Add an audio track at runtime (after all tracks, or where `at` / `before` / `after` say among the audio tracks; see [Track positions](#track-positions)). `input` is an `AudioSource` (`src`, `name`, `offset`, `color`, `gainDb`, `trimDb`, `muted`, …) plus `progressiveAudio`. **With `src`** (URL / bytes / File / AudioBuffer) the track is there at once (`loading: true`, empty waveform, length 0 until the file header is read) and its audio loads in the background; see [Adding audio from a file at runtime](#adding-audio-from-a-file-at-runtime). **Without `src`**: an empty streaming track to fill with `appendAudio` (`sampleRate` default 44100, `channels`). Emits `tracks`. |
 | `moveTrack(track: string \| Track, to: number \| TrackPosition) → Track \| null` | Reorder a track among the tracks of its kind, without touching playback (no restart; ids, mixer state and colours stay). `to`: index among them, or a `TrackPosition`, counted without the moved track. Views follow (arrangement rows slide, `trackAnimation`). Emits `tracks` with `moved` (nothing if it's already there). `null` for an unknown id. See [Track positions](#track-positions). |
 | `removeTrack(track: string \| Track) → Track \| null` | Remove a MIDI lane or an audio track at runtime, by id or object, **without reloading and without interrupting playback**: the other tracks sound on with no restart, the removed one falls silent at once (audio fades out over a few ms; a progressive download stops). The rest keep their ids, mixer state and palette colours; ids are not renumbered and a removed id is never reused (so ids are no longer contiguous: `midi-0`, `midi-2`). Views drop the track (animated by `trackAnimation`); a selected arrangement row is deselected. A lane of a loaded MIDI file is also taken out of the file (export, next play), keeping the other lanes' controllers and pedals; if it shares a synth channel with another lane while the file plays, the MIDI is reloaded at the current position (a short MIDI-only gap). Emits `tracks` with `removed`. Returns the removed track, or `null` for an unknown id. |
+| `replaceTrack(track: string \| Track, input) → Track \| null` | Give a track new content at runtime (another audio take, another set of notes) **keeping its id, place, mixer state and colour**, without interrupting playback: the old content falls silent at once (audio fades out), the new one is heard from the current position. `input` is of the track's kind: a `NoteTrackInput` for a MIDI lane (`notes`, `program`, …), an `AudioSource` (+ `progressiveAudio`) for an audio track (`src` loads in the background as with `addAudioTrack`; no `src` = empty streaming track). `name`, `color`, `meta`, and `program` / `isDrum` (MIDI) or `offset` (audio) default to the old track's; mixer fields in `input` are ignored. The track object is new (same id). Views redraw it in place, selections by id stay. Emits `tracks` with `replaced` / `previous`. `null` for an unknown id. See [Replacing a track's content](#replacing-a-tracks-content). |
 | `appendAudio(track, chunk: AudioChunk)` | Append PCM to a streaming audio track (e.g. audio a model generates). Chunks are laid end to end from the track's `offset`; heard as soon as playback reaches them (a chunk arriving after playback passed its start plays from the current position); the waveform and clip grow. Emits `audio`. `track` is a track id, a track name, or an `AudioSource` without `src` (matched by name, default "Audio"); **a missing track is created on first use**. `chunk`: `Float32Array` (-1…1) or `Int16Array` (16-bit PCM) for mono, an array of them per channel (`[left, right]`), or an `AudioBuffer` at the track's sample rate. |
 | `noteAge(note) → ms` | Time since a note was appended (`Infinity` for loaded notes); for custom animations. |
 | `destroy()` | |
@@ -262,7 +263,7 @@ player.on("timeupdate", ({ time }) => …);
 | `audio` (progressive) | same payload: a chunk of a progressively loaded track arrived; `refresh: true` when nothing new arrived and the audio was only re-laid out (positions corrected, or consolidated when the track finished) |
 | `buffering` | `{ buffering }` (playback waits for / resumes after missing audio at the playhead) |
 | `audioloaded` | `{ trackId }` (a progressively loaded track is complete; `track.loading` is now false) |
-| `tracks` | `{ tracks, added }` (track added at runtime), `{ tracks, removed }` (`removeTrack`) or `{ tracks, moved }` (`moveTrack`) |
+| `tracks` | `{ tracks, added }` (track added at runtime), `{ tracks, removed }` (`removeTrack`), `{ tracks, moved }` (`moveTrack`) or `{ tracks, replaced, previous }` (`replaceTrack`: the new track object and the old one, same id) |
 | `status` | `{ status: "idle" \| "loading" \| "ready" \| "error", message? }` |
 | `soundfont` | `{ loaded, total, done }` (soundfont download progress in bytes, relayed from the engine; `total` is `null` without a Content-Length) |
 | `error` | `{ error }` |
@@ -868,6 +869,23 @@ player.addAudioTrack({ src: "runs/b/0513.opus", name: "Run B · audio", muted: t
 - While playing, the track joins as its audio arrives (from the current position) and never makes playback wait
   (`buffering`). Removing it while it loads stops the download. A failed load emits `error` and leaves an empty track.
 - `player.audioLoaded()` also waits for these tracks (export does).
+
+## Replacing a track's content
+
+`player.replaceTrack(id, input)` swaps what a track plays while it stays the same track: same id, same row, same
+mute / solo / fader / pan, same colour. Playback goes on.
+
+```ts
+player.replaceTrack("audio-1", { src: "takes/vocal-take3.opus" }); // another take; offset / name kept
+player.replaceTrack("midi-2", { notes });                           // other notes; instrument kept
+player.replaceTrack("midi-2", { notes, program: 81 });              // …with another instrument
+player.replaceTrack("audio-0", {});                                 // empty, then player.appendAudio("audio-0", chunk)
+```
+
+- `input` must be of the track's kind (notes for a MIDI lane, an `AudioSource` for an audio track); to turn one kind
+  into the other, `removeTrack` + `addTrack` / `addAudioTrack`.
+- The `Track` object is new: keep the id (or the returned track), not the old object.
+- A lane of a loaded MIDI file is replaced in the file too (export, next play).
 
 ## Track positions
 

@@ -151,8 +151,9 @@ export abstract class BaseView {
       this.player.on("trackchange", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
       this.player.on("grid", () => { this.rebuild(); this.syncDuration(); this.relayout(); }),
       this.player.on("timeupdate", ({ time }) => this.onTime(time)),
-      this.player.on("tracks", ({ added, removed, moved }) => {
+      this.player.on("tracks", ({ added, removed, moved, replaced, previous }) => {
         if (added) this.onTrackAdded(added);
+        if (replaced) this.onTrackReplaced(replaced, previous!);
         if (removed) this.onTrackRemoved(removed);
         if (moved) this.onTrackMoved(moved);
         this.syncDuration();
@@ -213,6 +214,12 @@ export abstract class BaseView {
 
   /** A track was removed at runtime ({@link Player.removeTrack}). Default: rebuild. */
   protected onTrackRemoved(_track: Track): void {
+    this.rebuild();
+    this.relayout();
+  }
+
+  /** A track got new content at runtime ({@link Player.replaceTrack}; same id, new object). Default: rebuild. */
+  protected onTrackReplaced(_track: Track, _previous: Track): void {
     this.rebuild();
     this.relayout();
   }
