@@ -84,8 +84,9 @@ const CSS = /* css */ `
 @media (hover:hover){.mc-tog:hover{background:var(--mc-hover);color:var(--mc-text)}}
 .mc-tog.mc-mute.mc-on{background:var(--mc-mute);color:#1a1a1a}
 .mc-tog.mc-solo.mc-on{background:var(--mc-solo);color:#1a1a1a}
-.mc-fader{position:relative;flex:none;width:82px;height:24px;border-radius:var(--mc-radius-sm);background:var(--mc-control);overflow:hidden;cursor:ew-resize;font-variant-numeric:tabular-nums;touch-action:pan-y}
-.mc-fader-fill{position:absolute;inset:0 auto 0 0;opacity:.55}
+.mc-fader{--mc-fader-knob:12px;position:relative;flex:none;width:82px;height:24px;border-radius:var(--mc-radius-sm);background:var(--mc-control);overflow:hidden;cursor:ew-resize;font-variant-numeric:tabular-nums;touch-action:pan-y}
+.mc-fader-fill{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--mc-text) 14%,transparent)}
+.mc-fader-track .mc-fader-fill{opacity:.55}
 .mc-fader-label{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--mc-font-size-sm);gap:3px}
 .mc-fader-label i{font-style:normal;color:var(--mc-text-dim)}
 /* pan knob (trackheader.ts): face, ±135° track, value arc in the track color, pointer */
@@ -100,8 +101,8 @@ const CSS = /* css */ `
 /* held on the magnetic center while dragging: a snap guide in the accent color */
 .mc-pan.mc-snap{box-shadow:0 0 0 1px var(--mc-accent)}
 .mc-fader.mc-snap{box-shadow:0 0 0 1px var(--mc-accent)}
-.mc-fader-metered.mc-snap{box-shadow:none}
-.mc-fader-metered.mc-snap .mc-fader-knob{box-shadow:0 0 0 1.5px var(--mc-accent)}
+.mc-fader-metered.mc-snap,.mc-fader-knobbed.mc-snap{box-shadow:none}
+.mc-fader-metered.mc-snap .mc-fader-knob,.mc-fader-knobbed.mc-snap .mc-fader-knob{box-shadow:0 0 0 1.5px var(--mc-accent)}
 .mc-pan.mc-snap .mc-knob-pointer{stroke:var(--mc-accent)}
 /* value bubble while dragging */
 .mc-pan.mc-dragging::after{content:attr(data-value);position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);padding:2px 6px;border-radius:var(--mc-radius-sm);background:var(--mc-tooltip);color:var(--mc-tooltip-text);font-size:var(--mc-font-size-sm);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
@@ -147,14 +148,19 @@ const CSS = /* css */ `
 .mc-meter-slot{display:none;flex:none;width:7px;margin:0 -4px 0 -2px}
 .mc-root:has(.mc-meter-strip) .mc-meter-slot{display:block}
 .mc-tiny .mc-meter-strip{margin-top:1px;margin-bottom:1px}
-.mc-fader-metered .mc-fader-fill{display:none}
-.mc-fader-knob{position:absolute;top:3px;bottom:3px;left:calc(var(--mc-fader-pos,0) * (100% - 10px));width:10px;border-radius:999px;background:var(--mc-key-white);box-shadow:0 0 0 1px var(--mc-border),0 1px 2px var(--mc-border);pointer-events:none;transition:opacity .12s}
-.mc-fader-metered .mc-fader-label{opacity:0;transition:opacity .12s}
-.mc-fader-metered .mc-meter-fader{transition:opacity .12s}
-.mc-fader-metered:hover .mc-fader-label,.mc-fader-metered:active .mc-fader-label,.mc-fader-metered:focus-visible .mc-fader-label{opacity:1}
-.mc-fader-metered:hover .mc-meter-fader,.mc-fader-metered:active .mc-meter-fader,.mc-fader-metered:focus-visible .mc-meter-fader{opacity:.2}
-.mc-fader-metered:hover .mc-fader-knob,.mc-fader-metered:active .mc-fader-knob,.mc-fader-metered:focus-visible .mc-fader-knob{opacity:.35}
-.mc-meter-fader{position:absolute;inset:0;pointer-events:none;opacity:.85}
+/* faderStyle "knob" (no meter) looks like meter "fader" without the meter: a knob marks the gain. The dB value shows in a
+   bubble over the knob that follows it on hover / drag / focus with faderTooltip (mc-fader-tip; under it when the fader
+   is in the top header row), so the knob and meter stay in sight while adjusting */
+.mc-fader-metered,.mc-fader-knobbed{overflow:visible}
+.mc-fader-metered .mc-fader-fill,.mc-fader-knobbed .mc-fader-fill{display:none}
+/* an upright rounded rect (width --mc-fader-knob), inset 3px on every side, also at either end; same corner radius as the
+   fader and M / S (strictly concentric corners would be 1px: too sharp to read as rounded) */
+.mc-fader-knob{position:absolute;top:3px;bottom:3px;left:calc(3px + var(--mc-fader-pos,0) * (100% - 6px - var(--mc-fader-knob)));width:var(--mc-fader-knob);border-radius:var(--mc-radius-sm);background:var(--mc-key-white);box-shadow:0 0 0 1px var(--mc-border),0 1px 2px var(--mc-border);pointer-events:none}
+.mc-fader-metered .mc-fader-label,.mc-fader-knobbed .mc-fader-label{position:absolute;z-index:2;left:calc(3px + var(--mc-fader-pos,0) * (100% - 6px - var(--mc-fader-knob)) + var(--mc-fader-knob) / 2);bottom:calc(100% + 4px);height:auto;transform:translateX(-50%);padding:2px 6px;border-radius:var(--mc-radius-sm);background:var(--mc-tooltip);color:var(--mc-tooltip-text);white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s}
+.mc-fader-below .mc-fader-label{bottom:auto;top:calc(100% + 4px)}
+.mc-fader-metered .mc-fader-label i,.mc-fader-knobbed .mc-fader-label i{color:inherit;opacity:.7}
+.mc-fader-tip:hover .mc-fader-label,.mc-fader-tip:active .mc-fader-label,.mc-fader-tip:focus-visible .mc-fader-label{opacity:1;visibility:visible}
+.mc-meter-fader{position:absolute;inset:0;border-radius:var(--mc-radius-sm);overflow:hidden;pointer-events:none;opacity:.85}
 .mc-meter-fader .mc-meter-ch{background:transparent}
 .mc-meter-fader .mc-meter-clip{position:absolute;top:0;right:0;bottom:0;z-index:1;width:3px;background:transparent;pointer-events:auto}
 .mc-meter-fader .mc-meter-clip.mc-on{background:var(--mc-meter-high)}
@@ -210,7 +216,7 @@ const CSS = /* css */ `
 .mc-btn{height:36px;min-width:36px}
 .mc-transport{height:48px;gap:2px;padding:0 6px}
 .mc-tog{width:30px;height:28px}
-.mc-fader{height:28px}
+.mc-fader{height:28px;--mc-fader-knob:14px}
 .mc-pan{width:28px;height:28px}
 .mc-chip{padding:7px 12px 7px 9px}
 .mc-chip i{width:12px;height:12px}

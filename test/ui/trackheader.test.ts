@@ -128,6 +128,38 @@ describe("volume fader and faderRange (315a0f3)", () => {
     expect(label(q)).toBe("0.0 dB");
   });
 
+  test("faderStyle: a knob by default (meter-fader look); \"bar\" neutral, \"track\" the track color; meter \"fader\" wins", () => {
+    const knob = build().q(".mc-fader")!;
+    expect(knob.classList.contains("mc-fader-knobbed")).toBe(true);
+    expect(knob.querySelectorAll(".mc-fader-knob").length).toBe(1);
+    expect(knob.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toBe("");
+    // the dB value is a bubble beside the fader, and the knob is never faded while adjusting
+    expect(STYLESHEET).toMatch(/\.mc-fader-knobbed \.mc-fader-label\{position:absolute;[^}]*left:calc\(3px \+ var\(--mc-fader-pos[^}]*bottom:calc\(100% \+ 4px\)/);
+    expect(STYLESHEET).not.toMatch(/\.mc-fader-knob\{[^}]*opacity:\.35/);
+    expect(STYLESHEET).not.toMatch(/(hover|active|focus-visible) \.mc-fader-knob[^{]*\{opacity/);
+    expect(knob.classList.contains("mc-fader-below")).toBe(false);
+    // the knob is an upright rounded rect inset 3px on every side, also at either end of its travel; its corners use
+    // the theme's small radius like the fader and M / S, and the fader keeps the theme's corner radius like M / S
+    expect(STYLESHEET).toMatch(/\.mc-fader-knob\{[^}]*top:3px;bottom:3px;left:calc\(3px \+ var\(--mc-fader-pos,0\) \* \(100% - 6px - var\(--mc-fader-knob\)\)\);width:var\(--mc-fader-knob\);border-radius:var\(--mc-radius-sm\);/);
+    expect(STYLESHEET).not.toMatch(/\.mc-fader-(metered|knobbed)[^{]*\{[^}]*border-radius:999px/);
+    // faderTooltip: off by default, so hover shows no dB bubble
+    expect(knob.classList.contains("mc-fader-tip")).toBe(false);
+    expect(build({ faderTooltip: true }).q(".mc-fader")!.classList.contains("mc-fader-tip")).toBe(true);
+    expect(STYLESHEET).not.toMatch(/\.mc-fader-(metered|knobbed):hover \.mc-fader-label/);
+    expect(STYLESHEET).toMatch(/\.mc-fader-tip:hover \.mc-fader-label[^{]*\{opacity:1/);
+    // in the top row the bubble goes under the knob, so the header does not clip it
+    expect(build({ layout: [["name", "fader"], ["sub", "pan"]] }).q(".mc-fader")!.classList.contains("mc-fader-below")).toBe(true);
+    expect(STYLESHEET).not.toMatch(/\.mc-fader-knob\{[^}]*opacity:\.35/);
+    expect(STYLESHEET).not.toMatch(/(hover|active|focus-visible) \.mc-fader-knob[^{]*\{opacity/);
+    const bar = build({ faderStyle: "bar" }).q(".mc-fader")!;
+    expect(bar.classList.contains("mc-fader-knobbed")).toBe(false);
+    expect(bar.querySelector(".mc-fader-knob")).toBeNull();
+    expect(bar.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toBe("");
+    const tinted = build({ faderStyle: "track" }).q(".mc-fader")!;
+    expect(tinted.classList.contains("mc-fader-track")).toBe(true);
+    expect(tinted.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toMatch(/#123456|rgb\(18, 52, 86\)/);
+  });
+
   test("label formatting: + sign, one decimal, -∞ at / below min", () => {
     const { q, refresh } = build();
     player.setGainDb(track.id, 3.25);

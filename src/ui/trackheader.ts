@@ -48,9 +48,20 @@ export interface TrackHeaderConfig {
   /** Volume fader range and curve. Default {@link DEFAULT_FADER_RANGE}. */
   faderRange?: FaderRange;
   /**
+   * Volume fader look: `"knob"` a neutral knob on the fader (as `meter: "fader"`, without the meter; the dB value only with `faderTooltip`); `"bar"` a
+   * quiet text-colored bar with the dB value always shown; `"track"` that bar in the track color. Ignored with
+   * `meter: "fader"` (the meter fills the fader, with a knob). Default `"knob"`.
+   */
+  faderStyle?: "knob" | "bar" | "track";
+  /**
+   * Show the dB value in a bubble over the knob on hover / drag / focus, with `faderStyle: "knob"` or `meter: "fader"`
+   * (the `"bar"` / `"track"` styles always show it). Default false.
+   */
+  faderTooltip?: boolean;
+  /**
    * Level meter for tracks {@link Player.hasLevel} can measure (audio tracks, and MIDI lanes with the bundled worklet; others get an empty slot): `"strip"` a
    * vertical stereo meter at the right edge of the header, shown at every row height; `"fader"` a stereo meter
-   * filling the volume fader's background, a knob for the gain and the dB value on hover, on the fader's scale (hidden with the fader: short rows, narrow headers,
+   * filling the volume fader's background, a knob for the gain (the dB value with `faderTooltip`), on the fader's scale (hidden with the fader: short rows, narrow headers,
    * `showMixer: false`); `false` none. Default false.
    */
   meter?: "strip" | "fader" | false;
@@ -89,7 +100,12 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     else p.setSolo(track.id, on);
   };
   const fader = h("div", { class: "mc-fader", title: "Volume (drag or arrow keys, double-click to reset)", attrs: slider(`Volume of ${track.name}`) });
-  const fill = h("div", { class: "mc-fader-fill", style: { background: color.base } });
+  const fill = h("div", { class: "mc-fader-fill" });
+  const faderStyle = cfg.faderStyle ?? "knob";
+  if (faderStyle === "track") {
+    fader.classList.add("mc-fader-track");
+    fill.style.background = color.base;
+  }
   const flabel = h("div", { class: "mc-fader-label" });
   fader.append(fill, flabel);
   // a pan knob: the arc grows from 12 o'clock toward L or R (±135°), the pointer shows the position
@@ -120,6 +136,9 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   // the narrow-header grid (styles.ts) assumes the default layout
   if (cfg.layout && JSON.stringify(cfg.layout) !== JSON.stringify(DEFAULT_HEADER_LAYOUT)) main.classList.add("mc-h-custom");
   header.append(strip, main);
+  // the dB bubble of a knob fader sits over the knob; in the top row (custom layouts) under it, inside the header
+  if (layout[0]?.includes("fader")) fader.classList.add("mc-fader-below");
+  if (cfg.faderTooltip) fader.classList.add("mc-fader-tip");
 
   const fr = faderScale(cfg.faderRange);
   const meterMode = cfg.meter ?? false;
@@ -128,7 +147,7 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", scale: fr.dbToPos, className: inFader ? "mc-meter-fader" : "mc-meter-strip" });
     if (inFader) {
       // GarageBand style: the meter fills the fader's background and a neutral knob marks the gain; the dB value
-      // shows on hover / drag / focus (the meter fades back then)
+      // shows with faderTooltip, in a bubble over the knob (following it) on hover / drag / focus
       fader.classList.add("mc-fader-metered");
       fader.prepend(m.el);
       flabel.before(h("div", { class: "mc-fader-knob" }));
@@ -136,6 +155,11 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   } else if (meterMode === "strip") {
     // an empty slot of the strip's width, shown only when some row of the widget has a meter, so controls line up
     header.append(h("div", { class: "mc-meter-slot", attrs: { "aria-hidden": "true" } }));
+  }
+  if (faderStyle === "knob" && !fader.classList.contains("mc-fader-metered")) {
+    // looks like meter "fader" without the meter: a neutral knob marks the gain (dB bubble with faderTooltip)
+    fader.classList.add("mc-fader-knobbed");
+    flabel.before(h("div", { class: "mc-fader-knob" }));
   }
   // 0 dB is a detent: the fader rests there for FADER_DETENT_PX of travel (alt: no detent)
   const detent = fr.min < 0 && fr.max >= 0 ? fr.dbToPos(0) : undefined;

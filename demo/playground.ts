@@ -77,6 +77,9 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "laneHeight", label: "laneHeight", scope: "tracks", def: 72, range: [16, 160, 2], hint: "header: <64 no mixer, <40 one line, <28 name only" },
       { key: "showMixer", label: "showMixer", scope: "tracks", def: true },
       { key: "showMuteSolo", label: "showMuteSolo", scope: "tracks", def: true },
+      { key: "meter", label: "meter", scope: "tracks", def: "false", options: { false: "false", fader: "fader", strip: "strip" }, hint: "level meter per track: in the fader / a strip at the right edge" },
+      { key: "faderStyle", label: "faderStyle", scope: "tracks", def: "knob", options: { knob: "knob", bar: "bar", track: "track" }, hint: "ignored with meter: fader" },
+      { key: "faderTooltip", label: "faderTooltip", scope: "tracks", def: false, hint: "dB bubble over the knob (knob / meter: fader)" },
       { key: "clipMode", label: "clipMode", scope: "tracks", def: "none", options: { segments: "segments", single: "single", full: "full", none: "none" } },
       { key: "clipGapBars", label: "clipGapBars", scope: "tracks", def: 2, range: [0.5, 8, 0.5], hint: "clipMode: segments" },
       { key: "snapClipsToBars", label: "snapClipsToBars", scope: "tracks", def: true },
@@ -102,6 +105,9 @@ const GROUPS: { title: string; scope: Scope | "general"; layouts?: LayoutName[];
       { key: "sidebarWidth", label: "sidebarWidth", scope: "pianoRoll", def: 220, range: [80, 480, 10], hint: "sidebar (pianoroll layout)", layouts: ["pianoroll"] },
       { key: "resizableSidebar", label: "resizableSidebar", scope: "pianoRoll", def: true, hint: "drag the sidebar edge; double-click resets", layouts: ["pianoroll"] },
       { key: "sidebarRowHeight", label: "sidebarRowHeight", scope: "pianoRoll", def: 72, range: [16, 160, 2], hint: "header: <64 no mixer, <40 one line, <28 name only", layouts: ["pianoroll"] },
+      { key: "meter", label: "meter", scope: "pianoRoll", def: "false", options: { false: "false", fader: "fader", strip: "strip" }, hint: "sidebar rows: level meter per track", layouts: ["pianoroll"] },
+      { key: "faderStyle", label: "faderStyle", scope: "pianoRoll", def: "knob", options: { knob: "knob", bar: "bar", track: "track" }, hint: "sidebar rows; ignored with meter: fader", layouts: ["pianoroll"] },
+      { key: "faderTooltip", label: "faderTooltip", scope: "pianoRoll", def: false, hint: "sidebar rows: dB bubble over the knob", layouts: ["pianoroll"] },
       { key: "colorBy", label: "colorBy", scope: "pianoRoll", def: "track", options: { track: "track", velocity: "velocity", pitch: "pitch" } },
       { key: "velocityOpacity", label: "velocityOpacity", scope: "pianoRoll", def: false },
       { key: "keyRange", label: "keyRange", scope: "pianoRoll", def: "auto", options: { auto: "auto", full: "full" } },
@@ -183,6 +189,7 @@ function runtime(c: Ctl, val: Value): unknown {
   if (c.key === "symmetric") return val === "true";
   if (c.key === "keyPadding") return val === "auto" ? "auto" : Number(val);
   if (c.key === "usedPitchesOnly") return val === "drums" ? "drums" : val === "true";
+  if (c.key === "meter") return val === "false" ? false : val;
   return val;
 }
 function source(c: Ctl, val: Value): string {
@@ -194,6 +201,7 @@ function source(c: Ctl, val: Value): string {
   if (c.key === "symmetric") return String(val === "true");
   if (c.key === "keyPadding") return val === "auto" ? '"auto"' : String(Number(val));
   if (c.key === "usedPitchesOnly") return val === "drums" ? '"drums"' : String(val === "true");
+  if (c.key === "meter") return val === "false" ? "false" : JSON.stringify(val);
   return typeof val === "string" ? JSON.stringify(val) : String(val);
 }
 
