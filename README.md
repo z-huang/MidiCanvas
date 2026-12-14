@@ -60,4 +60,6 @@ your own files and change options live.
 - [Customization](docs/CUSTOMIZATION.md): recipes such as "color notes by velocity" or "a results page"
 - [Theming](docs/THEMING.md): colors, palettes, CSS variables
 
-License: MIT. SpessaSynth is Apache-2.0. GeneralUser GS has its own permissive license.
+License: MIT. Bundled third-party code (SpessaSynth, lamejs, …) keeps its own license: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The default soundfont, GeneralUser GS, is loaded from a CDN and has its
+own permissive license.
