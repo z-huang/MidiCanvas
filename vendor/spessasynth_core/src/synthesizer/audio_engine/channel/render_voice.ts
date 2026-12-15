@@ -533,10 +533,18 @@ export function renderVoice(
              * the modulation envelope and LFO excursions are not smoothed.
              */
             const step = f.smoothingStep;
-            f.currentInitialFc += Math.max(
-                -step,
-                Math.min(step, initialFc - f.currentInitialFc)
-            );
+            // Only the audible part of a change takes time. The rest of the sum is kept,
+            // Since an envelope or an LFO can bring it back into range
+            const low = 1500 - lowpassExcursion;
+            const high =
+                Math.min(13_500, modulated[GeneratorTypes.maxFilterFc]) -
+                lowpassExcursion;
+            const from = Math.max(low, Math.min(high, f.currentInitialFc));
+            const to = Math.max(low, Math.min(high, initialFc));
+            f.currentInitialFc =
+                Math.abs(to - from) <= step
+                    ? initialFc
+                    : from + (to > from ? step : -step);
         } else {
             // Filter initialization, set the current fc to target
             f.initialized = true;
@@ -568,12 +576,16 @@ export function renderVoice(
             targetCutoff > 13_499 &&
             modulatedResonance === 0
         ) {
-            f.currentInitialFc = 13_500;
+            // We allow above 13500 at this point in time
             // Filter is open, apply gain
             for (let i = 0; i < sampleCount; i++) {
                 out[i] += buffer[i] * gain;
                 gain += gainInc;
             }
+            // Continue from the last sample, so the filter doesn't click when an LFO or an envelope closes it at once.
+            // A difference between the two last samples would grow into a thump at a low cutoff, so both are the same
+            if (sampleCount > 0)
+                f.x1 = f.x2 = f.y1 = f.y2 = buffer[sampleCount - 1];
         } else {
             // Check if the frequency has changed. if so, calculate new coefficients
             if (
@@ -587,6 +599,11 @@ export function renderVoice(
                 f.calculateCoefficients(targetCutoff);
             }
 
+            /*
+             * A cutoff that jumps in extreme ways can thump or get far too loud here.
+             * We keep the last samples and not the states of a state variable filter,
+             * because those burst when the resonance drops.
+             */
             // Filter the input
             // Initial filtering code was ported from meltysynth created by sinshu.
             const { a0, a1, a2, a3, a4 } = f;
@@ -629,6 +646,10 @@ export function renderVoice(
                 y1 = filtered;
                 out[i] += filtered * gain;
             }
+            // The filter starts over before it reaches NaN, which would stay in the effects and break everything after it.
+            // The limit is for the level after the gain, as loud samples and a high resonance can be far above 1 before it
+            if (!(Math.abs(y1) * Math.max(gain, 1e-9) < 1000))
+                x1 = x2 = y1 = y2 = 0;
             f.x1 = x1;
             f.x2 = x2;
             f.y1 = y1;

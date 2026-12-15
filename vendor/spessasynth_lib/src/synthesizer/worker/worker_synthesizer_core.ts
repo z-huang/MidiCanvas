@@ -186,10 +186,7 @@ export class WorkerSynthesizerCore extends BasicSynthesizerCore {
                         {
                             binary: data.binary,
                             fileName:
-                                data.bank.soundBankInfo.name +
-                                (data.bank.soundBankInfo.version.major === 3
-                                    ? ".sf3"
-                                    : ".sf2")
+                                data.bank.soundBankInfo.name + data.extension
                         },
                         [data.binary]
                     );
@@ -215,8 +212,8 @@ export class WorkerSynthesizerCore extends BasicSynthesizerCore {
 
             case "writeSFe": {
                 const opts = m.data;
-                void this.runOffline("workerSynthWriteFile", () => {
-                    const data = writeSFeWorker.call(this, opts);
+                void this.runOffline("workerSynthWriteFile", async () => {
+                    const data = await writeSFeWorker.call(this, opts);
                     this.postReady(
                         "workerSynthWriteFile",
                         {
@@ -281,8 +278,15 @@ export class WorkerSynthesizerCore extends BasicSynthesizerCore {
 
     protected stopAudioLoop() {
         this.synthesizer.stopAll(true);
-        for (const seq of this.sequencers) {
+        for (const [id, seq] of this.sequencers.entries()) {
+            if (seq.paused) continue;
             seq.pause();
+            // The main thread sequencer keeps its clock running otherwise
+            this.post({
+                type: "sequencerReturn",
+                data: { type: "paused", data: seq.currentTime, id },
+                currentTime: this.synthesizer.currentTime
+            });
         }
         this.audioLoopRunning = false;
     }

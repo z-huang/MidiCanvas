@@ -20,7 +20,6 @@ import { BankSelectHacks } from "../../utils/midi_hacks";
 import type {
     MIDISystem,
     PresetsWithKeyCombinations,
-    SetSampleFormatOptions,
     SF2VersionTag,
     SFeWriteOptions,
     SoundBankCloneOptions,
@@ -41,7 +40,7 @@ import {
 import { Generator } from "./generator";
 import { SoundBankCloner } from "./sound_bank_cloner";
 import { CustomCurve } from "./custom_curve";
-import { StbVorbis } from "stb-vorbis";
+import * as AudioFiles from "../../utils/audio_files/audio_files";
 
 /**
  * This module represents a single sound bank as a [SpessaSynth SFe](../../../docs/extra/sfe-format.md) bank.
@@ -61,11 +60,12 @@ import { StbVorbis } from "stb-vorbis";
  */
 export class BasicSoundBank {
     /**
-     * A Promise object indicating if the SF3/SF2Pack decoder is ready.
-     * Make sure to await it if you are loading SF3/SF2Pack files.
+     * A Promise object indicating if the decoder for compressed samples is ready.
+     * Await it before loading SF2Pack files and before using compressed samples. One decoded earlier fails like any
+     * sample that can't be decoded: it plays and is written as silence until it gets new data.
      * It only needs to be awaited once, globally. Then all banks can be loaded synchronously.
      */
-    public static ready: Promise<void> = StbVorbis.ready;
+    public static ready: Promise<void> = AudioFiles.ready;
 
     /**
      * The custom modulator curves of the bank (SFe only), in the order they are written.
@@ -140,7 +140,7 @@ export class BasicSoundBank {
      * >
      * > SF3 or SFOGG files are parsed as `sf2` files, but with compressed samples.
      * > The type is still `sf2`.
-     * > An SFe file from before version 4 is read as SF2, and its type is `sf2` too.
+     * > A bank of the SFE Team's format (SFE with an uppercase "E") is read as SF2, and its type is `sf2` too.
      */
     public get type() {
         return this.bankType;
@@ -237,8 +237,8 @@ export class BasicSoundBank {
 
         const b = new BasicSoundBank(mainSf.type, false);
         // The first bank's curves, except the ones only its default modulators use
-        b.addCustomCurves(
-            ...mainSf.customCurves.filter(
+        b.addCustomCurveList(
+            mainSf.customCurves.filter(
                 (c) =>
                     c.useCount === 0 ||
                     c.linkedTo.some((user) => user !== mainSf)
@@ -249,7 +249,7 @@ export class BasicSoundBank {
         // The defaults come from the first bank, with copies of their curves:
         // The merged bank links its own default modulators, which must not count as uses in the first bank
         const defaults = copyWithOwnCurves(mainSf.defaultModulators);
-        b.addCustomCurves(...defaults.curves);
+        b.addCustomCurveList(defaults.curves);
         b.defaultModulators = defaults.modulators;
         b.flush();
         return b;
@@ -340,14 +340,14 @@ export class BasicSoundBank {
      * and adds the custom curves they use. The curves that only the old list used are removed.
      */
     public resetDefaultModulators() {
-        const oldCurves = new Array<CustomCurve>();
+        const oldCurves = new Set<CustomCurve>();
         collectCurves(this.defaultModulators, oldCurves);
         this.defaultModulators = [];
         this.customCurves = this.customCurves.filter(
-            (c) => !oldCurves.includes(c) || c.useCount > 0
+            (c) => !oldCurves.has(c) || c.useCount > 0
         );
         const defaults = copyDefaultModulators();
-        this.addCustomCurves(...defaults.curves);
+        this.addCustomCurveList(defaults.curves);
         this.defaultModulators = defaults.modulators;
     }
 
@@ -381,23 +381,47 @@ export class BasicSoundBank {
         }
         this.addElements(this.samples, sampleList);
 
-        const curveList = new Array<CustomCurve>();
+        const curveList = new Set<CustomCurve>();
         for (const element of [...presets, ...instrumentList]) {
             collectCurves(element.globalZone.modulators, curveList);
             for (const zone of element.zones) {
                 collectCurves(zone.modulators, curveList);
             }
         }
-        this.addCustomCurves(...curveList);
+        this.addCustomCurveList([...curveList]);
     }
 
     /**
      * Adds {@link CustomCurve}s to this sound bank. Curves already in the bank are skipped.
+     *
+     * > **Tip**
+     * >
+     * > Use {@link addCustomCurveList} for long lists. Spreading hundreds of thousands of curves
+     * > into this call exceeds the call stack and crashes!
+     *
      * @param curves The curves to add.
      */
     public addCustomCurves(...curves: CustomCurve[]) {
+        this.addCustomCurveList(curves);
+    }
+
+    /**
+     * Adds a list of {@link CustomCurve}s to this sound bank. Curves already in the bank are skipped.
+     * @param curves The curves to add.
+     */
+    public addCustomCurveList(curves: readonly CustomCurve[]) {
+        if (curves.length < 64) {
+            for (const curve of curves) {
+                if (!this.customCurves.includes(curve)) {
+                    this.customCurves.push(curve);
+                }
+            }
+            return;
+        }
+        const present = new Set(this.customCurves);
         for (const curve of curves) {
-            if (!this.customCurves.includes(curve)) {
+            if (!present.has(curve)) {
+                present.add(curve);
                 this.customCurves.push(curve);
             }
         }
@@ -423,90 +447,9 @@ export class BasicSoundBank {
         this.customCurves.splice(index, 1);
     }
 
-    // noinspection JSUnusedGlobalSymbols
-    /**
-     * Sets the sound bank's sample format _in place_.
-     *
-     * > **Warning**
-     * >
-     * > Note that compressing (sample format `compressed`) usually results
-     * > in permanent sample quality loss! Decompressing does not restore it.
-     * > This method is memory and CPU intensive with large sound banks.
-     *
-     * @param options Options associated with setting the sample format.
-     * @returns The samples whose sample rate or loop points changed.
-     * Compressing resamples samples outside 8000 to 96000 Hz.
-     * @throws Error if `rejectOnFailure` is set and one of the samples has failed to compress.
-     */
-    public async setSampleFormat(options: SetSampleFormatOptions) {
-        const changed = new Array<BasicSample>();
-        const failed = new Array<BasicSample>();
-        let writtenCount = 0;
-        const format = options.format;
-        const progressFunc = options.progressFunction;
-        // Linear async is faster here as the writing function usually uses a single WASM instance
-        for (const s of this.samples) {
-            switch (format) {
-                default:
-                case "pcm": {
-                    // Uncompressed samples already write as s16le, decoding them would only waste memory
-                    if (s.isCompressed) {
-                        s.setAudioData(s.getAudioData(), s.sampleRate);
-                    }
-                    break;
-                }
-
-                case "compressed": {
-                    const f = options.compressionFunction;
-                    if (!f)
-                        throw new Error(
-                            `No compression function supplied but '${format}' was requested.`
-                        );
-                    const { sampleRate, loopStart, loopEnd } = s;
-                    if (!(await s.compressSample(f))) {
-                        failed.push(s);
-                    }
-                    if (
-                        s.sampleRate !== sampleRate ||
-                        s.loopStart !== loopStart ||
-                        s.loopEnd !== loopEnd
-                    ) {
-                        changed.push(s);
-                    }
-                }
-            }
-            writtenCount++;
-            progressFunc?.(writtenCount / this.samples.length);
-
-            SpessaLog.info(
-                `%cEncoded sample %c${writtenCount}. ${s.name}%c of %c${this.samples.length}%c. Compressed: %c${s.isCompressed}%c.`,
-                ConsoleColors.info,
-                ConsoleColors.recognized,
-                ConsoleColors.info,
-                ConsoleColors.recognized,
-                ConsoleColors.info,
-                s.isCompressed
-                    ? ConsoleColors.recognized
-                    : ConsoleColors.unrecognized,
-                ConsoleColors.info
-            );
-        }
-        if (
-            failed.length > 0 &&
-            options.format === "compressed" &&
-            options.rejectOnFailure
-        ) {
-            throw new Error(
-                `Failed to compress ${failed.length} samples: ${failed.map((s) => s.name).join(", ")}`
-            );
-        }
-        // The version is not touched: a writer decides it from what it writes
-        return changed;
-    }
-
     /**
      * Writes out a DLS Level 2 sound bank. This may not be 100% accurate.
-     * Sample data is always written in the S16LE PCM encoding.
+     * 8-bit samples stay 8-bit, all others are written as 16-bit. Samples that can't be decoded or have no data become silence.
      *
      * > **Note**
      * >
@@ -523,27 +466,34 @@ export class BasicSoundBank {
         options: Partial<SoundBankWriteOptions> = DEFAULT_DLS_OPTIONS
     ) {
         const pFunc = options.progressFunction;
-        // First half (progress 0-0.5)
-        const dls = DownloadableSounds.fromSF(
-            this,
-            pFunc ? (p: number) => pFunc(p / 2) : undefined
-        );
-        // Second half (progress 0.5-1)
-        return dls.write({
-            ...options,
-            progressFunction: pFunc
-                ? (p: number) => pFunc(0.5 + p / 2)
-                : undefined
-        });
+        SpessaLog.groupCollapsed("%cSaving DLS...", ConsoleColors.info);
+        try {
+            // First half (progress 0-0.5)
+            const dls = DownloadableSounds.fromSF(
+                this,
+                pFunc ? (p: number) => pFunc(p / 2) : undefined
+            );
+            // Second half (progress 0.5-1)
+            return dls.write({
+                ...options,
+                progressFunction: pFunc
+                    ? (p: number) => pFunc(0.5 + p / 2)
+                    : undefined
+            });
+        } finally {
+            SpessaLog.groupEnd();
+        }
     }
 
     /**
-     * Writes the sound bank as an SF2 or SF3 file.
+     * Writes the sound bank as a SoundFont 2.04 file, as described in [SFe 4.0, section 9.1](../../../docs/extra/sfe-format.md).
+     * Every sample is written as 16-bit, compressed ones are decoded. Samples that can't be decoded or have no data become
+     * silence.
+     * Use {@link writeSF3} to keep compressed samples.
      *
      * > **Warning**
      * >
-     * > This method is memory and CPU intensive with large sound banks,
-     * > especially if compression is enabled.
+     * > This method is memory and CPU intensive with large sound banks.
      *
      * @param writeOptions Options for writing the file.
      * @returns The binary representation of the file.
@@ -551,28 +501,39 @@ export class BasicSoundBank {
     public writeSF2(
         writeOptions: Partial<SoundFont2WriteOptions> = DEFAULT_SF2_WRITE_OPTIONS
     ) {
-        const options = fillWithDefaults(
-            writeOptions,
-            DEFAULT_SF2_WRITE_OPTIONS
-        );
-        return writeSF(
-            this,
-            "sf2",
-            options.software,
-            options.writeDefaultModulators,
-            options.writeExtendedLimits,
-            false,
-            options.progressFunction
-        );
+        return this.writeSoundFont("sf2", writeOptions);
     }
 
     /**
-     * Counts what the sound bank would lose if written as a plain SF2 file and read back:
-     * the SFe generators, modulators, custom curves, alternating loops and bank LSBs.
-     * What the SF2 reader recreates on its own is not counted, so an unchanged SF2 bank has no losses.
+     * Writes the sound bank as a SoundFont 3 file, as described by FluidSynth's
+     * [SoundFont 3 format](https://www.fluidsynth.org/wiki/SoundFont3Format).
+     * Compressed samples are written unchanged, whatever their format, since another program may be able to play them.
+     * The other samples are written as 16-bit, before the compressed ones. Everything else is written like in {@link writeSF2}.
+     *
+     * > **Tip**
+     * >
+     * > This method does not compress anything. To compress the samples first,
+     * > see [Converting Between Formats](../../../docs/extra/converting-between-formats.md).
+     *
+     * @param writeOptions Options for writing the file.
+     * @returns The binary representation of the file.
+     */
+    public writeSF3(
+        writeOptions: Partial<SoundFont2WriteOptions> = DEFAULT_SF2_WRITE_OPTIONS
+    ) {
+        return this.writeSoundFont("sf3", writeOptions);
+    }
+
+    /**
+     * Counts what the sound bank would lose if written with {@link writeSF2} and read back:
+     * the SFe generators, modulators, custom curves, sample formats, samples that can't be decoded or have no data,
+     * alternating loops and bank LSBs. What the SF2 reader recreates on its own is not counted, so an unchanged SF2 bank has no losses.
      * The one exception is an SF2 file that already has a `sampleModes` outside 0 to 3: 4 plays as an alternating loop
      * and is written as a forward loop, any other value is written as 0, and both are counted.
-     * @returns The losses. All zeros means {@link writeSF2} keeps everything.
+     *
+     * Information texts longer than SoundFont 2 allows (255 bytes, 65535 for the comment and subject together)
+     * are cut and not counted.
+     * @returns The losses. All zeros means {@link writeSF2} keeps everything else.
      */
     public getSF2Losses() {
         return getSF2LossesInternal(this);
@@ -604,26 +565,90 @@ export class BasicSoundBank {
     }
 
     /**
+     * Writes the sound bank as an SF2 or SF3 file.
+     */
+    private writeSoundFont(
+        format: "sf2" | "sf3",
+        writeOptions: Partial<SoundFont2WriteOptions>
+    ) {
+        const options = fillWithDefaults(
+            writeOptions,
+            DEFAULT_SF2_WRITE_OPTIONS
+        );
+        return writeSF(
+            this,
+            format,
+            options.software,
+            options.writeDefaultModulators,
+            options.writeExtendedLimits,
+            false,
+            options.progressFunction
+        );
+    }
+
+    /**
      * Adds {@link BasicPreset}s to this sound bank.
+     *
+     * > **Tip**
+     * >
+     * > Use {@link addPresetList} for long lists. Spreading hundreds of thousands of presets
+     * > into this call exceeds the call stack and crashes!
+     *
      * @param presets The presets to add.
      */
     public addPresets(...presets: BasicPreset[]) {
+        this.addPresetList(presets);
+    }
+
+    /**
+     * Adds a list of {@link BasicPreset}s to this sound bank.
+     * @param presets The presets to add.
+     */
+    public addPresetList(presets: readonly BasicPreset[]) {
         this.addElements(this.presets, presets);
     }
 
     /**
      * Adds {@link BasicInstrument}s to this sound bank.
+     *
+     * > **Tip**
+     * >
+     * > Use {@link addInstrumentList} for long lists. Spreading hundreds of thousands of instruments
+     * > into this call exceeds the call stack and crashes!
+     *
      * @param instruments The instruments to add.
      */
     public addInstruments(...instruments: BasicInstrument[]) {
+        this.addInstrumentList(instruments);
+    }
+
+    /**
+     * Adds a list of {@link BasicInstrument}s to this sound bank.
+     * @param instruments The instruments to add.
+     */
+    public addInstrumentList(instruments: readonly BasicInstrument[]) {
         this.addElements(this.instruments, instruments);
     }
 
     /**
      * Adds {@link BasicSample}s to this sound bank.
+     *
+     * > **Tip**
+     * >
+     * > Use {@link addSampleList} for long lists. Spreading hundreds of thousands of samples
+     * > into this call exceeds the call stack and crashes!
+     *
      * @param samples The samples to add.
      */
     public addSamples(...samples: BasicSample[]) {
+        this.addSampleList(samples);
+    }
+
+    /**
+     * Adds a list of {@link BasicSample}s to this sound bank.
+     * @param samples The samples to add.
+     */
+    public addSampleList(samples: readonly BasicSample[]) {
         this.addElements(this.samples, samples);
     }
 
@@ -891,14 +916,13 @@ export class BasicSoundBank {
             return !deletable;
         });
         // Counted from the modulators, not from the links, so a curve in use is never removed
-        const used = new Array<CustomCurve>();
+        const used = new Set<CustomCurve>();
         collectCurves(this.defaultModulators, used);
         for (const element of [...this.presets, ...this.instruments]) {
             for (const zone of [element.globalZone, ...element.zones])
                 collectCurves(zone.modulators, used);
         }
-        const usedSet = new Set(used);
-        this.customCurves = this.customCurves.filter((c) => usedSet.has(c));
+        this.customCurves = this.customCurves.filter((c) => used.has(c));
     }
 
     /**
@@ -1016,6 +1040,7 @@ export class BasicSoundBank {
 
     protected printInfo() {
         for (const [info, value] of Object.entries(this.soundBankInfo)) {
+            if (value === undefined) continue;
             if (typeof value === "object" && "major" in value) {
                 const v = value as SF2VersionTag;
                 SpessaLog.info(
@@ -1033,11 +1058,14 @@ export class BasicSoundBank {
     }
 }
 
-function collectCurves(modulators: readonly Modulator[], list: CustomCurve[]) {
+function collectCurves(
+    modulators: readonly Modulator[],
+    set: Set<CustomCurve>
+) {
     for (const m of modulators) {
         for (const curve of [m.primarySource.curve, m.secondarySource.curve]) {
-            if (curve instanceof CustomCurve && !list.includes(curve)) {
-                list.push(curve);
+            if (curve instanceof CustomCurve) {
+                set.add(curve);
             }
         }
     }

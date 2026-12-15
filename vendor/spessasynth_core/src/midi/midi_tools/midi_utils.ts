@@ -38,6 +38,7 @@ import {
     GSInsertionAddressMap,
     GSReverbAddressMap,
     GSUserDrumParamMap,
+    isWholeParameterMessage,
     NRPNDrumParamByMSB,
     type NRPNDrumParameter,
     NRPNDrumParamMap,
@@ -1604,8 +1605,14 @@ export class MIDIUtils {
     }
 
     private static analyzeXG(syx: SysExAcceptedArray): AnalyzedSysExMessage[] {
-        // Ensure XG
-        if (syx[2] !== 0x4c || syx.length < 7) return [OTHER];
+        // Ensure XG, and skip requests (2n and 3n) and cut off messages like the synthesizer does
+        if (
+            syx[2] !== 0x4c ||
+            syx[1] >> 4 === 2 ||
+            syx[1] >> 4 === 3 ||
+            !isWholeParameterMessage(syx, 3)
+        )
+            return [OTHER];
         const a1 = syx[3]; // Address 1
         const a2 = syx[4]; // Address 2
         const a3 = syx[5]; // Address 3
@@ -2577,11 +2584,12 @@ export class MIDIUtils {
 
     private static analyzeGS(syx: SysExAcceptedArray): AnalyzedSysExMessage[] {
         if (
-            syx.length < 10 ||
             // 0x12: DT1 (Device Transmit)
-            syx[3] !== 0x12
+            syx[3] !== 0x12 ||
+            // A cut off message, skipped like the synthesizer does
+            !isWholeParameterMessage(syx, 4)
         )
-            return [OTHER]; // Corrupted?
+            return [OTHER];
 
         if (
             // Model ID (Display Data)
@@ -2822,7 +2830,7 @@ export class MIDIUtils {
 
         // User Drum Set Bulk Dump
         if (a1 === 0x29) {
-            const dataLength = syx.length - 9;
+            const dataLength = Math.min(128, syx.length - 9);
             // See the corresponding code in synth sysEx handler for comments
 
             let actualDrumParam: number;
@@ -3674,6 +3682,8 @@ export class MIDIUtils {
         data: number
     ): AnalyzedSysExMessage {
         const drumSet = a2 >> 4;
+        // The SC-88 and up have two User Drum Sets
+        if (drumSet > 1) return OTHER;
         switch (a2 & 0xf) {
             // Play Note
             case 0x1: {

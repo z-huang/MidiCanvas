@@ -54,8 +54,8 @@
   "license": "MIT",
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
-    "spessasynth_core": "4.4.12",
-    "spessasynth_lib": "4.4.10"
+    "spessasynth_core": "4.4.16",
+    "spessasynth_lib": "4.4.13"
   },
   "devDependencies": {
     "@types/node": "26.6.10",

@@ -8,6 +8,7 @@ import type { SysExAcceptedArray } from "../../../midi/types";
 import { ConsoleColors } from "../../../utils/other";
 import {
     DEFAULT_GS_DRUM_MAP,
+    isWholeParameterMessage,
     MELODIC_MAP
 } from "../../../midi/midi_tools/sysex_data";
 
@@ -137,6 +138,11 @@ export function rolandSystemExclusive(
 ) {
     // 0x12: DT1 (Device Transmit)
     if (syx[3] === 0x12) {
+        // A cut off message would set F7 or nothing as its value, or read keys past the 128 there are
+        if (!isWholeParameterMessage(syx, 4)) {
+            SpessaLog.gsFail("System Exclusive", syx, "Cut off.");
+            return;
+        }
         // Model ID
         switch (syx[2]) {
             // GS
@@ -146,8 +152,7 @@ export function rolandSystemExclusive(
                 const a2 = syx[5];
                 const a3 = syx[6];
 
-                // Sanity check
-                const data = Math.min(syx[7], 127);
+                const data = syx[7];
                 // SYSTEM MODE SET
                 if (
                     a1 === 0 &&
@@ -1350,6 +1355,19 @@ export function rolandSystemExclusive(
                     }
                     return;
                 }
+                // The address allows User Drum sets 0 to 7, but the Sound Canvas only has two (programs 65 and 66)
+                if (
+                    (a1 === 0x21 || a1 === 0x29) &&
+                    a2 >> 4 >= this.soundBankManager.userDrumSets.length
+                ) {
+                    SpessaLog.gsFail(
+                        "User Drum set",
+                        syx,
+                        `Invalid set ${a2 >> 4}`
+                    );
+                    return;
+                }
+
                 // User Drum Set
                 if (a1 === 0x21) {
                     handleUserDrum.call(this, a2, a3, data, syx);
@@ -1358,7 +1376,8 @@ export function rolandSystemExclusive(
 
                 // User Drum Set Bulk Dump
                 if (a1 === 0x29) {
-                    const dataLength = syx.length - 9;
+                    // One byte for each key
+                    const dataLength = Math.min(128, syx.length - 9);
                     SpessaLog.info(
                         `%cUser Drum Set Bulk Dump detected! Keys: %c${dataLength}`,
                         ConsoleColors.recognized,
@@ -1471,8 +1490,9 @@ export function rolandSystemExclusive(
 
                         case 0xb: {
                             // 16 chars, seems to be a name (spec is wrong? says 12)
-                            actualDrumParam = 0;
-                            break;
+                            // The name belongs to the whole set, so it is handled once and not for every key
+                            handleUserDrum.call(this, a2 & 0xf0, 0, 0, syx);
+                            return;
                         }
                     }
 

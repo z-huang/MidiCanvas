@@ -1,7 +1,7 @@
 MidiCanvas includes code from the projects below. Their licenses follow.
 
 ==============================================================================
-spessasynth_lib 4.4.10 (Apache-2.0)
+spessasynth_lib 4.4.13 (Apache-2.0)
 SpessaSynth (patched build in vendor/, see vendor/README.md): the AudioWorklet synth, in dist/worklet-inline-*.js and dist/standalone/
 ==============================================================================
 
@@ -208,7 +208,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-spessasynth_core 4.4.12 (Apache-2.0)
+spessasynth_core 4.4.16 (Apache-2.0)
 SpessaSynth core (patched): bundled in dist/standalone/ and the worklet
 ==============================================================================
 

@@ -19,9 +19,9 @@ worklet, and they don't apply when a caller passes their own `workletUrl`.
 
 ## Patches
 
-| Patch | Fixes | Test | Upstream (as of lib 4.4.10 / core 4.4.12) |
+| Patch | Fixes | Test | Upstream (as of lib 4.4.13 / core 4.4.16) |
 |---|---|---|---|
-| `spessasynth_lib/0001-worklet-follow-audiocontext-clock` | the worklet's synth clock only advanced by the blocks it rendered; Chrome moves `AudioContext.currentTime` forward 40-110 ms without calling `process()` while a fresh context starts, so the synth ran that far behind and notes scheduled with `{ time }` (Player's note scheduler) sounded late against audio tracks. Now set to the global `currentTime` every block | `test/worklet-clock.test.mjs` | not fixed |
+| `spessasynth_lib/0001-worklet-follow-audiocontext-clock` | the worklet's synth clock only advanced by the blocks it rendered; Chrome moves `AudioContext.currentTime` forward 40-110 ms without calling `process()` while a fresh context starts, so the synth ran that far behind and notes scheduled with `{ time }` (Player's note scheduler) sounded late against audio tracks. Now set to the global `currentTime` every block | `test/worklet-clock.test.mjs` | won't fix: [spessasynth_lib#39](https://github.com/spessasus/spessasynth_lib/issues/39) closed as a Chromium bug ([571344687](https://issues.chromium.org/issues/571344687)); setting the synth clock is not acceptable upstream. Drop the patch once Chromium is fixed |
 | `spessasynth_lib/0002-worklet-channel-level-metering` | not a fix: MidiCanvas meters MIDI lanes. Measures each channel's output peak per block and posts `midicanvasLevels` every interval, once a `midicanvasMeter` message turns it on (off by default). The 16 visualisation outputs wrap at 16 channels, MidiCanvas uses more | `test/worklet-meter.test.mjs` | MidiCanvas-specific |
 | `spessasynth_core/0001-sequencer-paused-seek-keeps-the-requested-time` | a seek while paused resumed at the *next event's* time (setTimeTo overwrote `pausedTime` with `playedTime`), so MIDI started early after seek / resume. Player used to work around it with seek, play, seek | `test/sequencer-seek.test.mjs` | not fixed |
 
