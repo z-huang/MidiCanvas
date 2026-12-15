@@ -6,7 +6,7 @@ the npm packages. That way we can patch it.
 | Path | What |
 |---|---|
 | `spessasynth_lib/`, `spessasynth_core/` | upstream [spessasynth_lib](https://github.com/spessasus/spessasynth_lib) / [spessasynth_core](https://github.com/spessasus/spessasynth_core) `src/`, `tsconfig.json`, `LICENSE`, `package.json` at the npm versions, **with our patches applied** |
-| `spessasynth_lib/dist/spessasynth_processor.min.js` | the built processor: lib's `worklet_processor.ts` bundled with the vendored core (GENERATED, committed so builds and deploys need no extra step) |
+| `spessasynth_lib/dist/spessasynth_processor.min.js` | the built processor: lib's `worklet_processor.ts` bundled with the vendored core (GENERATED, not in git: `dist` is in `.gitignore`. Run `npm run build:worklet` after cloning, before `npm run dev` / `test` / `build`; the demo deploy workflow does) |
 | `../patches/<package>/*.patch` | our changes, applied in name order |
 | `../scripts/vendor-spessasynth.mjs` | download → patch → build |
 | `../test/*.test.mjs` | `npm test` (`test/*.test.mjs`): runs the built processor in a simulated AudioWorkletGlobalScope, one test file per patch |
@@ -31,7 +31,7 @@ worklet, and they don't apply when a caller passes their own `workletUrl`.
 npm install spessasynth_lib@<version> spessasynth_core@<version> --save-exact
 npm run vendor:spessasynth          # downloads both tags, re-applies patches/, rebuilds the processor
 npm run typecheck && npm test && npm run build
-git diff vendor/                    # review upstream changes; commit vendor/ + package*.json
+git diff vendor/                    # review upstream changes; commit vendor/ + package*.json (the built processor stays untracked)
 ```
 
 spessasynth_lib depends on a minimum spessasynth_core (`^x.y.z` in its package.json); pick a core that
