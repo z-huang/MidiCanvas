@@ -1,15 +1,14 @@
 # MidiLane (VS Code)
 
-Opens `.mid` / `.midi` / `.kar` / `.rmi` files in a custom editor built on MidiLane: tracks or piano roll, with SoundFont playback (GeneralUser GS bundled, works offline).
+Opens `.mid` / `.midi` / `.kar` / `.rmi` files in a custom editor built on MidiLane: track rows (click a track to open its piano roll below, drag its top edge to resize; click it again, press Esc, E or × to close), with SoundFont playback (GeneralUser GS bundled, works offline).
 The view reloads when the file changes on disk.
 
 ## Settings
 
 | setting | default | |
 |---|---|---|
-| `midilane.layout` | `tracks` | `tracks` or `pianoroll`: initial layout; the Tracks / Piano roll buttons at the top right switch it per editor (playback continues) |
 | `midilane.theme` | `auto` | `auto` follows the VS Code theme |
-| `midilane.clipMode` | `segments` | clip boxes in the Tracks layout: `segments` (split at 2+ bars of silence), `single` (first to last note), `full` (whole song) or `none` (no boxes) |
+| `midilane.clipMode` | `none` | clip boxes in the track rows: `segments` (split at 2+ bars of silence), `single` (first to last note), `full` (whole song) or `none` (no boxes) |
 | `midilane.soundFont` | bundled | absolute path, workspace-relative path or https URL |
 
 ## Build

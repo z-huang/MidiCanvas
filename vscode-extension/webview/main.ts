@@ -8,14 +8,12 @@ interface VsCodeApi {
 declare function acquireVsCodeApi(): VsCodeApi;
 const vscode = acquireVsCodeApi();
 
-type Layout = "tracks" | "pianoroll";
-interface Config { layout: Layout; theme: "auto" | "dark" | "light"; clipMode: ClipMode; soundFont: string }
-interface State { layout?: Layout }
+interface Config { theme: "auto" | "dark" | "light"; clipMode: ClipMode; soundFont: string }
+/** Per-editor state kept across webview reloads. */
+interface State { rollHeight?: number }
 
-const LAYOUTS: { id: Layout; label: string }[] = [
-  { id: "tracks", label: "Tracks" },
-  { id: "pianoroll", label: "Piano roll" },
-];
+const SVG = (body: string) =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 const app = document.getElementById("app")!;
 const msg = document.getElementById("msg")!;
@@ -23,10 +21,8 @@ const msg = document.getElementById("msg")!;
 let config: Config | null = null;
 let file: { name: string; bytes: Uint8Array } | null = null;
 let ml: MidiLane | null = null;
-/** One player for the editor: survives layout switches, so position and playback carry over. */
 let player: Player | null = null;
-/** Layout picked with the toggle in this editor (kept across webview reloads); else the setting. */
-let chosenLayout = ((vscode.getState() as State | undefined)?.layout) ?? null;
+let state: State = (vscode.getState() as State | undefined) ?? {};
 
 function vsTheme(): "dark" | "light" {
   const cls = document.body.classList;
@@ -55,10 +51,8 @@ function themeOf(c: Config): ThemeInput {
     border: vsColor("editorGroup-border") || vsColor("panel-border") || mix(bg, fg, 0.12),
   };
 }
-const normalizeLayout = (l: string | undefined): Layout => (l === "pianoroll" ? "pianoroll" : "tracks");
 const CLIP_MODES: ClipMode[] = ["segments", "single", "full", "none"];
-const clipModeOf = (c: Config): ClipMode => (CLIP_MODES.includes(c.clipMode) ? c.clipMode : "segments");
-const currentLayout = (): Layout => chosenLayout ?? normalizeLayout(config?.layout);
+const clipModeOf = (c: Config): ClipMode => (CLIP_MODES.includes(c.clipMode) ? c.clipMode : "none");
 
 function showError(text: string) {
   msg.textContent = text;
@@ -88,61 +82,125 @@ async function loadFile() {
   else fit();
 }
 
-function layoutSwitch(active: Layout): HTMLElement {
-  const wrap = document.createElement("div");
-  wrap.style.display = "inline-flex";
-  wrap.style.gap = "2px";
-  for (const { id, label } of LAYOUTS) {
-    const b = document.createElement("button");
-    b.className = "ml-btn" + (id === active ? " ml-on" : "");
-    b.textContent = label;
-    b.title = `Show ${label.toLowerCase()}`;
-    b.addEventListener("click", () => setLayout(id));
-    wrap.append(b);
+/** Fitted to the whole song (as opposed to zoomed in). */
+const isFull = () => !!ml && Number.isFinite(ml.viewport.revealEnd);
+
+/** Full ⇄ comfortable zoom (button at the top right and the Z key). */
+function toggleZoom() {
+  if (!ml) return;
+  if (isFull()) ml.viewport.zoomComfort(player?.currentTime ?? 0, true);
+  else ml.viewport.fit(true, true);
+}
+
+/** Comfortable / full zoom as an icon group. */
+const ZOOMS: { full: boolean; label: string; icon: string }[] = [
+  // magnifier with a plus: zoomed in around the playhead
+  { full: false, label: "Zoom in at the playhead (Z)", icon: SVG('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/>') },
+  // corner brackets: the whole song fits
+  { full: true, label: "Whole song (Z)", icon: SVG('<path d="M3 9V5a2 2 0 0 1 2-2h4M21 9V5a2 2 0 0 0-2-2h-4M3 15v4a2 2 0 0 0 2 2h4M21 15v4a2 2 0 0 1-2 2h-4"/>') },
+];
+const zoomBtn = document.createElement("div");
+zoomBtn.className = "ml-seg";
+zoomBtn.setAttribute("role", "group");
+zoomBtn.setAttribute("aria-label", "Zoom");
+const zoomBtns = ZOOMS.map(({ full, label, icon }) => {
+  const b = document.createElement("button");
+  b.innerHTML = icon;
+  b.style.cssText = "display:inline-flex;align-items:center;padding:4px 8px";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.addEventListener("click", () => { if (isFull() !== full) toggleZoom(); });
+  zoomBtn.append(b);
+  return { b, full };
+});
+function syncZoomBtn() {
+  const full = isFull();
+  for (const { b, full: f } of zoomBtns) {
+    b.classList.toggle("ml-on", f === full);
+    b.setAttribute("aria-pressed", String(f === full));
   }
-  return wrap;
 }
+let unsubZoom: (() => void) | null = null;
 
-function setLayout(layout: Layout) {
-  if (layout === currentLayout()) return;
-  chosenLayout = layout;
-  vscode.setState({ layout } satisfies State);
-  build();
-}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "z" && e.key !== "Z") return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  e.preventDefault();
+  toggleZoom();
+});
 
-/** (Re)create the widget around the shared player. */
+/**
+ * Create the widget around the player: track rows on top; clicking a track opens its piano roll below
+ * (GarageBand style; E or the close button hides it), resizable by dragging its top edge.
+ */
 function build() {
   if (!config || !player) return;
-  const layout = currentLayout();
   ml?.destroy();
   app.replaceChildren();
   ml = createMidiLane(app, {
     player,
-    layout,
+    layout: "tracks+pianoroll",
+    buttonTooltips: true,
+    detailOpen: "onSelect",
+    detailBar: false,
+    resizableDetail: true,
+    detailAnimationMs: DETAIL_ANIMATION_MS,
+    onDetailToggle: () => fitFor(DETAIL_ANIMATION_MS + 50), // the track rows follow the roll as it eases open / closed
+    onDetailResize: (height) => {
+      state = { ...state, rollHeight: height };
+      vscode.setState(state);
+      fit();
+    },
     theme: themeOf(config),
-    tracks: { clipMode: clipModeOf(config) },
-    pianoRoll: { velocityOpacity: true },
+    // the track sidebar stays open (no drag-to-close, no edge handle) and its corner stays empty (no file name)
+    sidebarEdgeHandle: false,
+    tracks: { clipMode: clipModeOf(config), meter: "fader", collapsibleHeader: false, corner: null },
+    pianoRoll: { velocityOpacity: true, height: state.rollHeight ?? 280 },
     transport: {
       position: "top",
-      items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "metronome", "follow", "fit", layoutSwitch(layout)],
+      items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "metronome", "follow", zoomBtn],
     },
   });
-  ml.root.focus({ preventScroll: true }); // keep keyboard shortcuts working after a switch
+  // Fill the webview: the track rows take the room left, the piano roll sits at the bottom.
+  // no focus ring: the widget is the whole page and keeps focus for its shortcuts
+  Object.assign(ml.root.style, { display: "flex", flexDirection: "column", minHeight: "100vh", boxShadow: "none" });
+  const rollSection = ml.pianoRoll?.root.parentElement;
+  if (rollSection) rollSection.style.marginTop = "auto";
+  unsubZoom?.();
+  unsubZoom = ml.viewport.on("change", syncZoomBtn);
+  syncZoomBtn();
+  ml.root.focus({ preventScroll: true }); // keyboard shortcuts work right away
   requestAnimationFrame(fit);
 }
 
-/** Size the views so the widget fills the whole webview. */
+const DETAIL_ANIMATION_MS = 220;
+let fitFrame = 0;
+/** Re-fit every frame for `ms` (while the piano roll animates). */
+function fitFor(ms: number) {
+  cancelAnimationFrame(fitFrame);
+  const end = performance.now() + ms;
+  const loop = () => {
+    fit();
+    if (performance.now() < end) fitFrame = requestAnimationFrame(loop);
+  };
+  fitFrame = requestAnimationFrame(loop);
+}
+
+/** Size the track rows to the room the transport and the piano roll leave. */
 function fit() {
-  if (!ml) return;
+  if (!ml?.arrangement) return;
   document.body.style.background = getComputedStyle(ml.root).backgroundColor;
   const H = window.innerHeight;
-  const free = () => H - ml!.root.offsetHeight;
-  const bodyH = (sel: string) => (ml!.root.querySelector(sel) as HTMLElement | null)?.offsetHeight ?? 0;
-  if (ml.pianoRoll) {
-    ml.pianoRoll.update({ height: Math.max(160, bodyH(".ml-pr-body") + free()) });
-  } else if (ml.arrangement) {
-    ml.arrangement.update({ maxHeight: Math.max(100, bodyH(".ml-arr-body") + free()) });
-  }
+  const arrSection = ml.arrangement.root.parentElement!;
+  const arrBody = (ml.root.querySelector(".ml-arr-body") as HTMLElement | null)?.offsetHeight ?? 0;
+  let others = 2; // root border
+  for (const el of ml.root.children) if (el !== arrSection) others += (el as HTMLElement).offsetHeight;
+  const arrChrome = arrSection.offsetHeight - arrBody; // ruler row, borders
+  ml.arrangement.update({ maxHeight: Math.max(60, H - others - arrChrome) });
+  // keep some track rows visible when the roll is dragged up
+  ml.options.maxDetailHeight = Math.max(120, H - 260);
 }
 
 let resizeFrame = 0;
@@ -158,13 +216,9 @@ window.addEventListener("message", (e) => {
     config = data as Config;
     if (!prev) return void loadFile();
     if (!ml) return;
-    // A changed layout setting applies unless this editor's toggle overrides it.
-    if (!chosenLayout && normalizeLayout(prev.layout) !== normalizeLayout(config.layout)) build();
-    else {
-      ml.setTheme(themeOf(config));
-      if (clipModeOf(prev) !== clipModeOf(config)) ml.arrangement?.update({ clipMode: clipModeOf(config) });
-      fit();
-    }
+    ml.setTheme(themeOf(config));
+    if (clipModeOf(prev) !== clipModeOf(config)) ml.arrangement?.update({ clipMode: clipModeOf(config) });
+    fit();
   } else if (data?.type === "file") {
     const bin = atob(data.base64 ?? "");
     const bytes = new Uint8Array(bin.length);

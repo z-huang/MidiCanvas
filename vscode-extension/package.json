@@ -31,13 +31,6 @@
     "configuration": {
       "title": "MidiLane",
       "properties": {
-        "midilane.layout": {
-          "type": "string",
-          "enum": ["tracks", "pianoroll"],
-          "enumDescriptions": ["Arrangement: one row per track", "Piano roll of all tracks"],
-          "default": "tracks",
-          "description": "Initial layout of the MIDI viewer. Switch per editor with the buttons at the top right."
-        },
         "midilane.theme": {
           "type": "string",
           "enum": ["auto", "dark", "light"],
@@ -53,8 +46,8 @@
             "One clip per track spanning the whole song",
             "No clip boxes: notes drawn directly on the lane"
           ],
-          "default": "segments",
-          "description": "How notes are grouped into clip boxes in the Tracks layout."
+          "default": "none",
+          "description": "How notes are grouped into clip boxes in the track rows."
         },
         "midilane.soundFont": {
           "type": "string",

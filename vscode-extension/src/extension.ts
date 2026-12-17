@@ -53,9 +53,8 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
       if (soundFont) soundFontUrl = soundFont.kind === "url" ? soundFont.url : webview.asWebviewUri(soundFont.uri).toString();
       webview.postMessage({
         type: "config",
-        layout: cfg.get<string>("layout", "tracks"),
         theme: cfg.get<string>("theme", "auto"),
-        clipMode: cfg.get<string>("clipMode", "segments"),
+        clipMode: cfg.get<string>("clipMode", "none"),
         soundFont: soundFontUrl,
       });
     };
@@ -90,7 +89,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
 
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
-        if (["layout", "theme", "clipMode"].some((k) => e.affectsConfiguration(`midilane.${k}`))) sendConfig();
+        if (["theme", "clipMode"].some((k) => e.affectsConfiguration(`midilane.${k}`))) sendConfig();
       },
       undefined,
       disposables,
