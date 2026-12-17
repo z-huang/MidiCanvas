@@ -46,6 +46,8 @@ export interface Theme {
   keyWhite: string;
   /** Piano black key. */
   keyBlack: string;
+  /** Volume fader knob. Dimmer than `keyWhite` in the dark preset, so it doesn't outshine the track names. */
+  knob: string;
   /** Pressed key overlay (during playback). */
   keyActive: string;
   /** Muted button "on" color. */
@@ -139,6 +141,7 @@ export const darkTheme: Theme = {
   rulerText: "#cfcfcf",
   keyWhite: "#e4e2dc",
   keyBlack: "#1a1a1a",
+  knob: "#9a9a9a",
   keyActive: "#8fb0ff",
   mute: "#e0a74a",
   solo: "#6cc3ff",
@@ -176,6 +179,7 @@ export const lightTheme: Theme = {
   rulerText: "#444",
   keyWhite: "#ffffff",
   keyBlack: "#2b2b2b",
+  knob: "#ffffff",
   keyActive: "#3d6be0",
   danger: "#c62828",
   meterLow: "#2e9e57",

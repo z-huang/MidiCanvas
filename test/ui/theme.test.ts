@@ -169,3 +169,15 @@ describe("trackColorOf precedence: function → track.color → trackColors → 
     expect(seen).toBe(darkTheme);
   });
 });
+
+// The fader knob used keyWhite (#e4e2dc in dark), the brightest thing in a dark track header. It has its own token now.
+describe("knob token", () => {
+  const lum = (c: string) => { const [r, g, b] = parseColor(c)!; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  test("dark: dimmer than the text and the white keys; light: white; the knob CSS uses it", () => {
+    expect(lum(darkTheme.knob)).toBeLessThan(lum(darkTheme.text) * 0.75);
+    expect(lum(darkTheme.knob)).toBeLessThan(lum(darkTheme.keyWhite));
+    expect(lightTheme.knob).toBe("#ffffff");
+    expect(STYLESHEET).toMatch(/\.ml-fader-knob\{[^}]*background:var\(--ml-knob\)/);
+    expect(resolveTheme({ extends: "dark", knob: "#555555" }).knob).toBe("#555555");
+  });
+});

@@ -30,6 +30,7 @@ Change it at runtime with `ml.setTheme(...)` (or `view.setTheme(...)`).
 | `playhead` | Playhead line + marker. |
 | `rulerText` | Ruler numbers. |
 | `keyWhite`, `keyBlack`, `keyActive` | Piano keyboard. |
+| `knob` | Volume fader knob (dark preset: a mid grey, so it doesn't outshine the track names; light: white). |
 | `mute`, `solo` | M / S "on" colors. |
 | `danger` | Error text in the transport status. |
 | `meterLow`, `meterMid`, `meterHigh` | Level meter colors: below -12 dB, -12 to 0 dB, over 0 dB (and the clip mark). |

@@ -155,7 +155,7 @@ const CSS = /* css */ `
 .ml-fader-knobbed.ml-fader-filled .ml-fader-fill{display:block;width:calc(3px + var(--ml-fader-pos,0) * (100% - 6px - var(--ml-fader-knob)) + var(--ml-fader-knob) / 2);border-radius:var(--ml-radius-sm) 0 0 var(--ml-radius-sm)}
 /* an upright rounded rect (width --ml-fader-knob), inset 3px on every side, also at either end; same corner radius as the
    fader and M / S (strictly concentric corners would be 1px: too sharp to read as rounded) */
-.ml-fader-knob{position:absolute;top:3px;bottom:3px;left:calc(3px + var(--ml-fader-pos,0) * (100% - 6px - var(--ml-fader-knob)));width:var(--ml-fader-knob);border-radius:var(--ml-radius-sm);background:var(--ml-key-white);box-shadow:0 0 0 1px var(--ml-border),0 1px 2px var(--ml-border);pointer-events:none}
+.ml-fader-knob{position:absolute;top:3px;bottom:3px;left:calc(3px + var(--ml-fader-pos,0) * (100% - 6px - var(--ml-fader-knob)));width:var(--ml-fader-knob);border-radius:var(--ml-radius-sm);background:var(--ml-knob);box-shadow:0 0 0 1px var(--ml-border),0 1px 2px var(--ml-border);pointer-events:none}
 .ml-fader-metered .ml-fader-label,.ml-fader-knobbed .ml-fader-label{position:absolute;z-index:2;left:calc(3px + var(--ml-fader-pos,0) * (100% - 6px - var(--ml-fader-knob)) + var(--ml-fader-knob) / 2);bottom:calc(100% + 4px);height:auto;transform:translateX(-50%);padding:2px 6px;border-radius:var(--ml-radius-sm);background:var(--ml-tooltip);color:var(--ml-tooltip-text);white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s}
 .ml-fader-below .ml-fader-label{bottom:auto;top:calc(100% + 4px)}
 .ml-fader-metered .ml-fader-label i,.ml-fader-knobbed .ml-fader-label i{color:inherit;opacity:.7}
