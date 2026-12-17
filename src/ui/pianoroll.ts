@@ -123,16 +123,20 @@ export interface PianoRollViewOptions extends BaseViewOptions {
    */
   faderRange?: FaderRange;
   /**
-   * Volume fader look: `"knob"` a neutral knob on the fader (as `meter: "fader"`, without the meter; the dB value only with `faderTooltip`); `"bar"` a
-   * quiet text-colored bar with the dB value always shown; `"track"` that bar in the track color. Ignored with
-   * `meter: "fader"` (the meter fills the fader, with a knob). Default `"knob"`.
-   */
-  faderStyle?: "knob" | "bar" | "track";
-  /**
-   * Show the dB value in a bubble over the knob on hover / drag / focus, with `faderStyle: "knob"` or `meter: "fader"`
-   * (the `"bar"` / `"track"` styles always show it). Default false.
+   * Show the dB value in a bubble over the knob on hover / drag / focus, on the volume fader
+   * (with or without `meter: "fader"`). Default false.
    */
   faderTooltip?: boolean;
+  /**
+   * Without `meter: "fader"`: a quiet fill from the left end to the knob, so the level reads at
+   * a glance. Default false.
+   */
+  faderFill?: boolean;
+  /**
+   * Shade of the track color for the header's color strip and pan arc: `"base"` (darker)
+   * or `"light"` (the note / waveform shade, so the strip matches the lane). Default `"base"`.
+   */
+  stripColor?: "base" | "light";
   /**
    * Level meter in the track headers (audio tracks; MIDI lanes on their synth channels, dry, unless the engine uses a
    * custom `workletUrl`): `"strip"` a vertical stereo
@@ -652,8 +656,9 @@ export class PianoRollView extends BaseView {
           subtitle: this.opts.subtitle,
           layout: this.opts.headerLayout,
           faderRange: this.opts.faderRange,
-          faderStyle: this.opts.faderStyle,
           faderTooltip: this.opts.faderTooltip,
+          faderFill: this.opts.faderFill,
+          stripColor: this.opts.stripColor,
           meter: this.opts.meter,
           pickColor: this.opts.colorPicker !== false ? (anchor, ev) => this.pickColor(t, anchor, ev) : undefined,
         }));

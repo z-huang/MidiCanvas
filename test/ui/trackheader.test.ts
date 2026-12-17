@@ -128,7 +128,7 @@ describe("volume fader and faderRange (315a0f3)", () => {
     expect(label(q)).toBe("0.0 dB");
   });
 
-  test("faderStyle: a knob by default (meter-fader look); \"bar\" neutral, \"track\" the track color; meter \"fader\" wins", () => {
+  test("the fader is always a knob (meter-fader look); the removed faderStyle values are ignored", () => {
     const knob = build().q(".mc-fader")!;
     expect(knob.classList.contains("mc-fader-knobbed")).toBe(true);
     expect(knob.querySelectorAll(".mc-fader-knob").length).toBe(1);
@@ -151,13 +151,40 @@ describe("volume fader and faderRange (315a0f3)", () => {
     expect(build({ layout: [["name", "fader"], ["sub", "pan"]] }).q(".mc-fader")!.classList.contains("mc-fader-below")).toBe(true);
     expect(STYLESHEET).not.toMatch(/\.mc-fader-knob\{[^}]*opacity:\.35/);
     expect(STYLESHEET).not.toMatch(/(hover|active|focus-visible) \.mc-fader-knob[^{]*\{opacity/);
-    const bar = build({ faderStyle: "bar" }).q(".mc-fader")!;
-    expect(bar.classList.contains("mc-fader-knobbed")).toBe(false);
-    expect(bar.querySelector(".mc-fader-knob")).toBeNull();
-    expect(bar.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toBe("");
-    const tinted = build({ faderStyle: "track" }).q(".mc-fader")!;
-    expect(tinted.classList.contains("mc-fader-track")).toBe(true);
-    expect(tinted.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toMatch(/#123456|rgb\(18, 52, 86\)/);
+    // faderStyle ("bar" / "track") was removed: untyped callers still passing it get the knob, never a track-colored bar
+    for (const legacy of ["bar", "track"]) {
+      const f = build({ faderStyle: legacy } as Partial<TrackHeaderConfig>).q(".mc-fader")!;
+      expect(f.classList.contains("mc-fader-knobbed")).toBe(true);
+      expect(f.querySelectorAll(".mc-fader-knob").length).toBe(1);
+      expect(f.classList.contains("mc-fader-track")).toBe(false);
+      expect(f.querySelector<HTMLElement>(".mc-fader-fill")!.style.background).toBe("");
+    }
+  });
+
+  test("faderFill: knob fader gets a neutral fill up to the knob center, sized by CSS; off by default", () => {
+    const plain = build().q(".mc-fader")!;
+    expect(plain.classList.contains("mc-fader-filled")).toBe(false);
+    const { q, refresh } = build({ faderFill: true });
+    const f = q(".mc-fader")!;
+    expect(f.classList.contains("mc-fader-filled")).toBe(true);
+    player.setGainDb(track.id, -6);
+    refresh();
+    // no inline width: the CSS width follows --mc-fader-pos and ends at the knob's center
+    expect(q<HTMLElement>(".mc-fader-fill")!.style.width).toBe("");
+    expect(STYLESHEET).toMatch(/\.mc-fader-knobbed\.mc-fader-filled \.mc-fader-fill\{display:block;width:calc\(3px \+ var\(--mc-fader-pos,0\) \* \(100% - 6px - var\(--mc-fader-knob\)\) \+ var\(--mc-fader-knob\) \/ 2\)/);
+    // neutral, not the track color
+    expect(q<HTMLElement>(".mc-fader-fill")!.style.background).toBe("");
+  });
+
+  test("stripColor: \"base\" by default; \"light\" tints the strip and pan arc with the note shade", () => {
+    const rgb = (s: string) => s.replace(/\s/g, "");
+    const def = build();
+    expect(rgb(def.q(".mc-strip")!.style.background)).toMatch(/#123456|rgb\(18,52,86\)/);
+    expect(def.q(".mc-knob-value")!.getAttribute("stroke")).toBe("#123456");
+    const light = build({ stripColor: "light" });
+    expect(rgb(light.q(".mc-strip")!.style.background)).toMatch(/#abcdef|rgb\(171,205,239\)/);
+    expect(light.q(".mc-knob-value")!.getAttribute("stroke")).toBe("#abcdef");
+    expect(light.q<HTMLElement>(".mc-fader-fill")!.style.background).toBe(""); // the fader stays neutral
   });
 
   test("label formatting: + sign, one decimal, -∞ at / below min", () => {

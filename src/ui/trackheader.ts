@@ -48,16 +48,21 @@ export interface TrackHeaderConfig {
   /** Volume fader range and curve. Default {@link DEFAULT_FADER_RANGE}. */
   faderRange?: FaderRange;
   /**
-   * Volume fader look: `"knob"` a neutral knob on the fader (as `meter: "fader"`, without the meter; the dB value only with `faderTooltip`); `"bar"` a
-   * quiet text-colored bar with the dB value always shown; `"track"` that bar in the track color. Ignored with
-   * `meter: "fader"` (the meter fills the fader, with a knob). Default `"knob"`.
-   */
-  faderStyle?: "knob" | "bar" | "track";
-  /**
-   * Show the dB value in a bubble over the knob on hover / drag / focus, with `faderStyle: "knob"` or `meter: "fader"`
-   * (the `"bar"` / `"track"` styles always show it). Default false.
+   * Show the dB value in a bubble over the knob on hover / drag / focus, on the volume fader
+   * (with or without `meter: "fader"`). Default false.
    */
   faderTooltip?: boolean;
+  /**
+   * Without `meter: "fader"`: a quiet text-colored fill from the left end to the knob, so the
+   * level reads at a glance without the dB value. Default false.
+   */
+  faderFill?: boolean;
+  /**
+   * Which shade of the track color the header uses for the color strip and the pan arc:
+   * `"base"` (the darker clip-header shade) or `"light"` (the shade the notes and waveforms are drawn in, so the strip
+   * matches the lane). Default `"base"`.
+   */
+  stripColor?: "base" | "light";
   /**
    * Level meter for tracks {@link Player.hasLevel} can measure (audio tracks, and MIDI lanes with the bundled worklet; others get an empty slot): `"strip"` a
    * vertical stereo meter at the right edge of the header, shown at every row height; `"fader"` a stereo meter
@@ -76,7 +81,8 @@ export interface TrackHeaderConfig {
 export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHeaderConfig): () => void {
   const p = cfg.player;
   const { color } = cfg;
-  const strip = h("div", { class: "mc-strip", style: { background: color.base } });
+  const tint = cfg.stripColor === "light" ? color.light : color.base;
+  const strip = h("div", { class: "mc-strip", style: { background: tint } });
   if (cfg.pickColor) {
     const pick = cfg.pickColor;
     strip.classList.add("mc-pickable");
@@ -100,12 +106,8 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     else p.setSolo(track.id, on);
   };
   const fader = h("div", { class: "mc-fader", title: "Volume (drag or arrow keys, double-click to reset)", attrs: slider(`Volume of ${track.name}`) });
+  // only shown with faderFill (neutral, up to the knob)
   const fill = h("div", { class: "mc-fader-fill" });
-  const faderStyle = cfg.faderStyle ?? "knob";
-  if (faderStyle === "track") {
-    fader.classList.add("mc-fader-track");
-    fill.style.background = color.base;
-  }
   const flabel = h("div", { class: "mc-fader-label" });
   fader.append(fill, flabel);
   // a pan knob: the arc grows from 12 o'clock toward L or R (±135°), the pointer shows the position
@@ -114,7 +116,7 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     `<svg viewBox="0 0 24 24" aria-hidden="true">` +
     `<circle class="mc-knob-face" cx="12" cy="12" r="11"/>` +
     `<path class="mc-knob-track" d="${knobArc(-135, 135)}"/>` +
-    `<path class="mc-knob-value" stroke="${color.base}" d=""/>` +
+    `<path class="mc-knob-value" stroke="${tint}" d=""/>` +
     `<line class="mc-knob-pointer" x1="12" y1="12" x2="12" y2="5"/>` +
     `</svg>`;
   const knobValue = pan.querySelector(".mc-knob-value")!;
@@ -156,9 +158,12 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     // an empty slot of the strip's width, shown only when some row of the widget has a meter, so controls line up
     header.append(h("div", { class: "mc-meter-slot", attrs: { "aria-hidden": "true" } }));
   }
-  if (faderStyle === "knob" && !fader.classList.contains("mc-fader-metered")) {
+  // the fader is always a knob (the "bar" / "track" styles were removed; a faderStyle from untyped callers is ignored)
+  if (!fader.classList.contains("mc-fader-metered")) {
     // looks like meter "fader" without the meter: a neutral knob marks the gain (dB bubble with faderTooltip)
     fader.classList.add("mc-fader-knobbed");
+    // faderFill: the fill runs to the knob's center (CSS computes the width from --mc-fader-pos)
+    if (cfg.faderFill) fader.classList.add("mc-fader-filled");
     flabel.before(h("div", { class: "mc-fader-knob" }));
   }
   // 0 dB is a detent: the fader rests there for FADER_DETENT_PX of travel (alt: no detent)
@@ -198,7 +203,7 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     mute.setAttribute("aria-pressed", String(m.muted));
     solo.setAttribute("aria-pressed", String(m.solo));
     const pos = fr.dbToPos(m.gainDb);
-    fill.style.width = pos * 100 + "%";
+    fill.style.width = fader.classList.contains("mc-fader-filled") ? "" : pos * 100 + "%";
     fader.style.setProperty("--mc-fader-pos", String(pos));
     const dbText = m.gainDb <= fr.min ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1);
     flabel.innerHTML = `${dbText} <i>dB</i>`;

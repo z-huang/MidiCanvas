@@ -86,7 +86,6 @@ const CSS = /* css */ `
 .mc-tog.mc-solo.mc-on{background:var(--mc-solo);color:#1a1a1a}
 .mc-fader{--mc-fader-knob:12px;position:relative;flex:none;width:82px;height:24px;border-radius:var(--mc-radius-sm);background:var(--mc-control);overflow:hidden;cursor:ew-resize;font-variant-numeric:tabular-nums;touch-action:pan-y}
 .mc-fader-fill{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--mc-text) 14%,transparent)}
-.mc-fader-track .mc-fader-fill{opacity:.55}
 .mc-fader-label{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--mc-font-size-sm);gap:3px}
 .mc-fader-label i{font-style:normal;color:var(--mc-text-dim)}
 /* pan knob (trackheader.ts): face, ±135° track, value arc in the track color, pointer */
@@ -148,11 +147,12 @@ const CSS = /* css */ `
 .mc-meter-slot{display:none;flex:none;width:7px;margin:0 -4px 0 -2px}
 .mc-root:has(.mc-meter-strip) .mc-meter-slot{display:block}
 .mc-tiny .mc-meter-strip{margin-top:1px;margin-bottom:1px}
-/* faderStyle "knob" (no meter) looks like meter "fader" without the meter: a knob marks the gain. The dB value shows in a
+/* the knob fader (no meter) looks like meter "fader" without the meter: a knob marks the gain. The dB value shows in a
    bubble over the knob that follows it on hover / drag / focus with faderTooltip (mc-fader-tip; under it when the fader
    is in the top header row), so the knob and meter stay in sight while adjusting */
 .mc-fader-metered,.mc-fader-knobbed{overflow:visible}
 .mc-fader-metered .mc-fader-fill,.mc-fader-knobbed .mc-fader-fill{display:none}
+.mc-fader-knobbed.mc-fader-filled .mc-fader-fill{display:block;width:calc(3px + var(--mc-fader-pos,0) * (100% - 6px - var(--mc-fader-knob)) + var(--mc-fader-knob) / 2);border-radius:var(--mc-radius-sm) 0 0 var(--mc-radius-sm)}
 /* an upright rounded rect (width --mc-fader-knob), inset 3px on every side, also at either end; same corner radius as the
    fader and M / S (strictly concentric corners would be 1px: too sharp to read as rounded) */
 .mc-fader-knob{position:absolute;top:3px;bottom:3px;left:calc(3px + var(--mc-fader-pos,0) * (100% - 6px - var(--mc-fader-knob)));width:var(--mc-fader-knob);border-radius:var(--mc-radius-sm);background:var(--mc-key-white);box-shadow:0 0 0 1px var(--mc-border),0 1px 2px var(--mc-border);pointer-events:none}

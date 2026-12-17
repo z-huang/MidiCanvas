@@ -70,8 +70,7 @@ describe("track header meter option", () => {
     expect(el.querySelector(".mc-fader")!.classList.contains("mc-fader-metered")).toBe(true);
     expect(header(track("audio-0")).querySelector(".mc-fader-metered")).toBeNull();
     expect(el.querySelector(".mc-fader > .mc-fader-knob")).not.toBeNull(); // a neutral knob marks the gain
-    expect(header(track("audio-0"), { faderStyle: "bar" }).querySelector(".mc-fader-knob")).toBeNull();
-    expect(el.querySelectorAll(".mc-fader-knob")).toHaveLength(1); // one knob, not also the faderStyle "knob" one
+    expect(el.querySelectorAll(".mc-fader-knob")).toHaveLength(1); // one knob, not also the plain fader's one
     expect(el.querySelector(".mc-fader-knobbed")).toBeNull();
     expect(el.querySelector(".mc-fader")!.firstElementChild).toBe(m); // under the gain handle and the label
     expect(el.querySelector(".mc-meter-strip")).toBeNull();
