@@ -1,14 +1,14 @@
 {
-  "name": "midicanvas",
-  "displayName": "MidiCanvas",
-  "description": "Open .mid / .midi files in VS Code: tracks, piano roll and falling-notes views with realtime SoundFont playback (MidiCanvas).",
+  "name": "midilane",
+  "displayName": "MidiLane",
+  "description": "Open .mid / .midi files in VS Code: tracks, piano roll and falling-notes views with realtime SoundFont playback (MidiLane).",
   "version": "0.1.0",
-  "publisher": "midicanvas",
+  "publisher": "midilane",
   "author": { "name": "Zion Huang" },
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/z-huang/MidiCanvas.git", "directory": "vscode-extension" },
-  "homepage": "https://github.com/z-huang/MidiCanvas/tree/master/vscode-extension#readme",
-  "bugs": { "url": "https://github.com/z-huang/MidiCanvas/issues" },
+  "repository": { "type": "git", "url": "https://github.com/z-huang/MidiLane.git", "directory": "vscode-extension" },
+  "homepage": "https://github.com/z-huang/MidiLane/tree/master/vscode-extension#readme",
+  "bugs": { "url": "https://github.com/z-huang/MidiLane/issues" },
   "icon": "icon.png",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Visualization", "Other"],
@@ -17,8 +17,8 @@
   "contributes": {
     "customEditors": [
       {
-        "viewType": "midicanvas.midiViewer",
-        "displayName": "MidiCanvas",
+        "viewType": "midilane.midiViewer",
+        "displayName": "MidiLane",
         "selector": [
           { "filenamePattern": "*.mid" },
           { "filenamePattern": "*.midi" },
@@ -29,22 +29,22 @@
       }
     ],
     "configuration": {
-      "title": "MidiCanvas",
+      "title": "MidiLane",
       "properties": {
-        "midicanvas.layout": {
+        "midilane.layout": {
           "type": "string",
           "enum": ["tracks", "pianoroll"],
           "enumDescriptions": ["Arrangement: one row per track", "Piano roll of all tracks"],
           "default": "tracks",
           "description": "Initial layout of the MIDI viewer. Switch per editor with the buttons at the top right."
         },
-        "midicanvas.theme": {
+        "midilane.theme": {
           "type": "string",
           "enum": ["auto", "dark", "light"],
           "default": "auto",
           "description": "Viewer theme. \"auto\" follows the VS Code color theme."
         },
-        "midicanvas.clipMode": {
+        "midilane.clipMode": {
           "type": "string",
           "enum": ["segments", "single", "full", "none"],
           "enumDescriptions": [
@@ -56,7 +56,7 @@
           "default": "segments",
           "description": "How notes are grouped into clip boxes in the Tracks layout."
         },
-        "midicanvas.soundFont": {
+        "midilane.soundFont": {
           "type": "string",
           "default": "",
           "description": "SF2 / SF3 / DLS soundfont: absolute path, workspace-relative path or https URL. Empty = bundled GeneralUser GS."

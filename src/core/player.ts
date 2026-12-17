@@ -1426,7 +1426,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
   appendAudio(track: string | (Omit<AudioSource, "src"> & TrackPosition), chunk: AudioChunk): void {
     const t = this.findOrCreateAudio(track);
     const stream = this.streams.get(t);
-    if (!stream) throw new Error(`[midicanvas] appendAudio: "${t.id}" is not a streaming audio track`);
+    if (!stream) throw new Error(`[midilane] appendAudio: "${t.id}" is not a streaming audio track`);
     const startSec = stream.duration;
     const chans = stream.append(chunk);
     if (!chans.length) return;
@@ -1478,7 +1478,7 @@ export class Player extends Emitter<PlayerEvents> implements EngineClient {
     const ref = pos.before ?? pos.after;
     if (ref !== undefined) {
       const i = list.findIndex((t) => t.id === ref);
-      if (i < 0) throw new Error(`[midicanvas] no ${kind === "midi" ? "MIDI" : "audio"} track "${ref}" to place a track ${pos.before !== undefined ? "before" : "after"}`);
+      if (i < 0) throw new Error(`[midilane] no ${kind === "midi" ? "MIDI" : "audio"} track "${ref}" to place a track ${pos.before !== undefined ? "before" : "after"}`);
       return pos.before !== undefined ? i : i + 1;
     }
     if (pos.at !== undefined && Number.isFinite(pos.at)) return Math.max(0, Math.min(list.length, Math.round(pos.at)));

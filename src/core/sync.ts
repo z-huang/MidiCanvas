@@ -1,7 +1,7 @@
 import type { Unsubscribe } from "./emitter";
 import type { Player } from "./player";
 
-/** Something that has a player: a {@link Player}, or a widget exposing one (e.g. `MidiCanvas`). */
+/** Something that has a player: a {@link Player}, or a widget exposing one (e.g. `MidiLane`). */
 export type SyncTarget = Player | { readonly player: Player };
 
 const playerOf = (t: SyncTarget): Player => ("player" in t ? t.player : t);
@@ -108,12 +108,12 @@ export class TimeSync {
 }
 
 /**
- * Link the playback position of several players or `MidiCanvas` widgets, e.g. a generated and a ground-truth MIDI
+ * Link the playback position of several players or `MidiLane` widgets, e.g. a generated and a ground-truth MIDI
  * shown one above the other. See {@link TimeSync}.
  *
  * ```ts
- * const gen = createMidiCanvas(elA, { midi: "gen.mid", layout: "pianoroll" });
- * const gt = createMidiCanvas(elB, { midi: "gt.mid", layout: "pianoroll" });
+ * const gen = createMidiLane(elA, { midi: "gen.mid", layout: "pianoroll" });
+ * const gt = createMidiLane(elB, { midi: "gt.mid", layout: "pianoroll" });
  * const sync = syncTime(gen, gt);   // seek either, play either: both playheads move together
  * sync.destroy();                   // unlink
  * ```

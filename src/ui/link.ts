@@ -1,7 +1,7 @@
 import type { MidiTrackData } from "../core/midi";
 import type { PianoRollView } from "./pianoroll";
 
-/** A piano roll, or a widget that may have one (e.g. `MidiCanvas`; widgets without one are skipped). */
+/** A piano roll, or a widget that may have one (e.g. `MidiLane`; widgets without one are skipped). */
 export type HighlightTarget = PianoRollView | { readonly pianoRoll: PianoRollView | null };
 
 export interface LinkHighlightOptions {

@@ -39,60 +39,60 @@ function header(t: Track, cfg: Partial<TrackHeaderConfig> = {}) {
 describe("track header meter option", () => {
   test("no meter by default (and no slot)", () => {
     const el = header(track("audio-0"));
-    expect(el.querySelector(".mc-meter")).toBeNull();
-    expect(el.querySelector(".mc-meter-slot")).toBeNull();
-    expect(el.querySelector(".mc-fader-metered")).toBeNull();
+    expect(el.querySelector(".ml-meter")).toBeNull();
+    expect(el.querySelector(".ml-meter-slot")).toBeNull();
+    expect(el.querySelector(".ml-fader-metered")).toBeNull();
   });
 
   test('"strip": a vertical stereo meter as the header\'s last part, for audio and MIDI tracks', () => {
     const el = header(track("audio-0"), { meter: "strip" });
     const m = el.lastElementChild as HTMLElement;
-    expect(m.classList.contains("mc-meter-strip")).toBe(true);
-    expect(m.classList.contains("mc-meter-v")).toBe(true);
-    expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(2);
-    expect(header(track("midi-0"), { meter: "strip" }).lastElementChild!.classList.contains("mc-meter-strip")).toBe(true);
+    expect(m.classList.contains("ml-meter-strip")).toBe(true);
+    expect(m.classList.contains("ml-meter-v")).toBe(true);
+    expect(m.querySelectorAll(".ml-meter-ch")).toHaveLength(2);
+    expect(header(track("midi-0"), { meter: "strip" }).lastElementChild!.classList.contains("ml-meter-strip")).toBe(true);
   });
 
   test("a track that can't be metered gets an empty slot of the strip's width, so controls line up", async () => {
     player.hasLevel = (id?: string) => id !== "midi-0";
     const midi = header(track("midi-0"), { meter: "strip" });
-    expect(midi.querySelector(".mc-meter")).toBeNull();
-    expect(midi.lastElementChild!.className).toBe("mc-meter-slot");
-    expect(header(track("midi-0"), { meter: "fader" }).querySelector(".mc-meter-slot")).toBeNull();
+    expect(midi.querySelector(".ml-meter")).toBeNull();
+    expect(midi.lastElementChild!.className).toBe("ml-meter-slot");
+    expect(header(track("midi-0"), { meter: "fader" }).querySelector(".ml-meter-slot")).toBeNull();
   });
 
   test('the strip stays with showMixer: false; "fader" fills the fader background with a stereo meter, and not without a fader', () => {
-    expect(header(track("audio-0"), { meter: "strip", showMixer: false }).querySelector(".mc-meter-strip")).not.toBeNull();
+    expect(header(track("audio-0"), { meter: "strip", showMixer: false }).querySelector(".ml-meter-strip")).not.toBeNull();
     const el = header(track("audio-0"), { meter: "fader" });
-    const m = el.querySelector(".mc-fader > .mc-meter-fader")!;
-    expect(m.classList.contains("mc-meter-h")).toBe(true);
-    expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(2);
-    expect(el.querySelector(".mc-fader")!.classList.contains("mc-fader-metered")).toBe(true);
-    expect(header(track("audio-0")).querySelector(".mc-fader-metered")).toBeNull();
-    expect(el.querySelector(".mc-fader > .mc-fader-knob")).not.toBeNull(); // a neutral knob marks the gain
-    expect(el.querySelectorAll(".mc-fader-knob")).toHaveLength(1); // one knob, not also the plain fader's one
-    expect(el.querySelector(".mc-fader-knobbed")).toBeNull();
-    expect(el.querySelector(".mc-fader")!.firstElementChild).toBe(m); // under the gain handle and the label
-    expect(el.querySelector(".mc-meter-strip")).toBeNull();
-    expect(header(track("audio-0"), { meter: "fader", showMixer: false }).querySelector(".mc-meter")).toBeNull();
-    expect(header(track("audio-0"), { meter: false }).querySelector(".mc-meter")).toBeNull();
+    const m = el.querySelector(".ml-fader > .ml-meter-fader")!;
+    expect(m.classList.contains("ml-meter-h")).toBe(true);
+    expect(m.querySelectorAll(".ml-meter-ch")).toHaveLength(2);
+    expect(el.querySelector(".ml-fader")!.classList.contains("ml-fader-metered")).toBe(true);
+    expect(header(track("audio-0")).querySelector(".ml-fader-metered")).toBeNull();
+    expect(el.querySelector(".ml-fader > .ml-fader-knob")).not.toBeNull(); // a neutral knob marks the gain
+    expect(el.querySelectorAll(".ml-fader-knob")).toHaveLength(1); // one knob, not also the plain fader's one
+    expect(el.querySelector(".ml-fader-knobbed")).toBeNull();
+    expect(el.querySelector(".ml-fader")!.firstElementChild).toBe(m); // under the gain handle and the label
+    expect(el.querySelector(".ml-meter-strip")).toBeNull();
+    expect(header(track("audio-0"), { meter: "fader", showMixer: false }).querySelector(".ml-meter")).toBeNull();
+    expect(header(track("audio-0"), { meter: false }).querySelector(".ml-meter")).toBeNull();
   });
 });
 
 describe("transport meter item", () => {
   test('"meter" adds a horizontal stereo master meter', () => {
     const bar = new TransportBar({ player, items: ["play", "meter"] });
-    const m = bar.el.querySelector(".mc-meter-master")!;
-    expect(m.classList.contains("mc-meter-h")).toBe(true);
-    expect(m.querySelectorAll(".mc-meter-ch")).toHaveLength(2);
+    const m = bar.el.querySelector(".ml-meter-master")!;
+    expect(m.classList.contains("ml-meter-h")).toBe(true);
+    expect(m.querySelectorAll(".ml-meter-ch")).toHaveLength(2);
     bar.destroy();
   });
 });
 
 /** Fill height (%) of a vertical meter's channel, from its clip-path. */
-const fill = (m: LevelMeter, ch = 0) => 100 - parseFloat((m.el.querySelectorAll<HTMLElement>(".mc-meter-fill")[ch].style.clipPath.match(/inset\(([\d.]+)%/) ?? [])[1]);
-const holdAt = (m: LevelMeter, ch = 0) => parseFloat(m.el.querySelectorAll<HTMLElement>(".mc-meter-hold")[ch].style.bottom);
-const clipped = (m: LevelMeter) => m.el.querySelector(".mc-meter-clip")!.classList.contains("mc-on");
+const fill = (m: LevelMeter, ch = 0) => 100 - parseFloat((m.el.querySelectorAll<HTMLElement>(".ml-meter-fill")[ch].style.clipPath.match(/inset\(([\d.]+)%/) ?? [])[1]);
+const holdAt = (m: LevelMeter, ch = 0) => parseFloat(m.el.querySelectorAll<HTMLElement>(".ml-meter-hold")[ch].style.bottom);
+const clipped = (m: LevelMeter) => m.el.querySelector(".ml-meter-clip")!.classList.contains("ml-on");
 
 describe("LevelMeter ballistics", () => {
   function meter(trackId?: string) {
@@ -124,7 +124,7 @@ describe("LevelMeter ballistics", () => {
     player.pause();
     await advance(4);
     expect(fill(m)).toBe(0);
-    expect(m.el.querySelector<HTMLElement>(".mc-meter-hold")!.style.opacity).toBe("0");
+    expect(m.el.querySelector<HTMLElement>(".ml-meter-hold")!.style.opacity).toBe("0");
     // nothing moving and not playing: no more reads
     let reads = 0;
     const get = player.getLevel;
@@ -146,7 +146,7 @@ describe("LevelMeter ballistics", () => {
     expect(clipped(m)).toBe(false);
     levels[""] = [1, 1];
     await advance(0.05);
-    (m.el.querySelector(".mc-meter-clip") as HTMLElement).click();
+    (m.el.querySelector(".ml-meter-clip") as HTMLElement).click();
     expect(clipped(m)).toBe(false);
   });
 

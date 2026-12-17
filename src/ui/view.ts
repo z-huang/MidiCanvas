@@ -82,7 +82,7 @@ export interface BaseViewOptions {
    * wraps. 0 = instant. Default 320.
    */
   trackAnimation?: number;
-  /** Don't wrap in a themed `.mc-root` (used when embedding in a composite). */
+  /** Don't wrap in a themed `.ml-root` (used when embedding in a composite). */
   embedded?: boolean;
   /** Inject the default stylesheet. Default true. */
   injectCSS?: boolean;
@@ -137,7 +137,7 @@ export abstract class BaseView {
     this.player = opts.player;
     this.theme = resolveTheme(opts.theme);
     this.viewport = opts.viewport ?? new Viewport({ follow: opts.follow, followAnchor: opts.followAnchor });
-    this.root = h("div", { class: (opts.embedded ? "" : "mc-root ") + (opts.className ?? "") });
+    this.root = h("div", { class: (opts.embedded ? "" : "ml-root ") + (opts.className ?? "") });
     if (!opts.embedded) {
       applyThemeVars(this.root, this.theme);
       this.root.tabIndex = 0;

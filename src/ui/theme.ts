@@ -7,7 +7,7 @@ export interface TrackColor {
 /**
  * Every visual token. Pass a partial object (`theme: { accent: "#f00" }`) to override,
  * or a preset name. All tokens are also exposed as CSS custom properties
- * (`--mc-<kebab-name>`) on the root element, so plain CSS can restyle the DOM parts.
+ * (`--ml-<kebab-name>`) on the root element, so plain CSS can restyle the DOM parts.
  */
 export interface Theme {
   /** Outer background. */
@@ -70,7 +70,7 @@ export interface Theme {
   fontSize: number;
   /**
    * Corner radius for clips/buttons in px. Two more steps are derived from it: small (×⅔, toggles, faders, swatches)
-   * and large (×2, the widget frame and popovers), exposed as `--mc-radius-sm` / `--mc-radius-lg`.
+   * and large (×2, the widget frame and popovers), exposed as `--ml-radius-sm` / `--ml-radius-lg`.
    */
   radius: number;
   /** Clip body darkness: how much of the track color is mixed into `lane` (0-1). */
@@ -205,7 +205,7 @@ export function resolveTheme(input?: ThemeInput): Theme {
 export function applyThemeVars(el: HTMLElement, theme: Theme): void {
   for (const [k, v] of Object.entries(theme)) {
     if (k === "palette") continue;
-    const name = "--mc-" + k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+    const name = "--ml-" + k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
     el.style.setProperty(name, typeof v === "number" && k !== "clipTint" && k !== "mutedOpacity" ? `${v}px` : String(v));
   }
 }

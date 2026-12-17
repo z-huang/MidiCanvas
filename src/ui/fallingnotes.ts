@@ -90,7 +90,7 @@ export class FallingNotesView extends BaseView {
 
   constructor(container: HTMLElement, options: FallingNotesViewOptions) {
     super(container, options);
-    this.root.classList.add("mc-fall");
+    this.root.classList.add("ml-fall");
     this.build();
     this.subs.push(this.player.on("mixer", () => this.renderLegend()));
     if (this.player.tracks.length) this.onLoad();
@@ -101,10 +101,10 @@ export class FallingNotesView extends BaseView {
   }
 
   private build() {
-    this.area = h("div", { class: "mc-fall-area" }, [this.bg.el, this.notes.el]);
-    this.keysWrap = h("div", { class: "mc-fall-keys" }, [this.keys.el, this.keysOverlay.el]);
-    this.body = h("div", { class: "mc-fall-body", style: { height: (this.opts.height ?? 440) + "px" } }, [this.area, this.keysWrap]);
-    this.legend = h("div", { class: "mc-legend" });
+    this.area = h("div", { class: "ml-fall-area" }, [this.bg.el, this.notes.el]);
+    this.keysWrap = h("div", { class: "ml-fall-keys" }, [this.keys.el, this.keysOverlay.el]);
+    this.body = h("div", { class: "ml-fall-body", style: { height: (this.opts.height ?? 440) + "px" } }, [this.area, this.keysWrap]);
+    this.legend = h("div", { class: "ml-legend" });
     this.root.append(this.body, this.legend);
 
     if ((this.opts.wheelZoom ?? "modifier") !== "off") {
@@ -288,19 +288,19 @@ export class FallingNotesView extends BaseView {
     if (!visible) return;
     // re-rendered on every mixer change: keep keyboard focus on the same chip
     const focused = this.legend.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-    const refocus = focused && { id: focused.closest<HTMLElement>(".mc-chip")?.dataset.trackId, dot: focused.tagName === "I" };
+    const refocus = focused && { id: focused.closest<HTMLElement>(".ml-chip")?.dataset.trackId, dot: focused.tagName === "I" };
     this.legend.replaceChildren(
       ...this.shown.map((t) => {
         const c = this.colorOf(t);
         const m = this.player.getMixer(t.id);
         const chip = h("div", {
-          class: "mc-chip" + (this.player.isAudible(t.id) ? "" : " mc-off") + (m.solo ? " mc-soloed" : ""),
+          class: "ml-chip" + (this.player.isAudible(t.id) ? "" : " ml-off") + (m.solo ? " ml-soloed" : ""),
           attrs: { "data-track-id": t.id },
           title: "Click: mute · Alt/⌥-click: solo",
         }, [h("i", { style: { background: c.light } }), t.name]);
         const dot = chip.firstElementChild as HTMLElement;
         if (this.opts.colorPicker !== false) {
-          dot.classList.add("mc-pickable");
+          dot.classList.add("ml-pickable");
           dot.title = "Change color";
           dot.onclick = (ev) => {
             ev.stopPropagation();
@@ -309,7 +309,7 @@ export class FallingNotesView extends BaseView {
         }
         keyButton(chip, `${t.name}: mute (alt: solo)`);
         chip.setAttribute("aria-pressed", String(m.muted));
-        if (dot.classList.contains("mc-pickable")) keyButton(dot, `Change color of ${t.name}`);
+        if (dot.classList.contains("ml-pickable")) keyButton(dot, `Change color of ${t.name}`);
         chip.onclick = (ev) => {
           if (ev.altKey) this.player.setSolo(t.id, !m.solo);
           else this.player.setMuted(t.id, !m.muted);
@@ -318,7 +318,7 @@ export class FallingNotesView extends BaseView {
       }),
     );
     if (refocus?.id) {
-      const chip = [...this.legend.querySelectorAll<HTMLElement>(".mc-chip")].find((c) => c.dataset.trackId === refocus.id);
+      const chip = [...this.legend.querySelectorAll<HTMLElement>(".ml-chip")].find((c) => c.dataset.trackId === refocus.id);
       ((refocus.dot ? chip?.querySelector("i") : chip) as HTMLElement | null | undefined)?.focus({ preventScroll: true });
     }
   }
@@ -537,14 +537,14 @@ export class FallingNotesView extends BaseView {
     ctx.fillStyle = theme.border;
     ctx.fillRect(0, 0, width, 1);
     if ((this.opts.keyLabels ?? "c") === "c" && this.whiteW >= 9) {
-      const mc = this.opts.middleCOctave ?? 4;
+      const ml = this.opts.middleCOctave ?? 4;
       ctx.font = `${Math.max(8, Math.min(12, this.whiteW * 0.55))}px ${theme.font}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.fillStyle = mix(theme.keyWhite, theme.keyBlack, 0.7);
       for (let p = this.lo; p <= this.hi; p++) {
         if (p % 12 !== 0) continue;
-        ctx.fillText(noteName(p, mc), this.keyX[p] + this.whiteW / 2, height - 4);
+        ctx.fillText(noteName(p, ml), this.keyX[p] + this.whiteW / 2, height - 4);
       }
     }
   }

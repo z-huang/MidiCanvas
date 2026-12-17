@@ -7,7 +7,7 @@ export default defineConfig({
     lib: {
       entry: "src/index.ts",
       formats: ["es"],
-      fileName: () => "midicanvas.js",
+      fileName: () => "midilane.js",
     },
     rollupOptions: {
       external: (id) => id === "spessasynth_lib" || id === "spessasynth_core" || id === "@breezystack/lamejs",

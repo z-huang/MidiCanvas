@@ -103,7 +103,7 @@ export const FFMPEG_BIN = FFMPEG ?? "ffmpeg";
 /** Decode with ffmpeg at `sampleRate` (no resampling when it is the file's rate), like decodeAudioData. */
 export const ffmpegDecode: FakeDecoder = (bytes, sampleRate) => {
   // from a file, not a pipe: MP4 with the moov box at the end needs a seekable input
-  const dir = mkdtempSync(join(tmpdir(), "mc-decode-"));
+  const dir = mkdtempSync(join(tmpdir(), "ml-decode-"));
   try {
     const input = join(dir, "in");
     writeFileSync(input, bytes);

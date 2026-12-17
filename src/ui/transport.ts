@@ -76,7 +76,7 @@ export interface TransportOptions {
   bufferingSpinner?: boolean;
   /**
    * Backs the `"sidebar"` item (show / hide the track sidebar): its current state and how to toggle it. Without it
-   * the item is left out. {@link MidiCanvas} fills this in.
+   * the item is left out. {@link MidiLane} fills this in.
    */
   sidebar?: { visible: () => boolean; toggle: () => void };
 }
@@ -120,13 +120,13 @@ export class TransportBar {
 
   constructor(private opts: TransportOptions) {
     const p = opts.player;
-    this.el = h("div", { class: "mc-transport " + (opts.className ?? "") });
+    this.el = h("div", { class: "ml-transport " + (opts.className ?? "") });
     const vp = opts.viewport;
     for (const item of opts.items ?? DEFAULT_TRANSPORT_ITEMS) {
       if (item instanceof HTMLElement) { this.el.append(item); continue; }
       switch (item) {
         case "play":
-          this.playBtn = btn(icons.play, "Play / pause (space)", () => void p.toggle(), "mc-btn-play");
+          this.playBtn = btn(icons.play, "Play / pause (space)", () => void p.toggle(), "ml-btn-play");
           this.el.append(this.playBtn);
           break;
         case "stop": {
@@ -139,22 +139,22 @@ export class TransportBar {
           this.el.append(btn(icons.rewind, "Back to start", () => p.seek(0)));
           break;
         case "time":
-          this.el.append((this.timeEl = h("span", { class: "mc-time" })));
+          this.el.append((this.timeEl = h("span", { class: "ml-time" })));
           break;
         case "position":
-          this.el.append((this.posEl = h("span", { class: "mc-time" })));
+          this.el.append((this.posEl = h("span", { class: "ml-time" })));
           break;
         case "tempo":
-          this.el.append((this.tempoEl = h("span", { class: "mc-time mc-tempo" })));
+          this.el.append((this.tempoEl = h("span", { class: "ml-time ml-tempo" })));
           break;
         case "title":
-          this.el.append((this.titleEl = h("div", { class: "mc-title" })));
+          this.el.append((this.titleEl = h("div", { class: "ml-title" })));
           break;
         case "status":
-          this.el.append((this.statusEl = h("div", { class: "mc-status" })));
+          this.el.append((this.statusEl = h("div", { class: "ml-status" })));
           break;
         case "spacer":
-          this.el.append(h("div", { class: "mc-spacer" }));
+          this.el.append(h("div", { class: "ml-spacer" }));
           break;
         case "loop":
           this.loopBtn = btn(icons.loop, "Loop", () => { p.loop = !p.loop; this.refresh(); });
@@ -189,7 +189,7 @@ export class TransportBar {
           break;
         }
         case "meter":
-          this.meter = new LevelMeter({ player: p, orientation: "horizontal", className: "mc-meter-master" });
+          this.meter = new LevelMeter({ player: p, orientation: "horizontal", className: "ml-meter-master" });
           this.el.append(this.meter.el);
           break;
         case "download": {
@@ -204,7 +204,7 @@ export class TransportBar {
       }
     }
     // Buttons that don't fit go into a "⋯" menu (rightmost first) instead of being cut off or scrolled away.
-    this.moreBtn = btn(icons.more, "More", () => this.toggleMoreMenu(), "mc-more");
+    this.moreBtn = btn(icons.more, "More", () => this.toggleMoreMenu(), "ml-more");
     this.moreBtn.setAttribute("aria-haspopup", "menu");
     this.moreBtn.style.display = "none";
     this.el.append(this.moreBtn);
@@ -224,7 +224,7 @@ export class TransportBar {
       p.on("audio", () => !p.playing && this.updateTime(p.currentTime)),
       p.on("status", ({ status, message }) => {
         // an engine failure (e.g. no AudioWorklet over insecure HTTP) is shown as an error until the next status
-        if (status === "error") return this.setStatus((message ?? "Audio failed to start").replace(/^\[midicanvas\] /, ""), true);
+        if (status === "error") return this.setStatus((message ?? "Audio failed to start").replace(/^\[midilane\] /, ""), true);
         this.engineMessage = status === "loading" ? message ?? "Loading…" : "";
         this.showEngineStatus();
       }),
@@ -233,7 +233,7 @@ export class TransportBar {
         this.showEngineStatus();
         this.showBuffering(buffering);
       }),
-      p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midicanvas\] /, ""), true)),
+      p.on("error", ({ error }) => this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midilane\] /, ""), true)),
     );
     this.refresh();
     this.showEngineStatus();
@@ -248,13 +248,13 @@ export class TransportBar {
     const btn = this.playBtn;
     if (!btn) return;
     if (!on || this.opts.bufferingSpinner === false) {
-      btn.classList.remove("mc-buffering");
+      btn.classList.remove("ml-buffering");
       btn.removeAttribute("aria-busy");
       return;
     }
     this.bufferTimer = window.setTimeout(() => {
       if (!this.opts.player.buffering) return;
-      btn.classList.add("mc-buffering");
+      btn.classList.add("ml-buffering");
       btn.setAttribute("aria-busy", "true");
     }, 250);
   }
@@ -278,7 +278,7 @@ export class TransportBar {
   private setStatus(text: string, isError: boolean) {
     if (!this.statusEl) return;
     this.statusEl.textContent = text;
-    this.statusEl.classList.toggle("mc-error", isError);
+    this.statusEl.classList.toggle("ml-error", isError);
   }
 
   private updateTime(time: number) {
@@ -338,7 +338,7 @@ export class TransportBar {
     const p = this.opts.player;
     const cfg = this.opts.download ?? {};
     this.exporting = true;
-    this.downloadBtn?.classList.add("mc-busy");
+    this.downloadBtn?.classList.add("ml-busy");
     const label = EXPORT_FORMAT_LABELS[format];
     const btnTitle = this.downloadBtn?.title ?? "";
     // Progress goes to the "status" item when present, and to the button tooltip either way.
@@ -357,11 +357,11 @@ export class TransportBar {
       (cfg.onExport ?? downloadBlob)(blob, name, format);
       this.setStatus("", false);
     } catch (error) {
-      this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midicanvas\] /, ""), true);
+      this.setStatus(String((error as Error)?.message ?? error).replace(/^\[midilane\] /, ""), true);
     } finally {
       this.exporting = false;
       if (this.downloadBtn) this.downloadBtn.title = btnTitle;
-      this.downloadBtn?.classList.remove("mc-busy");
+      this.downloadBtn?.classList.remove("ml-busy");
     }
   }
 
@@ -379,7 +379,7 @@ export class TransportBar {
   /** Buttons that can move into the "⋯" menu: every button but play / stop and "⋯" itself, user elements excluded. */
   private get collapsible(): HTMLButtonElement[] {
     return [...this.el.children].filter(
-      (c): c is HTMLButtonElement => c instanceof HTMLButtonElement && c.classList.contains("mc-btn") && !c.classList.contains("mc-btn-play") && c !== this.moreBtn && c.dataset.item !== "stop",
+      (c): c is HTMLButtonElement => c instanceof HTMLButtonElement && c.classList.contains("ml-btn") && !c.classList.contains("ml-btn-play") && c !== this.moreBtn && c.dataset.item !== "stop",
     );
   }
 
@@ -421,7 +421,7 @@ export class TransportBar {
         }
         continue;
       }
-      const on = b.classList.contains("mc-on");
+      const on = b.classList.contains("ml-on");
       items.push({ label: b.getAttribute("aria-label") ?? b.title, icon: b.innerHTML, checked: b.hasAttribute("aria-pressed") ? on : undefined, run: () => b.click() });
     }
     this.openMenu(this.moreBtn, "", items);
@@ -429,23 +429,23 @@ export class TransportBar {
 
   /** A popup menu below (or above) `anchor`, in <body>. */
   private openMenu(anchor: HTMLElement, label: string, items: MenuItem[]): void {
-    const menu = h("div", { class: "mc-menu", attrs: { role: "menu" } });
+    const menu = h("div", { class: "ml-menu", attrs: { role: "menu" } });
     // The menu lives in <body>; carry over the theme variables from where the button sits.
     const cs = getComputedStyle(anchor);
-    for (const v of ["--mc-panel", "--mc-text", "--mc-text-dim", "--mc-border", "--mc-hover", "--mc-radius", "--mc-font", "--mc-font-size", "--mc-accent"]) {
+    for (const v of ["--ml-panel", "--ml-text", "--ml-text-dim", "--ml-border", "--ml-hover", "--ml-radius", "--ml-font", "--ml-font-size", "--ml-accent"]) {
       const val = cs.getPropertyValue(v);
       if (val) menu.style.setProperty(v, val);
     }
-    if (label) menu.append(h("div", { class: "mc-menu-label" }, [label]));
+    if (label) menu.append(h("div", { class: "ml-menu-label" }, [label]));
     for (const it of items) {
       const role = it.checked === undefined ? "menuitem" : "menuitemcheckbox";
-      const item = h("button", { class: "mc-menu-item", attrs: { type: "button", role } }) as HTMLButtonElement;
-      if (it.icon) item.append(h("span", { class: "mc-menu-icon" }));
+      const item = h("button", { class: "ml-menu-item", attrs: { type: "button", role } }) as HTMLButtonElement;
+      if (it.icon) item.append(h("span", { class: "ml-menu-icon" }));
       if (it.icon) (item.firstChild as HTMLElement).innerHTML = it.icon;
-      item.append(h("span", { class: "mc-menu-text", text: it.label }));
+      item.append(h("span", { class: "ml-menu-text", text: it.label }));
       if (it.checked !== undefined) {
         item.setAttribute("aria-checked", String(it.checked));
-        item.append(h("span", { class: "mc-menu-check", text: it.checked ? "✓" : "" }));
+        item.append(h("span", { class: "ml-menu-check", text: it.checked ? "✓" : "" }));
       }
       item.disabled = !!it.disabled;
       item.addEventListener("click", (e) => {
@@ -462,7 +462,7 @@ export class TransportBar {
     if (top + mh > window.innerHeight - pad) top = r.top - mh - 4;
     menu.style.left = Math.max(pad, Math.min(r.right - mw, window.innerWidth - mw - pad)) + "px";
     menu.style.top = Math.max(pad, top) + "px";
-    anchor.classList.add("mc-on");
+    anchor.classList.add("ml-on");
     anchor.setAttribute("aria-expanded", "true");
     (menu.querySelector("button:not(:disabled)") as HTMLButtonElement | null)?.focus();
 
@@ -484,7 +484,7 @@ export class TransportBar {
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", close, true);
       menu.remove();
-      anchor.classList.remove("mc-on");
+      anchor.classList.remove("ml-on");
       anchor.removeAttribute("aria-expanded");
       this.closeMenu = undefined;
     };
@@ -504,13 +504,13 @@ export class TransportBar {
       this.titleEl.textContent = t;
       this.titleEl.title = t;
     }
-    this.followBtn?.classList.toggle("mc-on", this.opts.viewport?.follow !== "off");
+    this.followBtn?.classList.toggle("ml-on", this.opts.viewport?.follow !== "off");
     this.followBtn?.setAttribute("aria-pressed", String(this.opts.viewport?.follow !== "off"));
-    this.loopBtn?.classList.toggle("mc-on", p.loop);
+    this.loopBtn?.classList.toggle("ml-on", p.loop);
     this.loopBtn?.setAttribute("aria-pressed", String(p.loop));
     if (this.metroBtn) {
       const on = p.metronome.enabled;
-      this.metroBtn.classList.toggle("mc-on", on);
+      this.metroBtn.classList.toggle("ml-on", on);
       this.metroBtn.setAttribute("aria-pressed", String(on));
       // dim when the chosen source has nothing to click on (e.g. "beats" without a beat grid)
       const span = Math.max(4, p.duration);
@@ -518,7 +518,7 @@ export class TransportBar {
     }
     if (this.sidebarBtn) {
       const on = this.opts.sidebar!.visible();
-      this.sidebarBtn.classList.toggle("mc-on", on);
+      this.sidebarBtn.classList.toggle("ml-on", on);
       this.sidebarBtn.setAttribute("aria-pressed", String(on));
     }
     this.updateTime(p.currentTime);
@@ -535,7 +535,7 @@ export class TransportBar {
 }
 
 function btn(icon: string, title: string, onClick: () => void, extra = ""): HTMLButtonElement {
-  const b = h("button", { class: "mc-btn " + extra, title, attrs: { type: "button", "aria-label": title } });
+  const b = h("button", { class: "ml-btn " + extra, title, attrs: { type: "button", "aria-label": title } });
   b.innerHTML = icon;
   b.addEventListener("click", (e) => {
     e.stopPropagation();

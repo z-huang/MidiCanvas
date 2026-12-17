@@ -807,7 +807,7 @@ class OggFormat implements AudioFormat {
         const post = this.postBytes;
         if (size > 0) this.sawPage(size);
         if (this.postBytes === post) this.postBytes = Math.min(512 * 1024, this.postBytes * 2);
-        throw new Error("[midicanvas] Ogg: chunk needs more data after it");
+        throw new Error("[midilane] Ogg: chunk needs more data after it");
       }
     }
     const firstOwn = pages.findIndex((p) => base + p.at >= a && base + p.at < b);
@@ -843,7 +843,7 @@ class OggFormat implements AudioFormat {
     else {
       // no packet before ours in the buffer (pages larger than expected): fetch more before it and retry
       this.preBytes = Math.min(512 * 1024, this.preBytes * 2);
-      throw new Error("[midicanvas] Ogg: chunk needs more data before it");
+      throw new Error("[midilane] Ogg: chunk needs more data before it");
     }
     // At the end of the stream the granule may cut the last packet short. Decode it untrimmed (EOS cleared,
     // nominal granule) so the output end is known, then cut.

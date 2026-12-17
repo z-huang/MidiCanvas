@@ -53,22 +53,22 @@ export class LevelMeter {
     const n = opts.stereo === false ? 1 : 2;
     const yellow = this.scale(-12) * 100, red = this.scale(0) * 100;
     // the gradient is laid over the whole bar and revealed by clip-path, so a colour always sits at the same level
-    const gradient = `linear-gradient(to ${this.vertical ? "top" : "right"}, var(--mc-meter-low) ${yellow}%, var(--mc-meter-mid) ${yellow}%, var(--mc-meter-mid) ${red}%, var(--mc-meter-high) ${red}%)`;
+    const gradient = `linear-gradient(to ${this.vertical ? "top" : "right"}, var(--ml-meter-low) ${yellow}%, var(--ml-meter-mid) ${yellow}%, var(--ml-meter-mid) ${red}%, var(--ml-meter-high) ${red}%)`;
     const chans = Array.from({ length: n }, () => {
-      const fill = h("div", { class: "mc-meter-fill", style: { background: gradient } });
-      const hold = h("div", { class: "mc-meter-hold" });
+      const fill = h("div", { class: "ml-meter-fill", style: { background: gradient } });
+      const hold = h("div", { class: "ml-meter-hold" });
       this.bars.push({ fill, hold, db: FLOOR_DB, holdDb: FLOOR_DB, holdAt: 0 });
-      return h("div", { class: "mc-meter-ch" }, [fill, hold]);
+      return h("div", { class: "ml-meter-ch" }, [fill, hold]);
     });
-    this.clipEl = h("div", { class: "mc-meter-clip", title: "Clipped (over 0 dBFS); click to reset" });
+    this.clipEl = h("div", { class: "ml-meter-clip", title: "Clipped (over 0 dBFS); click to reset" });
     this.clipEl.addEventListener("pointerdown", (ev) => ev.stopPropagation());
     this.clipEl.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.clipAt = -Infinity;
-      this.clipEl.classList.remove("mc-on");
+      this.clipEl.classList.remove("ml-on");
     });
     const label = opts.trackId === undefined ? "Output level" : "Track level";
-    this.el = h("div", { class: `mc-meter ${this.vertical ? "mc-meter-v" : "mc-meter-h"} ${opts.className ?? ""}`, title: label, attrs: { "aria-hidden": "true" } }, [this.clipEl, h("div", { class: "mc-meter-chs" }, chans)]);
+    this.el = h("div", { class: `ml-meter ${this.vertical ? "ml-meter-v" : "ml-meter-h"} ${opts.className ?? ""}`, title: label, attrs: { "aria-hidden": "true" } }, [this.clipEl, h("div", { class: "ml-meter-chs" }, chans)]);
     this.render(true);
     meterLoop(opts.player).add(this);
   }
@@ -101,7 +101,7 @@ export class LevelMeter {
       b.hold.style[this.vertical ? "bottom" : "left"] = (hold * 100).toFixed(2) + "%";
       b.hold.style.opacity = hold > 0 ? "1" : "0";
     }
-    this.clipEl.classList.toggle("mc-on", now - this.clipAt < CLIP_MS);
+    this.clipEl.classList.toggle("ml-on", now - this.clipAt < CLIP_MS);
   }
 
   /** Drop the bars to the floor (e.g. after a seek). */

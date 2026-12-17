@@ -1,6 +1,6 @@
 # Browser bugs we work around
 
-Workarounds in MidiCanvas for browser bugs that aren't fixed yet. Check each one now and then. Once the fix has
+Workarounds in MidiLane for browser bugs that aren't fixed yet. Check each one now and then. Once the fix has
 shipped in stable and most users have it, delete the workaround (keep the test that describes the symptom, if it still
 makes sense) and move the entry to "Removed".
 

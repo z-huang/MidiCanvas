@@ -69,7 +69,7 @@ class HttpError extends Error {}
 
 async function fetchRange(url: string, a: number, b: number, signal?: AbortSignal): Promise<{ bytes: Uint8Array; status: number; total: number | null }> {
   const res = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` }, signal });
-  if (!res.ok) throw new HttpError(`[midicanvas] Failed to fetch ${url}: ${res.status} ${res.statusText}`);
+  if (!res.ok) throw new HttpError(`[midilane] Failed to fetch ${url}: ${res.status} ${res.statusText}`);
   const range = res.headers.get("content-range");
   const m = range && /\/(\d+)\s*$/.exec(range);
   let total = m ? Number(m[1]) : null;
@@ -543,14 +543,14 @@ export class AudioLoader {
       let base = chunk.a, bytes: Uint8Array;
       if (!src.total) {
         const res = await fetch(src.url, { signal: ctrl.signal });
-        if (!res.ok) throw new HttpError(`[midicanvas] Failed to fetch ${src.url}: ${res.status} ${res.statusText}`);
+        if (!res.ok) throw new HttpError(`[midilane] Failed to fetch ${src.url}: ${res.status} ${res.statusText}`);
         bytes = new Uint8Array(await res.arrayBuffer());
         base = 0;
       } else {
         const lo = f ? Math.max(0, chunk.a - f.preBytes) : chunk.a;
         const hi = f ? Math.min(src.total, chunk.b + f.postBytes) : chunk.b;
         const r = await fetchRange(src.url, lo, hi, ctrl.signal);
-        if (r.status !== 206) throw new HttpError(`[midicanvas] ${src.url}: the server stopped answering range requests`);
+        if (r.status !== 206) throw new HttpError(`[midilane] ${src.url}: the server stopped answering range requests`);
         base = lo;
         bytes = r.bytes;
       }

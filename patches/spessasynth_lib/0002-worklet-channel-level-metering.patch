@@ -1,16 +1,16 @@
-Worklet: per-channel level metering for MidiCanvas' MIDI track meters
+Worklet: per-channel level metering for MidiLane' MIDI track meters
 
-MidiCanvas shows a level meter per track. Audio tracks are metered with AnalyserNodes, but every MIDI lane
+MidiLane shows a level meter per track. Audio tracks are metered with AnalyserNodes, but every MIDI lane
 plays through the one synthesizer output. The processor's 16 "visualisation" outputs (2-17) carry each
-channel's dry signal, but they wrap at 16 (channel 17 mixes into output 1), and MidiCanvas uses more synth
+channel's dry signal, but they wrap at 16 (channel 17 mixes into output 1), and MidiLane uses more synth
 channels than that (one per lane in note songs, ports in multi-port files); and metering them would take 32
 AnalyserNodes read every frame.
 
 Instead the processor measures the channels itself. After each block it takes the sample peak of every
 channel's output buffer (`outputLeft` / `outputRight`: the channel's dry signal after its gain and pan, which
 process() leaves there) and posts them every `meterInterval` seconds as one message:
-`{ type: "midicanvasLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The main-thread synthesizer ignores
-message types it does not know. Off by default (no cost); a `{ type: "midicanvasMeter", data: seconds }`
+`{ type: "midilaneLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The main-thread synthesizer ignores
+message types it does not know. Off by default (no cost); a `{ type: "midilaneMeter", data: seconds }`
 message turns it on (0 = off again).
 
 diff --git a/vendor/spessasynth_lib/src/synthesizer/worklet/worklet_synthesizer_core.ts b/vendor/spessasynth_lib/src/synthesizer/worklet/worklet_synthesizer_core.ts
@@ -22,8 +22,8 @@ index 268ff7e..e6e7c5c 100644
      );
  
 +    /**
-+     * MidiCanvas level metering: seconds between `midicanvasLevels` posts, 0 = off (the default). Turned on with a
-+     * `{ type: "midicanvasMeter", data: seconds }` message.
++     * MidiLane level metering: seconds between `midilaneLevels` posts, 0 = off (the default). Turned on with a
++     * `{ type: "midilaneMeter", data: seconds }` message.
 +     */
 +    private meterInterval = 0;
 +    /** Per-channel sample peaks since the last post: [L0, R0, L1, R1, ...]. */
@@ -46,10 +46,10 @@ index 268ff7e..e6e7c5c 100644
      }
  
 +    /**
-+     * MidiCanvas: take the sample peak of every channel's output of this block (its dry signal after channel gain
++     * MidiLane: take the sample peak of every channel's output of this block (its dry signal after channel gain
 +     * and pan, as `process()` leaves it in `outputLeft` / `outputRight`), and post the peaks per channel every
-+     * `meterInterval` seconds as `{ type: "midicanvasLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The
-+     * main-thread synthesizer ignores message types it does not know; MidiCanvas listens for this one.
++     * `meterInterval` seconds as `{ type: "midilaneLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The
++     * main-thread synthesizer ignores message types it does not know; MidiLane listens for this one.
 +     */
 +    private measureChannels(sampleCount: number) {
 +        const channels = this.synthesizer.midiChannels;
@@ -80,7 +80,7 @@ index 268ff7e..e6e7c5c 100644
 +        const data = peaks.slice(0, channels.length * 2);
 +        peaks.fill(0);
 +        this.post({
-+            type: "midicanvasLevels",
++            type: "midilaneLevels",
 +            data,
 +            currentTime: t
 +        } as unknown as Parameters<typeof this.post>[0]);
@@ -88,7 +88,7 @@ index 268ff7e..e6e7c5c 100644
 +
      protected handleMessage(m: BasicSynthesizerMessage) {
 +        const own = m as unknown as { type: string; data: unknown };
-+        if (own.type === "midicanvasMeter") {
++        if (own.type === "midilaneMeter") {
 +            this.meterInterval = Math.max(0, Number(own.data) || 0);
 +            this.meterPeaks.fill(0);
 +            return;

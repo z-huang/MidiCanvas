@@ -91,7 +91,7 @@ describe("WAV", () => {
   test("header: data offset with and without a LIST chunk; WAVE_FORMAT_EXTENSIBLE", async () => {
     expect((await probeFixture("wav_s16_stereo.wav")).fmt.dataStart).toBe(44);
     const list = await probeFixture("wav_list.wav");
-    expect(list.fmt.dataStart).toBe(114); // fmt (24) + LIST (70) before data
+    expect(list.fmt.dataStart).toBe(112); // fmt (24) + LIST (68) before data
     expect(list.fmt.dataEnd).toBe(list.bytes.length);
     expect((await probeFixture("wav_ext_3ch.wav")).fmt.dataStart).toBe(68); // 40-byte extensible fmt
   });
@@ -430,7 +430,7 @@ describe("Ogg", () => {
   describe.skipIf(!hasFfmpeg)("pages bigger than the probe window (ffmpeg's ~1 s pages at 160 kb/s, ~19 KB)", () => {
     /** 5 s of noise as Opus, and where its pages start. */
     function bigPages() {
-      const dir = mkdtempSync(join(tmpdir(), "mc-ogg-"));
+      const dir = mkdtempSync(join(tmpdir(), "ml-ogg-"));
       const out = join(dir, "f.opus");
       try {
         const r = spawnSync(FFMPEG_BIN, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anoisesrc=d=5:a=0.3:r=48000", "-c:a", "libopus", "-b:a", "160k", out]);

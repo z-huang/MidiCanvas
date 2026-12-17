@@ -61,7 +61,7 @@ export function exportFileName(player: Player, format: ExportFormat, base?: stri
  */
 export async function exportSong(player: Player, format: ExportFormat, options: ExportOptions = {}): Promise<Blob> {
   if (format === "midi") {
-    if (!player.song) throw new Error("[midicanvas] nothing to export: no MIDI loaded");
+    if (!player.song) throw new Error("[midilane] nothing to export: no MIDI loaded");
     player.syncSongBytes();
     return new Blob([player.song.bytes], { type: MIME.midi });
   }
@@ -115,7 +115,7 @@ export async function renderMix(player: Player, options: ExportOptions = {}): Pr
   const useMixer = options.useMixer ?? true;
   await player.audioLoaded(); // progressively loaded audio must be complete (its length may still change)
   const duration = player.duration + (options.tail ?? 1);
-  if (!player.tracks.length || !(duration > 0)) throw new Error("[midicanvas] nothing to export");
+  if (!player.tracks.length || !(duration > 0)) throw new Error("[midilane] nothing to export");
   const length = Math.ceil(duration * sampleRate);
   const left = new Float32Array(length);
   const right = new Float32Array(length);
@@ -271,10 +271,10 @@ async function encodeMp3(left: Float32Array, right: Float32Array, sampleRate: nu
 
 /** Opus in an Ogg container, encoded with WebCodecs. */
 async function encodeOpus(left: Float32Array, right: Float32Array, sampleRate: number, bitrate: number, progress: (f: number) => void): Promise<Uint8Array<ArrayBuffer>[]> {
-  if (typeof AudioEncoder === "undefined") throw new Error("[midicanvas] Opus export needs WebCodecs (AudioEncoder), which this browser lacks");
+  if (typeof AudioEncoder === "undefined") throw new Error("[midilane] Opus export needs WebCodecs (AudioEncoder), which this browser lacks");
   const config: AudioEncoderConfig = { codec: "opus", sampleRate, numberOfChannels: 2, bitrate };
   const support = await AudioEncoder.isConfigSupported(config);
-  if (!support.supported) throw new Error("[midicanvas] this browser cannot encode Opus");
+  if (!support.supported) throw new Error("[midilane] this browser cannot encode Opus");
 
   const packets: { data: Uint8Array; samples: number }[] = [];
   let description: Uint8Array | undefined;
@@ -310,7 +310,7 @@ async function encodeOpus(left: Float32Array, right: Float32Array, sampleRate: n
   const isHead = description && description.length >= 19 && String.fromCharCode(...description.subarray(0, 8)) === "OpusHead";
   const head = isHead ? description! : opusHead(312, sampleRate);
   const preSkip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
-  const vendor = new TextEncoder().encode("midicanvas");
+  const vendor = new TextEncoder().encode("midilane");
   const tags = new Uint8Array(8 + 4 + vendor.length + 4);
   tags.set(new TextEncoder().encode("OpusTags"));
   new DataView(tags.buffer).setUint32(8, vendor.length, true);

@@ -35,7 +35,7 @@ function transportItemsFor(layout: LayoutName, items?: (TransportItem | HTMLElem
   return items ?? (layout === "pianoroll" ? undefined : ["play", "stop", "time", "spacer", "fit", "zoomComfort"]);
 }
 
-/** Object form of {@link MidiCanvasOptions.transport}. */
+/** Object form of {@link MidiLaneOptions.transport}. */
 export interface TransportConfig {
   /**
    * Items in order. Default: `["play", "stop", "time", "spacer", "fit", "zoomComfort"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll")
@@ -65,8 +65,8 @@ export interface TransportConfig {
   download?: TransportDownloadOptions;
 }
 
-/** Options for {@link MidiCanvas} / {@link createMidiCanvas}. */
-export interface MidiCanvasOptions extends PlayerSource {
+/** Options for {@link MidiLane} / {@link createMidiLane}. */
+export interface MidiLaneOptions extends PlayerSource {
   /** Layout preset. Default "tracks". */
   layout?: LayoutName;
   /** Bring your own player (otherwise one is created). */
@@ -83,7 +83,7 @@ export interface MidiCanvasOptions extends PlayerSource {
   /** Shared view options. */
   timeUnit?: TimeUnit;
   /**
-   * Share zoom / scroll with other widgets: pass another widget's `mc.viewport` (or a `new Viewport()`). The
+   * Share zoom / scroll with other widgets: pass another widget's `ml.viewport` (or a `new Viewport()`). The
    * timeline then spans the longest content of all sharing widgets. With it, `follow`, `followAnchor` and
    * `followCatchUp` are ignored (set them on that viewport). Default: a viewport of its own. Not used by "falling".
    * Combine with {@link syncTime} to also link the playheads.
@@ -145,7 +145,7 @@ export interface MidiCanvasOptions extends PlayerSource {
   loop?: boolean;
   /**
    * Metronome for a newly created player (off by default; ignored with `player`). Toggle it with the `"metronome"`
-   * transport item or `mc.player.setMetronome()`. Its beats follow `beatSource` unless `metronome.source` is set.
+   * transport item or `ml.player.setMetronome()`. Its beats follow `beatSource` unless `metronome.source` is set.
    */
   metronome?: MetronomeOptions;
   /**
@@ -158,7 +158,7 @@ export interface MidiCanvasOptions extends PlayerSource {
    * Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline.
    * "tracks" / "tracks+pianoroll": the arrangement's header column (sized by `tracks.headerWidth`);
    * "pianoroll": a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; it
-   * replaces the auto legend). Not available in "falling". Toggle with {@link MidiCanvas.setSidebar} or the
+   * replaces the auto legend). Not available in "falling". Toggle with {@link MidiLane.setSidebar} or the
    * `"sidebar"` transport item. Default: true, except "pianoroll" (false).
    */
   sidebar?: boolean;
@@ -168,7 +168,7 @@ export interface MidiCanvasOptions extends PlayerSource {
    * arrangement's handle only: the detail piano roll has none (`pianoRoll.sidebarEdgeHandle: true` to add one).
    */
   sidebarEdgeHandle?: boolean;
-  /** Called when the track sidebar is shown / hidden ({@link MidiCanvas.setSidebar}, `"sidebar"` transport item). */
+  /** Called when the track sidebar is shown / hidden ({@link MidiLane.setSidebar}, `"sidebar"` transport item). */
   onSidebarToggle?: (visible: boolean) => void;
   /** Options forwarded to the {@link ArrangementView}. Only "tracks" and "tracks+pianoroll". */
   tracks?: Partial<ArrangementViewOptions>;
@@ -183,14 +183,14 @@ export interface MidiCanvasOptions extends PlayerSource {
   detailMode?: "selected" | "all";
   /**
    * Show the bar above the bottom roll (song / track crumb + Selected / All tracks switch). Only "tracks+pianoroll".
-   * When hidden, the roll still follows the selected track; switch modes with {@link MidiCanvas.setDetailMode}.
+   * When hidden, the roll still follows the selected track; switch modes with {@link MidiLane.setDetailMode}.
    * Default true.
    */
   detailBar?: boolean;
   /** Extra class on the root. */
   className?: string;
   /** Called after content loads. */
-  onLoad?: (mc: MidiCanvas) => void;
+  onLoad?: (ml: MidiLane) => void;
   /** Called on load / playback errors. Default: console.error. */
   onError?: (error: unknown) => void;
 }
@@ -199,10 +199,10 @@ export interface MidiCanvasOptions extends PlayerSource {
  * Batteries-included widget: player + transport + views in one themed box.
  *
  * ```ts
- * const mc = createMidiCanvas("#demo", { midi: "song.mid", layout: "tracks+pianoroll" });
+ * const ml = createMidiLane("#demo", { midi: "song.mid", layout: "tracks+pianoroll" });
  * ```
  */
-export class MidiCanvas {
+export class MidiLane {
   readonly root: HTMLElement;
   readonly player: Player;
   readonly viewport: Viewport;
@@ -232,12 +232,12 @@ export class MidiCanvas {
   private unsubs: (() => void)[] = [];
   private sidebarShown: boolean;
 
-  constructor(container: HTMLElement | string, readonly options: MidiCanvasOptions = {}) {
+  constructor(container: HTMLElement | string, readonly options: MidiLaneOptions = {}) {
     const host = typeof container === "string" ? document.querySelector<HTMLElement>(container) : container;
-    if (!host) throw new Error(`[midicanvas] container not found: ${container}`);
+    if (!host) throw new Error(`[midilane] container not found: ${container}`);
     injectStyles(true);
     this.theme = resolveTheme(options.theme);
-    this.root = h("div", { class: "mc-root " + (options.className ?? "") });
+    this.root = h("div", { class: "ml-root " + (options.className ?? "") });
     applyThemeVars(this.root, this.theme);
     this.root.tabIndex = 0;
     host.append(this.root);
@@ -285,15 +285,15 @@ export class MidiCanvas {
         sidebar: layout === "falling" ? undefined : { visible: () => this.sidebarShown, toggle: () => this.toggleSidebar() },
       });
     }
-    this.transportRow = h("div", { class: "mc-section", style: { display: "none" } });
+    this.transportRow = h("div", { class: "ml-section", style: { display: "none" } });
     this.root.append(this.transportRow);
 
     if (layout === "falling") {
-      const sec = h("div", { class: "mc-section" });
+      const sec = h("div", { class: "ml-section" });
       this.root.append(sec);
       this.falling = new FallingNotesView(sec, { ...shared, ...options.falling });
     } else if (layout === "pianoroll") {
-      const sec = h("div", { class: "mc-section" });
+      const sec = h("div", { class: "ml-section" });
       this.root.append(sec);
       const userToggle = options.pianoRoll?.onSidebarToggle;
       this.pianoRoll = new PianoRollView(sec, {
@@ -307,7 +307,7 @@ export class MidiCanvas {
         },
       });
     } else {
-      const top = h("div", { class: "mc-section" });
+      const top = h("div", { class: "ml-section" });
       this.root.append(top);
       const userSelect = options.tracks?.onTrackSelect;
       const userToggle = options.tracks?.onHeaderToggle;
@@ -345,7 +345,7 @@ export class MidiCanvas {
         this.placeTransport();
       };
       if (layout === "tracks+pianoroll") {
-        const bottom = h("div", { class: "mc-section" });
+        const bottom = h("div", { class: "ml-section" });
         this.root.append(bottom);
         this.pianoRoll = new PianoRollView(bottom, {
           ...shared,
@@ -381,7 +381,7 @@ export class MidiCanvas {
       // A lane added at runtime: the views update themselves (with animation). Only pick a first selection;
       // re-syncing the detail roll every time would re-render its legend and cut the legend animation.
       this.player.on("tracks", () => this.arrangement && !this.arrangement.selectedTrack && onLoaded()),
-      this.player.on("error", ({ error }) => (options.onError ?? ((e) => console.error("[midicanvas]", e)))(error)),
+      this.player.on("error", ({ error }) => (options.onError ?? ((e) => console.error("[midilane]", e)))(error)),
     );
 
     const hasSource = options.midi !== undefined || options.notes !== undefined || (options.audio?.length ?? 0) > 0;
@@ -433,7 +433,7 @@ export class MidiCanvas {
 
   /**
    * Update options shared by all views at runtime, e.g.
-   * `mc.updateViews({ timeUnit: "seconds", gridDetail: "beat", trackColors: [...] })`.
+   * `ml.updateViews({ timeUnit: "seconds", gridDetail: "beat", trackColors: [...] })`.
    */
   updateViews(patch: Partial<Omit<BaseViewOptions, "player" | "viewport" | "embedded">>): void {
     if ("showRuler" in patch) this.showRuler = patch.showRuler !== false;
@@ -471,7 +471,7 @@ export class MidiCanvas {
     } else if (c === null) return;
     else if (c instanceof HTMLElement) el.append(c);
     else if (typeof c === "function") c(el);
-    else el.append(h("div", { class: "mc-title", text: this.player.title || "" }));
+    else el.append(h("div", { class: "ml-title", text: this.player.title || "" }));
   }
 
   /** The arrangement's corner cell is on screen (needs the ruler row and track headers). */
@@ -485,7 +485,7 @@ export class MidiCanvas {
     return this.cornerVisible && !this.transportInCorner && this.userCorner === undefined;
   }
 
-  /** Whether the track sidebar is shown (see {@link MidiCanvasOptions.sidebar}). Always false in "falling". */
+  /** Whether the track sidebar is shown (see {@link MidiLaneOptions.sidebar}). Always false in "falling". */
   get sidebarVisible(): boolean {
     return this.sidebarShown;
   }
@@ -523,14 +523,14 @@ export class MidiCanvas {
   }
 
   private buildDetailBar(): HTMLElement {
-    this.crumb = h("div", { class: "mc-crumb" });
-    this.seg = h("div", { class: "mc-seg" });
+    this.crumb = h("div", { class: "ml-crumb" });
+    this.seg = h("div", { class: "ml-seg" });
     for (const [mode, label] of [["selected", "Selected"], ["all", "All tracks"]] as const) {
       const b = h("button", { text: label, attrs: { type: "button", "data-mode": mode } });
       b.onclick = () => this.setDetailMode(mode);
       this.seg.append(b);
     }
-    return h("div", { class: "mc-pr-bar" }, [this.crumb, this.seg]);
+    return h("div", { class: "ml-pr-bar" }, [this.crumb, this.seg]);
   }
 
   private syncDetail() {
@@ -539,7 +539,7 @@ export class MidiCanvas {
     const sel = this.arrangement.selectedTrack;
     const all = this.detailMode === "all" || !sel || sel.kind !== "midi";
     pr.update({ tracks: all ? undefined : [sel!.id], focusTrackId: sel?.id ?? null, keyLabels: !all && (sel as MidiTrackData).isDrum ? "all" : "c" });
-    this.seg?.querySelectorAll("button").forEach((b) => b.classList.toggle("mc-on", (b as HTMLElement).dataset.mode === (all ? "all" : "selected")));
+    this.seg?.querySelectorAll("button").forEach((b) => b.classList.toggle("ml-on", (b as HTMLElement).dataset.mode === (all ? "all" : "selected")));
     if (!this.crumb) return;
     const title = this.player.title;
     const label = all ? "All tracks" : sel!.name;
@@ -628,7 +628,7 @@ function isTextEntry(el: HTMLElement): boolean {
   return !!input && !["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"].includes(input.type);
 }
 
-/** Create a {@link MidiCanvas}. `container` can be an element or a CSS selector. */
-export function createMidiCanvas(container: HTMLElement | string, options: MidiCanvasOptions = {}): MidiCanvas {
-  return new MidiCanvas(container, options);
+/** Create a {@link MidiLane}. `container` can be an element or a CSS selector. */
+export function createMidiLane(container: HTMLElement | string, options: MidiLaneOptions = {}): MidiLane {
+  return new MidiLane(container, options);
 }

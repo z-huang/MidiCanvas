@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 
-const VIEW_TYPE = "midicanvas.midiViewer";
+const VIEW_TYPE = "midilane.midiViewer";
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
@@ -48,7 +48,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
     };
 
     const sendConfig = () => {
-      const cfg = vscode.workspace.getConfiguration("midicanvas");
+      const cfg = vscode.workspace.getConfiguration("midilane");
       let soundFontUrl = webview.asWebviewUri(vscode.Uri.joinPath(media, "GeneralUserGS.sf3")).toString();
       if (soundFont) soundFontUrl = soundFont.kind === "url" ? soundFont.url : webview.asWebviewUri(soundFont.uri).toString();
       webview.postMessage({
@@ -67,7 +67,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
           sendConfig();
           void sendFile();
         } else if (msg?.type === "error") {
-          void vscode.window.showErrorMessage(`MidiCanvas: ${msg.message}`);
+          void vscode.window.showErrorMessage(`MidiLane: ${msg.message}`);
         }
       },
       undefined,
@@ -90,7 +90,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
 
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
-        if (["layout", "theme", "clipMode"].some((k) => e.affectsConfiguration(`midicanvas.${k}`))) sendConfig();
+        if (["layout", "theme", "clipMode"].some((k) => e.affectsConfiguration(`midilane.${k}`))) sendConfig();
       },
       undefined,
       disposables,
@@ -127,7 +127,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
   body { overflow: auto; }
-  #app .mc-root { border: 0; border-radius: 0; }
+  #app .ml-root { border: 0; border-radius: 0; }
   #msg { padding: 12px; font-family: var(--vscode-font-family); opacity: .8; }
 </style>
 </head>
@@ -143,7 +143,7 @@ class MidiEditorProvider implements vscode.CustomReadonlyEditorProvider<MidiDocu
 type SoundFontRef = { kind: "url"; url: string } | { kind: "file"; uri: vscode.Uri };
 
 function resolveSoundFont(docUri: vscode.Uri): SoundFontRef | undefined {
-  const value = vscode.workspace.getConfiguration("midicanvas").get<string>("soundFont", "").trim();
+  const value = vscode.workspace.getConfiguration("midilane").get<string>("soundFont", "").trim();
   if (!value) return undefined;
   if (/^https?:\/\//i.test(value)) return { kind: "url", url: value };
   if (path.isAbsolute(value)) return { kind: "file", uri: vscode.Uri.file(value) };

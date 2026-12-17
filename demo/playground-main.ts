@@ -1,10 +1,10 @@
 // Playground page: interactive options explorer. Starts empty: drop files or use the demo MIDI.
-import type { MidiCanvas } from "../src/index";
+import type { MidiLane } from "../src/index";
 import { createPlayground } from "./playground";
 import { setupEngine, setupThemeSwitch } from "./shared";
 
 const engine = setupEngine();
-const all: MidiCanvas[] = [];
+const all: MidiLane[] = [];
 let currentTheme = setupThemeSwitch(all, (t) => (currentTheme = t));
 
 type PgSource = File[] | "demo";
@@ -17,14 +17,14 @@ const playground = createPlayground({
   host: document.getElementById("demo-play")!,
   code: document.getElementById("pg-code")!,
   theme: () => currentTheme,
-  onMount: (mc, prev) => {
+  onMount: (ml, prev) => {
     const i = prev ? all.indexOf(prev) : -1;
     if (i >= 0) all.splice(i, 1);
-    all.push(mc);
+    all.push(ml);
     // follow header drags, layout changes and window resizes
     hintRO.disconnect();
     hintRO.observe(stage);
-    stage.querySelectorAll(".mc-ruler-wrap, .mc-empty").forEach((el) => hintRO.observe(el));
+    stage.querySelectorAll(".ml-ruler-wrap, .ml-empty").forEach((el) => hintRO.observe(el));
     placeHint();
   },
 });
@@ -34,13 +34,13 @@ function placeHint() {
   // narrow (phones): the timeline column is too small for the hint; cover the whole widget below the transport
   stage.classList.toggle("pg-narrow", s.width < 600);
   if (s.width < 600) {
-    const tr = stage.querySelector<HTMLElement>(".mc-transport");
+    const tr = stage.querySelector<HTMLElement>(".ml-transport");
     stage.style.setProperty("--pg-hint-left", "0px");
     stage.style.setProperty("--pg-hint-top", (tr && tr.offsetHeight ? tr.getBoundingClientRect().bottom - s.top : 0) + "px");
     return;
   }
-  const ruler = [...stage.querySelectorAll<HTMLElement>(".mc-ruler-wrap")].find((el) => el.offsetHeight > 0);
-  const area = ruler ?? stage.querySelector<HTMLElement>(".mc-empty, .mc-pr-grid");
+  const ruler = [...stage.querySelectorAll<HTMLElement>(".ml-ruler-wrap")].find((el) => el.offsetHeight > 0);
+  const area = ruler ?? stage.querySelector<HTMLElement>(".ml-empty, .ml-pr-grid");
   const r = area?.getBoundingClientRect();
   stage.style.setProperty("--pg-hint-left", (r ? r.left - s.left : 0) + "px");
   stage.style.setProperty("--pg-hint-top", (r ? (ruler ? r.bottom : r.top) - s.top : 0) + "px");
@@ -96,4 +96,4 @@ narrow.addEventListener("change", syncStick);
 addEventListener("resize", syncStick);
 
 // Expose for console tinkering.
-Object.assign(window, { midicanvas: { all, engine, playground } });
+Object.assign(window, { midilane: { all, engine, playground } });

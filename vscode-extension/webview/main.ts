@@ -1,4 +1,4 @@
-import { AudioEngine, Player, createMidiCanvas, mix, type ClipMode, type MidiCanvas, type ThemeInput } from "midicanvas";
+import { AudioEngine, Player, createMidiLane, mix, type ClipMode, type MidiLane, type ThemeInput } from "midilane";
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -22,7 +22,7 @@ const msg = document.getElementById("msg")!;
 
 let config: Config | null = null;
 let file: { name: string; bytes: Uint8Array } | null = null;
-let mc: MidiCanvas | null = null;
+let ml: MidiLane | null = null;
 /** One player for the editor: survives layout switches, so position and playback carry over. */
 let player: Player | null = null;
 /** Layout picked with the toggle in this editor (kept across webview reloads); else the setting. */
@@ -84,7 +84,7 @@ async function loadFile() {
   } catch (e) {
     showError(`Cannot parse MIDI: ${(e as Error)?.message ?? e}`);
   }
-  if (!mc) build();
+  if (!ml) build();
   else fit();
 }
 
@@ -94,7 +94,7 @@ function layoutSwitch(active: Layout): HTMLElement {
   wrap.style.gap = "2px";
   for (const { id, label } of LAYOUTS) {
     const b = document.createElement("button");
-    b.className = "mc-btn" + (id === active ? " mc-on" : "");
+    b.className = "ml-btn" + (id === active ? " ml-on" : "");
     b.textContent = label;
     b.title = `Show ${label.toLowerCase()}`;
     b.addEventListener("click", () => setLayout(id));
@@ -114,9 +114,9 @@ function setLayout(layout: Layout) {
 function build() {
   if (!config || !player) return;
   const layout = currentLayout();
-  mc?.destroy();
+  ml?.destroy();
   app.replaceChildren();
-  mc = createMidiCanvas(app, {
+  ml = createMidiLane(app, {
     player,
     layout,
     theme: themeOf(config),
@@ -127,21 +127,21 @@ function build() {
       items: ["play", "stop", "time", "position", "tempo", "spacer", "status", "metronome", "follow", "fit", layoutSwitch(layout)],
     },
   });
-  mc.root.focus({ preventScroll: true }); // keep keyboard shortcuts working after a switch
+  ml.root.focus({ preventScroll: true }); // keep keyboard shortcuts working after a switch
   requestAnimationFrame(fit);
 }
 
 /** Size the views so the widget fills the whole webview. */
 function fit() {
-  if (!mc) return;
-  document.body.style.background = getComputedStyle(mc.root).backgroundColor;
+  if (!ml) return;
+  document.body.style.background = getComputedStyle(ml.root).backgroundColor;
   const H = window.innerHeight;
-  const free = () => H - mc!.root.offsetHeight;
-  const bodyH = (sel: string) => (mc!.root.querySelector(sel) as HTMLElement | null)?.offsetHeight ?? 0;
-  if (mc.pianoRoll) {
-    mc.pianoRoll.update({ height: Math.max(160, bodyH(".mc-pr-body") + free()) });
-  } else if (mc.arrangement) {
-    mc.arrangement.update({ maxHeight: Math.max(100, bodyH(".mc-arr-body") + free()) });
+  const free = () => H - ml!.root.offsetHeight;
+  const bodyH = (sel: string) => (ml!.root.querySelector(sel) as HTMLElement | null)?.offsetHeight ?? 0;
+  if (ml.pianoRoll) {
+    ml.pianoRoll.update({ height: Math.max(160, bodyH(".ml-pr-body") + free()) });
+  } else if (ml.arrangement) {
+    ml.arrangement.update({ maxHeight: Math.max(100, bodyH(".ml-arr-body") + free()) });
   }
 }
 
@@ -157,12 +157,12 @@ window.addEventListener("message", (e) => {
     const prev = config;
     config = data as Config;
     if (!prev) return void loadFile();
-    if (!mc) return;
+    if (!ml) return;
     // A changed layout setting applies unless this editor's toggle overrides it.
     if (!chosenLayout && normalizeLayout(prev.layout) !== normalizeLayout(config.layout)) build();
     else {
-      mc.setTheme(themeOf(config));
-      if (clipModeOf(prev) !== clipModeOf(config)) mc.arrangement?.update({ clipMode: clipModeOf(config) });
+      ml.setTheme(themeOf(config));
+      if (clipModeOf(prev) !== clipModeOf(config)) ml.arrangement?.update({ clipMode: clipModeOf(config) });
       fit();
     }
   } else if (data?.type === "file") {
@@ -182,8 +182,8 @@ let themeFrame = 0;
 const themeObserver = new MutationObserver(() => {
   cancelAnimationFrame(themeFrame);
   themeFrame = requestAnimationFrame(() => {
-    if (mc && config?.theme === "auto") {
-      mc.setTheme(themeOf(config));
+    if (ml && config?.theme === "auto") {
+      ml.setTheme(themeOf(config));
       fit();
     }
   });

@@ -249,7 +249,7 @@ export class PianoRollView extends BaseView {
 
   constructor(container: HTMLElement, options: PianoRollViewOptions) {
     super(container, options);
-    this.root.classList.add("mc-pr");
+    this.root.classList.add("ml-pr");
     this.buildChrome();
     this.subs.push(this.player.on("mixer", () => {
       this.renderLegend();
@@ -276,8 +276,8 @@ export class PianoRollView extends BaseView {
 
   /** Name shown for a pitch row. */
   private rowLabel(p: number): string {
-    const mc = this.opts.middleCOctave ?? 4;
-    return this.allDrums ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
+    const ml = this.opts.middleCOctave ?? 4;
+    return this.allDrums ? GM_DRUM_NAMES[p] ?? noteName(p, ml) : noteName(p, ml);
   }
 
   private drumLabelFont(): string {
@@ -336,40 +336,40 @@ export class PianoRollView extends BaseView {
   private buildChrome() {
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
     if (this.opts.topBar) this.root.append(this.opts.topBar);
-    this.corner = h("div", { class: "mc-corner", text: this.opts.cornerText ?? "", style: { width: this.kw + "px", color: "var(--mc-text-dim)", display: this.kw ? "" : "none" } });
-    this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
-    this.sbCorner = h("div", { class: "mc-corner mc-pr-sb-corner", text: "Tracks" });
-    this.sbList = h("div", { class: "mc-pr-sidebar" });
+    this.corner = h("div", { class: "ml-corner", text: this.opts.cornerText ?? "", style: { width: this.kw + "px", color: "var(--ml-text-dim)", display: this.kw ? "" : "none" } });
+    this.rulerWrap = h("div", { class: "ml-ruler-wrap" }, [this.ruler.el]);
+    this.sbCorner = h("div", { class: "ml-corner ml-pr-sb-corner", text: "Tracks" });
+    this.sbList = h("div", { class: "ml-pr-sidebar" });
     this.sbList.addEventListener("pointerover", (ev) => {
       if (!(this.opts.legendHoverHighlight ?? true) || ev.pointerType === "touch") return;
-      const row = (ev.target as HTMLElement).closest<HTMLElement>(".mc-row");
+      const row = (ev.target as HTMLElement).closest<HTMLElement>(".ml-row");
       this.highlightTrack(row?.dataset.trackId ?? null);
     });
     this.sbList.addEventListener("pointerleave", () => {
       if (this.opts.legendHoverHighlight ?? true) this.highlightTrack(null);
     });
-    const top = (this.top = h("div", { class: "mc-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.sbCorner, this.corner, this.rulerWrap]));
-    this.keysWrap = h("div", { class: "mc-pr-keys", style: { width: this.kw + "px", display: this.kw ? "" : "none" } }, [this.keys.el, this.keysOverlay.el]);
-    this.gridWrap = h("div", { class: "mc-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
-    this.body = h("div", { class: "mc-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.sbList, this.keysWrap, this.gridWrap]);
-    this.legend = h("div", { class: "mc-legend" });
+    const top = (this.top = h("div", { class: "ml-pr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.sbCorner, this.corner, this.rulerWrap]));
+    this.keysWrap = h("div", { class: "ml-pr-keys", style: { width: this.kw + "px", display: this.kw ? "" : "none" } }, [this.keys.el, this.keysOverlay.el]);
+    this.gridWrap = h("div", { class: "ml-pr-grid" }, [this.notesCanvas.el, this.overlay.el]);
+    this.body = h("div", { class: "ml-pr-body", style: { height: (this.opts.height ?? 380) + "px" } }, [this.sbList, this.keysWrap, this.gridWrap]);
+    this.legend = h("div", { class: "ml-legend" });
     // delegated: chips are re-created on every mixer change
     this.legend.addEventListener("pointerover", (ev) => {
       if (!(this.opts.legendHoverHighlight ?? true) || ev.pointerType === "touch") return;
-      const chip = (ev.target as HTMLElement).closest<HTMLElement>(".mc-chip");
+      const chip = (ev.target as HTMLElement).closest<HTMLElement>(".ml-chip");
       this.highlightTrack(chip?.dataset.trackId ?? null);
     });
     this.legend.addEventListener("pointerleave", () => {
       if (this.opts.legendHoverHighlight ?? true) this.highlightTrack(null);
     });
-    this.playhead = h("div", { class: "mc-playhead" });
-    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.sidebarWidth + this.kw + "px" } }, [this.playhead]);
+    this.playhead = h("div", { class: "ml-playhead" });
+    this.playheadClip = h("div", { class: "ml-playhead-clip", style: { left: this.sidebarWidth + this.kw + "px" } }, [this.playhead]);
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
     // The tooltip lives in <body> (position: fixed) so it is never clipped by the widget's overflow:hidden.
-    this.tooltipEl = h("div", { class: "mc-tooltip", style: { display: "none", fontFamily: this.theme.font } });
+    this.tooltipEl = h("div", { class: "ml-tooltip", style: { display: "none", fontFamily: this.theme.font } });
     applyThemeVars(this.tooltipEl, this.theme); // outside the root: carry the theme over
     document.body.append(this.tooltipEl);
-    this.sbResizer = h("div", { class: "mc-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
+    this.sbResizer = h("div", { class: "ml-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
     this.bindSidebarResizer();
     this.root.append(top, this.body, this.legend, this.playheadClip, this.sbResizer);
 
@@ -442,7 +442,7 @@ export class PianoRollView extends BaseView {
       ev.preventDefault();
       ev.stopPropagation();
       el.setPointerCapture(ev.pointerId);
-      el.classList.add("mc-dragging");
+      el.classList.add("ml-dragging");
       this.sbResizing = true;
       const x0 = ev.clientX;
       const w0 = this.sidebarWidth;
@@ -463,7 +463,7 @@ export class PianoRollView extends BaseView {
       const up = () => {
         this.sbResizing = false;
         this.relayout();
-        el.classList.remove("mc-dragging");
+        el.classList.remove("ml-dragging");
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
         el.removeEventListener("pointercancel", up);
@@ -506,7 +506,7 @@ export class PianoRollView extends BaseView {
     if (this.hoveredId === trackId) return;
     this.hoveredId = trackId;
     if (trackId) this.topId = trackId;
-    this.legend.querySelectorAll<HTMLElement>(".mc-chip").forEach((c) => c.classList.toggle("mc-hot", c.dataset.trackId === trackId));
+    this.legend.querySelectorAll<HTMLElement>(".ml-chip").forEach((c) => c.classList.toggle("ml-hot", c.dataset.trackId === trackId));
     this.invalidate();
     const track = (trackId && this.shown.find((t) => t.id === trackId)) || null;
     for (const fn of [...this.highlightFns]) fn(trackId, track);
@@ -641,13 +641,13 @@ export class PianoRollView extends BaseView {
     const focus = this.opts.focusTrackId ?? null;
     const tracks = this.shown.slice().sort((a, b) => a.index - b.index);
     if (!tracks.length) {
-      this.sbList.replaceChildren(h("div", { class: "mc-empty-header-text mc-pr-sb-empty", text: "No tracks" }));
+      this.sbList.replaceChildren(h("div", { class: "ml-empty-header-text ml-pr-sb-empty", text: "No tracks" }));
       return;
     }
     this.sbList.replaceChildren(
       ...tracks.map((t) => {
-        const header = h("div", { class: "mc-header" });
-        const row = h("div", { class: "mc-row" + (t.id === focus ? " mc-selected" : "") + densityClass(rh), style: { height: rh + "px" }, attrs: { "data-track-id": t.id } }, [header]);
+        const header = h("div", { class: "ml-header" });
+        const row = h("div", { class: "ml-row" + (t.id === focus ? " ml-selected" : "") + densityClass(rh), style: { height: rh + "px" }, attrs: { "data-track-id": t.id } }, [header]);
         this.sbRefresh.push(buildTrackHeader(header, t, {
           player: this.player,
           color: this.colorOf(t),
@@ -749,7 +749,7 @@ export class PianoRollView extends BaseView {
     if (!visible) return;
     // re-rendered on every mixer change: keep keyboard focus on the same chip
     const focused = this.legend.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-    const refocus = focused && { id: focused.closest<HTMLElement>(".mc-chip")?.dataset.trackId, dot: focused.tagName === "I" };
+    const refocus = focused && { id: focused.closest<HTMLElement>(".ml-chip")?.dataset.trackId, dot: focused.tagName === "I" };
     this.legend.replaceChildren(
       ...this.shown
         .slice()
@@ -758,13 +758,13 @@ export class PianoRollView extends BaseView {
           const c = this.colorOf(t);
           const m = this.player.getMixer(t.id);
           const chip = h("div", {
-            class: "mc-chip" + (this.player.isAudible(t.id) ? "" : " mc-off") + (m.solo ? " mc-soloed" : "") + (t.id === this.hoveredId ? " mc-hot" : ""),
+            class: "ml-chip" + (this.player.isAudible(t.id) ? "" : " ml-off") + (m.solo ? " ml-soloed" : "") + (t.id === this.hoveredId ? " ml-hot" : ""),
             attrs: { "data-track-id": t.id },
             title: "Click: mute · Alt/⌥-click: solo",
           }, [h("i", { style: { background: c.light } }), t.name]);
           const dot = chip.firstElementChild as HTMLElement;
           if (this.opts.colorPicker !== false) {
-            dot.classList.add("mc-pickable");
+            dot.classList.add("ml-pickable");
             dot.title = "Change color";
             dot.onclick = (ev) => {
               ev.stopPropagation();
@@ -773,7 +773,7 @@ export class PianoRollView extends BaseView {
           }
           keyButton(chip, `${t.name}: mute (alt: solo)`);
           chip.setAttribute("aria-pressed", String(m.muted));
-          if (dot.classList.contains("mc-pickable")) keyButton(dot, `Change color of ${t.name}`);
+          if (dot.classList.contains("ml-pickable")) keyButton(dot, `Change color of ${t.name}`);
           chip.onclick = (ev) => {
             if (ev.altKey) this.player.setSolo(t.id, !m.solo);
             else this.player.setMuted(t.id, !m.muted);
@@ -782,7 +782,7 @@ export class PianoRollView extends BaseView {
         }),
     );
     if (refocus?.id) {
-      const chip = [...this.legend.querySelectorAll<HTMLElement>(".mc-chip")].find((c) => c.dataset.trackId === refocus.id);
+      const chip = [...this.legend.querySelectorAll<HTMLElement>(".ml-chip")].find((c) => c.dataset.trackId === refocus.id);
       ((refocus.dot ? chip?.querySelector("i") : chip) as HTMLElement | null | undefined)?.focus({ preventScroll: true });
     }
   }
@@ -790,7 +790,7 @@ export class PianoRollView extends BaseView {
   protected layout(): void {
     const sw = this.sidebarWidth;
     this.sbCorner.style.width = this.sbList.style.width = sw + "px";
-    this.root.classList.toggle("mc-h-narrow", sw > 0 && sw < 210);
+    this.root.classList.toggle("ml-h-narrow", sw > 0 && sw < 210);
     const w = this.root.clientWidth - sw - this.kw;
     this.ownContentWidth = w;
     this.viewport.reportWidth(this, w);
@@ -830,7 +830,7 @@ export class PianoRollView extends BaseView {
     const resizable = this.opts.resizableSidebar !== false;
     const edge = resizable && !this.opts.sidebar && this.opts.sidebarEdgeHandle !== false;
     rs.display = (sw && resizable) || this.sbResizing || edge ? "" : "none";
-    this.sbResizer.classList.toggle("mc-hresize-edge", !sw);
+    this.sbResizer.classList.toggle("ml-hresize-edge", !sw);
     this.sbResizer.title = sw ? "Drag to resize (double-click to reset)" : "Drag to show the track sidebar";
     rs.left = sw + "px";
     rs.top = this.playheadClip.style.top;
@@ -1250,7 +1250,7 @@ export class PianoRollView extends BaseView {
   private drawKeyLabels(ctx: CanvasRenderingContext2D, width: number, height: number) {
     const labels = this.labelMode;
     if (labels === "none" || this.rowH < 7) return;
-    const mc = this.opts.middleCOctave ?? 4;
+    const ml = this.opts.middleCOctave ?? 4;
     const blackW = this.blackKeyWidth(width);
     const drumNames = this.allDrums && labels === "all";
     const { keyWhite, keyBlack } = this.theme;
@@ -1263,7 +1263,7 @@ export class PianoRollView extends BaseView {
       if (labels === "c" && p % 12 !== 0) continue;
       const y = this.pitchToY(p);
       if (y > height || y + this.rowH < 0) continue;
-      const text = drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, mc) : noteName(p, mc);
+      const text = drumNames ? GM_DRUM_NAMES[p] ?? noteName(p, ml) : noteName(p, ml);
       const cy = y + this.rowH / 2 + 0.5;
       if (this.rows || !isBlackKey(p)) {
         ctx.fillStyle = onWhite;

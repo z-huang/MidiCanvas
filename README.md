@@ -1,19 +1,19 @@
-# MidiCanvas
+# MidiLane
 
 **Drop a MIDI file on a web page and get a DAW-style player, in one line.**
 
-MidiCanvas plays MIDI in the browser with a real SoundFont synth and shows it as tracks, a piano roll or falling
+MidiLane plays MIDI in the browser with a real SoundFont synth and shows it as tracks, a piano roll or falling
 notes. Add your audio stems and they play in sync, with waveforms. It was made for showing model-generated music
 (demo pages, papers, experiment results) without spending a day on UI.
 
-**[▶ Live demo](https://z-huang.github.io/MidiCanvas/)**
+**[▶ Live demo](https://z-huang.github.io/MidiLane/)**
 
 ![Five MIDI tracks and two audio tracks with waveforms, each with mute, solo, volume and pan](docs/images/tracks.png)
 
 ```ts
-import { createMidiCanvas } from "midicanvas";
+import { createMidiLane } from "midilane";
 
-createMidiCanvas("#app", { midi: "song.mid" });
+createMidiLane("#app", { midi: "song.mid" });
 ```
 
 That's the whole setup. Soundfont, transport, zoom, mixer and theme all come with good defaults.
@@ -35,24 +35,24 @@ That's the whole setup. Soundfont, transport, zoom, mixer and theme all come wit
 **In a project with a bundler** (Vite, webpack, …): install it, then use the code above as is.
 
 ```bash
-npm install midicanvas
+npm install midilane
 ```
 
 **On a plain HTML page:** the package includes `dist/standalone/`, with every dependency bundled. Copy that folder
-(from `node_modules/midicanvas/dist/standalone`) next to your page and import from it. The call is the same:
+(from `node_modules/midilane/dist/standalone`) next to your page and import from it. The call is the same:
 
 ```html
 <div id="app" style="height: 400px"></div>
 <script type="module">
-  import { createMidiCanvas } from "./midicanvas/midicanvas.standalone.js";
-  createMidiCanvas("#app", { midi: "song.mid" });
+  import { createMidiLane } from "./midilane/midilane.standalone.js";
+  createMidiLane("#app", { midi: "song.mid" });
 </script>
 ```
 
 **Try it locally:** run `npm run dev` and open http://localhost:5173 for every layout, or `/playground.html` to drop in
 your own files and change options live.
 
-**In VS Code:** [`vscode-extension/`](vscode-extension) opens `.mid` files in MidiCanvas.
+**In VS Code:** [`vscode-extension/`](vscode-extension) opens `.mid` files in MidiLane.
 
 ## Docs
 

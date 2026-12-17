@@ -37,7 +37,7 @@ export class AudioStream {
     let chans: Float32Array[];
     if (typeof AudioBuffer !== "undefined" && chunk instanceof AudioBuffer) {
       if (Math.abs(chunk.sampleRate - this.sampleRate) > 0.5) {
-        throw new Error(`[midicanvas] appendAudio: chunk sample rate ${chunk.sampleRate} ≠ track sample rate ${this.sampleRate}`);
+        throw new Error(`[midilane] appendAudio: chunk sample rate ${chunk.sampleRate} ≠ track sample rate ${this.sampleRate}`);
       }
       chans = [];
       for (let c = 0; c < chunk.numberOfChannels; c++) chans.push(chunk.getChannelData(c).slice());

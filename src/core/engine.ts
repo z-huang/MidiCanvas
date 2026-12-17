@@ -14,7 +14,7 @@ export interface EngineOptions {
   /**
    * URL of `spessasynth_processor.min.js` (from `spessasynth_lib/dist`, same version as the npm `spessasynth_lib`).
    * If omitted, a bundled copy is loaded lazily as a blob URL (zero config, +800 kB chunk). The bundled copy carries
-   * MidiCanvas's SpessaSynth fixes (vendor/README.md); a processor from npm does not: notes from `notes` can play
+   * MidiLane's SpessaSynth fixes (vendor/README.md); a processor from npm does not: notes from `notes` can play
    * up to ~100 ms late against audio tracks, and MIDI files start early after a seek while paused.
    */
   workletUrl?: string;
@@ -129,7 +129,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
   static configureShared(options: EngineOptions): AudioEngine {
     const cur = AudioEngine.sharedInstance;
     if (cur && (cur.status !== "idle" || cur.context)) {
-      console.warn("[midicanvas] configureShared() called after the shared engine started; options ignored.");
+      console.warn("[midilane] configureShared() called after the shared engine started; options ignored.");
       return cur;
     }
     AudioEngine.sharedInstance = new AudioEngine(options);
@@ -281,7 +281,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
       if (++slow < CLOCK_SLOW_CHECKS || repairs >= CLOCK_MAX_REPAIRS) return;
       slow = 0;
       repairs++;
-      console.warn(`[midicanvas] the AudioContext renders at ${ratio.toFixed(2)}x real time (Chromium bug 575891839?): re-attaching the output device`);
+      console.warn(`[midilane] the AudioContext renders at ${ratio.toFixed(2)}x real time (Chromium bug 575891839?): re-attaching the output device`);
       void this.reattachOutput(sinkCtx).finally(rebase);
     }, CLOCK_CHECK_MS);
   }
@@ -302,7 +302,7 @@ export class AudioEngine extends Emitter<EngineEvents> {
       if (before === "running" && ctx.state !== "running") await ctx.resume();
       await new Promise((r) => setTimeout(r, 0)); // let the queued statechange events pass while they are ignored
     } catch (error) {
-      console.warn("[midicanvas] re-attaching the output device failed", error);
+      console.warn("[midilane] re-attaching the output device failed", error);
     } finally {
       this.clockRepairing = false;
     }
@@ -324,8 +324,8 @@ export class AudioEngine extends Emitter<EngineEvents> {
       const insecure = typeof isSecureContext !== "undefined" && !isSecureContext;
       throw new Error(
         insecure
-          ? "[midicanvas] MIDI playback needs HTTPS or localhost: this page is served over insecure HTTP, so the browser disables AudioWorklet"
-          : "[midicanvas] MIDI playback needs AudioWorklet, which this browser does not provide",
+          ? "[midilane] MIDI playback needs HTTPS or localhost: this page is served over insecure HTTP, so the browser disables AudioWorklet"
+          : "[midilane] MIDI playback needs AudioWorklet, which this browser does not provide",
       );
     }
     const url = this.options.workletUrl ?? (await import("./worklet-inline")).getInlineWorkletUrl();
@@ -383,12 +383,12 @@ export class AudioEngine extends Emitter<EngineEvents> {
   /** Load MIDI bytes into the sequencer (no-op if already loaded). Resolves once the song is active. */
   async loadMidi(bytes: ArrayBuffer): Promise<void> {
     const maybeSeq = this.sequencer;
-    if (!maybeSeq) throw new Error("[midicanvas] engine not initialised");
+    if (!maybeSeq) throw new Error("[midilane] engine not initialised");
     const seq: Sequencer = maybeSeq;
     if (this.loadedBytes === bytes) return;
     seq.pause();
     await new Promise<void>((resolve) => {
-      const id = `midicanvas-load-${Math.random().toString(36).slice(2)}`;
+      const id = `midilane-load-${Math.random().toString(36).slice(2)}`;
       const timer = setTimeout(done, 5000);
       function done() {
         clearTimeout(timer);
@@ -476,12 +476,12 @@ export class AudioEngine extends Emitter<EngineEvents> {
       node.port.addEventListener("message", (e: MessageEvent) => {
         if (!Array.isArray(e.data)) return;
         for (const m of e.data) {
-          if (m?.type !== "midicanvasLevels") continue;
+          if (m?.type !== "midilaneLevels") continue;
           this.channelPeaks = m.data;
           this.channelPeaksAt = Date.now();
         }
       });
-      node.port.postMessage({ type: "midicanvasMeter", channelNumber: -1, data: 0.02 });
+      node.port.postMessage({ type: "midilaneMeter", channelNumber: -1, data: 0.02 });
     }
     const p = this.channelPeaks;
     // stale (the context stopped rendering): silence rather than a frozen bar

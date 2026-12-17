@@ -585,7 +585,7 @@ describe("AudioLoader", () => {
 describe.skipIf(!hasFfmpeg)("progressive loading of compressed files equals the whole-file decode (ffmpeg)", () => {
   /** A longer file made at test time (not committed): several chunks. */
   function encode(args: string[], ext: string, seconds = 40): Uint8Array {
-    const dir = mkdtempSync(join(tmpdir(), "mc-audio-"));
+    const dir = mkdtempSync(join(tmpdir(), "ml-audio-"));
     const out = join(dir, `f.${ext}`);
     try {
       const r = spawnSync(FFMPEG_BIN, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", `sine=frequency=330:sample_rate=22050:duration=${seconds}`, ...args, out]);

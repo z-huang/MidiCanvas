@@ -139,14 +139,14 @@ describe("AudioEngine.channelLevel", () => {
     const e = env.engine as unknown as { workletNode: unknown; synth: unknown };
     e.workletNode = { port };
     e.synth = env.synth;
-    const deliver = (data: number[]) => port.dispatchEvent(new MessageEvent("message", { data: [{ type: "voiceCountChange", data: [] }, { type: "midicanvasLevels", data: new Float32Array(data), currentTime: 0 }] }));
+    const deliver = (data: number[]) => port.dispatchEvent(new MessageEvent("message", { data: [{ type: "voiceCountChange", data: [] }, { type: "midilaneLevels", data: new Float32Array(data), currentTime: 0 }] }));
     return { engine: env.engine, posted, deliver };
   }
 
   test("the first call turns measuring on in the worklet (once); levels then come from its messages", () => {
     const { engine, posted, deliver } = engineWithWorklet();
     expect(engine.channelLevel(1)).toEqual([0, 0]);
-    expect(posted).toEqual([{ type: "midicanvasMeter", channelNumber: -1, data: 0.02 }]);
+    expect(posted).toEqual([{ type: "midilaneMeter", channelNumber: -1, data: 0.02 }]);
     deliver([0.5, 0.5, 0.25, 0.75]);
     expect(engine.channelLevel(1)).toEqual([0.25, 0.75]);
     expect(engine.channelLevel(0)).toEqual([0.5, 0.5]);

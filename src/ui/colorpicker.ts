@@ -25,19 +25,19 @@ export function openColorPopover(o: ColorPopoverOptions): () => void {
   current?.close();
   let [hue, sat, val] = rgbToHsv(...parseColor(o.value));
 
-  const sv = h("div", { class: "mc-cp-sv" });
-  const svThumb = h("div", { class: "mc-cp-thumb" });
+  const sv = h("div", { class: "ml-cp-sv" });
+  const svThumb = h("div", { class: "ml-cp-thumb" });
   sv.append(svThumb);
-  const hueBar = h("div", { class: "mc-cp-hue" });
-  const hueThumb = h("div", { class: "mc-cp-thumb" });
+  const hueBar = h("div", { class: "ml-cp-hue" });
+  const hueThumb = h("div", { class: "ml-cp-thumb" });
   hueBar.append(hueThumb);
-  const preview = h("div", { class: "mc-cp-preview" });
-  const hex = h("input", { class: "mc-cp-hex", attrs: { spellcheck: "false", maxlength: "7" } }) as HTMLInputElement;
+  const preview = h("div", { class: "ml-cp-preview" });
+  const hex = h("input", { class: "ml-cp-hex", attrs: { spellcheck: "false", maxlength: "7" } }) as HTMLInputElement;
   const swatches = h(
     "div",
-    { class: "mc-cp-swatches" },
+    { class: "ml-cp-swatches" },
     o.theme.palette.map((c) => {
-      const s = h("button", { class: "mc-cp-swatch", style: { background: c.base }, title: c.base });
+      const s = h("button", { class: "ml-cp-swatch", style: { background: c.base }, title: c.base });
       s.onclick = () => {
         [hue, sat, val] = rgbToHsv(...parseColor(c.base));
         update(true);
@@ -45,7 +45,7 @@ export function openColorPopover(o: ColorPopoverOptions): () => void {
       return s;
     }),
   );
-  const pop = h("div", { class: "mc-cp" }, [sv, hueBar, h("div", { class: "mc-cp-row" }, [preview, hex]), swatches]);
+  const pop = h("div", { class: "ml-cp" }, [sv, hueBar, h("div", { class: "ml-cp-row" }, [preview, hex]), swatches]);
   applyThemeVars(pop, o.theme);
 
   const currentHex = () => toHex(hsvToRgb(hue, sat, val));

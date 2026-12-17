@@ -9,7 +9,7 @@ export default defineConfig({
     lib: {
       entry: "src/index.ts",
       formats: ["es"],
-      fileName: () => "midicanvas.standalone.js",
+      fileName: () => "midilane.standalone.js",
     },
     outDir: "dist/standalone",
     sourcemap: true,

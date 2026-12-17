@@ -59,32 +59,32 @@ describe("ArrangementView", () => {
   // Regression b8bc0d3: with nothing loaded, the header column and divider stay so the widget keeps its shape.
   test("empty arrangement keeps the header column and shows placeholders", async () => {
     const v = await arrangement(new Player({ mediaSession: false }));
-    const row = q(v, ".mc-empty-row");
+    const row = q(v, ".ml-empty-row");
     expect(row.style.height).toBe("96px");
-    const header = row.querySelector<HTMLElement>(".mc-empty-header")!;
+    const header = row.querySelector<HTMLElement>(".ml-empty-header")!;
     expect(header.style.width).toBe("260px");
     expect(header.style.display).toBe("");
     expect(header.textContent).toBe("No tracks");
-    expect(row.querySelector(".mc-empty")!.textContent).toBe("Nothing loaded");
-    expect(q(v, ".mc-hresize").style.display).toBe("");
+    expect(row.querySelector(".ml-empty")!.textContent).toBe("Nothing loaded");
+    expect(q(v, ".ml-hresize").style.display).toBe("");
   });
 
   test("empty arrangement options: emptyText, emptyHeaderText, emptyHeight, no headers", async () => {
     const v = await arrangement(new Player({ mediaSession: false }), { emptyText: "Drop a file", emptyHeaderText: "", emptyHeight: 40, headerWidth: 0 });
-    expect(q(v, ".mc-empty").textContent).toBe("Drop a file");
-    expect(q(v, ".mc-empty-header").textContent).toBe("");
-    expect(q(v, ".mc-empty-header").style.display).toBe("none");
-    expect(q(v, ".mc-empty-row").style.height).toBe("40px");
+    expect(q(v, ".ml-empty").textContent).toBe("Drop a file");
+    expect(q(v, ".ml-empty-header").textContent).toBe("");
+    expect(q(v, ".ml-empty-header").style.display).toBe("none");
+    expect(q(v, ".ml-empty-row").style.height).toBe("40px");
   });
 
   test("one row per track, MIDI lanes first, with header widths", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await arrangement(p);
-    const rows = [...v.root.querySelectorAll<HTMLElement>(".mc-row")];
+    const rows = [...v.root.querySelectorAll<HTMLElement>(".ml-row")];
     expect(rows.map((r) => r.dataset.trackId)).toEqual(["midi-0", "midi-1"]);
-    expect(rows.map((r) => r.querySelector<HTMLElement>(".mc-header")!.style.width)).toEqual(["260px", "260px"]);
+    expect(rows.map((r) => r.querySelector<HTMLElement>(".ml-header")!.style.width)).toEqual(["260px", "260px"]);
     expect(v.rowElement("midi-1")).toBe(rows[1]);
-    expect(rows[0].querySelector(".mc-h-name")!.textContent).toBe("Piano");
+    expect(rows[0].querySelector(".ml-h-name")!.textContent).toBe("Piano");
   });
 
   test("trackFilter / trackSort", async () => {
@@ -92,7 +92,7 @@ describe("ArrangementView", () => {
     const v = await arrangement(p, { trackSort: (a, b) => b.index - a.index });
     expect(v.visibleTracks.map((t) => t.id)).toEqual(["midi-1", "midi-0"]);
     v.update({ trackFilter: (t) => t.name === "Drums" });
-    expect([...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId)).toEqual(["midi-1"]);
+    expect([...v.root.querySelectorAll<HTMLElement>(".ml-row")].map((r) => r.dataset.trackId)).toEqual(["midi-1"]);
   });
 
   // Rows of 48–63 px used to squeeze both header rows (name + M/S, instrument + fader + pan) into too little
@@ -102,17 +102,17 @@ describe("ArrangementView", () => {
     const classes = async (h: number) => {
       const v = await arrangement(p, { laneHeight: h });
       const row = v.rowElement("midi-0")!;
-      const out = ["mc-medium", "mc-compact", "mc-tiny"].filter((c) => row.classList.contains(c));
+      const out = ["ml-medium", "ml-compact", "ml-tiny"].filter((c) => row.classList.contains(c));
       expect(row.style.height).toBe(h + "px");
       v.destroy();
       return out;
     };
     expect(await classes(72)).toEqual([]);
     expect(await classes(64)).toEqual([]);
-    expect(await classes(56)).toEqual(["mc-medium"]);
-    expect(await classes(40)).toEqual(["mc-medium"]);
-    expect(await classes(32)).toEqual(["mc-compact"]);
-    expect(await classes(20)).toEqual(["mc-compact", "mc-tiny"]);
+    expect(await classes(56)).toEqual(["ml-medium"]);
+    expect(await classes(40)).toEqual(["ml-medium"]);
+    expect(await classes(32)).toEqual(["ml-compact"]);
+    expect(await classes(20)).toEqual(["ml-compact", "ml-tiny"]);
   });
 
   describe("clips", () => {
@@ -171,20 +171,20 @@ describe("ArrangementView", () => {
       const onTrackSelect = vi.fn();
       const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { onTrackSelect });
       const row = v.rowElement("midi-1")!;
-      pointer(row.querySelector(".mc-mute")!, "pointerdown");
+      pointer(row.querySelector(".ml-mute")!, "pointerdown");
       expect(v.selectedTrack).toBeNull();
-      pointer(row.querySelector(".mc-h-name")!, "pointerdown");
+      pointer(row.querySelector(".ml-h-name")!, "pointerdown");
       expect(v.selectedTrack?.id).toBe("midi-1");
-      expect(row.classList.contains("mc-selected")).toBe(true);
+      expect(row.classList.contains("ml-selected")).toBe(true);
       expect(onTrackSelect).toHaveBeenCalledWith(v.selectedTrack);
       v.select(null, false);
-      expect(row.classList.contains("mc-selected")).toBe(false);
+      expect(row.classList.contains("ml-selected")).toBe(false);
       expect(onTrackSelect).toHaveBeenCalledTimes(1);
     });
 
     test("selectable: false", async () => {
       const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { selectable: false });
-      pointer(v.rowElement("midi-0")!.querySelector(".mc-h-name")!, "pointerdown");
+      pointer(v.rowElement("midi-0")!.querySelector(".ml-h-name")!, "pointerdown");
       expect(v.selectedTrack).toBeNull();
     });
   });
@@ -192,7 +192,7 @@ describe("ArrangementView", () => {
   // Regression b0cb44f: update({ maxHeight }) must resize the scroll area right away.
   test("maxHeight applies on construction and on update", async () => {
     const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { maxHeight: 100 });
-    const body = q(v, ".mc-arr-body");
+    const body = q(v, ".ml-arr-body");
     expect(body.style.maxHeight).toBe("100px");
     v.update({ maxHeight: 300 });
     expect(body.style.maxHeight).toBe("300px");
@@ -204,13 +204,13 @@ describe("ArrangementView", () => {
     test("narrow mode below narrowHeaderWidth (default 210); 0 = never", async () => {
       const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
       const v = await arrangement(p, { headerWidth: 180 });
-      expect(v.root.classList.contains("mc-h-narrow")).toBe(true);
+      expect(v.root.classList.contains("ml-h-narrow")).toBe(true);
       // f87b47c: the instrument name is still in the narrow header
-      expect(v.rowElement("midi-0")!.querySelector(".mc-h-sub")!.textContent).toBe("Acoustic Grand Piano");
+      expect(v.rowElement("midi-0")!.querySelector(".ml-h-sub")!.textContent).toBe("Acoustic Grand Piano");
       v.setHeaderWidth(260);
-      expect(v.root.classList.contains("mc-h-narrow")).toBe(false);
+      expect(v.root.classList.contains("ml-h-narrow")).toBe(false);
       v.update({ headerWidth: 150, narrowHeaderWidth: 0 });
-      expect(v.root.classList.contains("mc-h-narrow")).toBe(false);
+      expect(v.root.classList.contains("ml-h-narrow")).toBe(false);
     });
 
     test("maxHeaderFraction caps the header in narrow widgets (at least 80 px)", async () => {
@@ -218,7 +218,7 @@ describe("ArrangementView", () => {
       const v = await arrangement(p, {}, 400);
       expect(v.headerWidth).toBe(160);
       expect(v.headerCapped).toBe(true);
-      expect(v.rowElement("midi-0")!.querySelector<HTMLElement>(".mc-header")!.style.width).toBe("160px");
+      expect(v.rowElement("midi-0")!.querySelector<HTMLElement>(".ml-header")!.style.width).toBe("160px");
       setSize(v.root, 100);
       v.relayout();
       expect(v.headerWidth).toBe(80);
@@ -246,7 +246,7 @@ describe("ArrangementView", () => {
     test("dragging the edge resizes, collapses and reopens the headers", async () => {
       const onHeaderToggle = vi.fn();
       const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { onHeaderToggle, maxHeaderFraction: 1 });
-      const edge = q(v, ".mc-hresize");
+      const edge = q(v, ".ml-hresize");
       pointer(edge, "pointerdown", { clientX: 260 });
       pointer(edge, "pointermove", { clientX: 300 });
       expect(v.headerWidth).toBe(300);
@@ -260,7 +260,7 @@ describe("ArrangementView", () => {
       pointer(edge, "pointermove", { clientX: 0 });
       pointer(edge, "pointerup", { clientX: 0 });
       expect(v.headerWidth).toBe(0);
-      expect(edge.classList.contains("mc-hresize-edge")).toBe(true); // edge handle while hidden
+      expect(edge.classList.contains("ml-hresize-edge")).toBe(true); // edge handle while hidden
       // released while hidden: the width from before the drag comes back when shown again
       edge.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       expect(v.headerWidth).toBe(260);
@@ -269,7 +269,7 @@ describe("ArrangementView", () => {
 
     test("collapsibleHeader: false never hides; double-click resets the width", async () => {
       const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { collapsibleHeader: false, maxHeaderFraction: 1 });
-      const edge = q(v, ".mc-hresize");
+      const edge = q(v, ".ml-hresize");
       pointer(edge, "pointerdown", { clientX: 260 });
       pointer(edge, "pointermove", { clientX: 0 });
       pointer(edge, "pointerup", { clientX: 0 });
@@ -281,8 +281,8 @@ describe("ArrangementView", () => {
     test("hidden headers: no edge handle when headerEdgeHandle is false", async () => {
       const v = await arrangement(await loadedPlayer(twoLaneSong(), { bpm: 120 }), { showHeaders: false, headerEdgeHandle: false });
       expect(v.headerWidth).toBe(0);
-      expect(q(v, ".mc-hresize").style.display).toBe("none");
-      expect(q(v, ".mc-corner").style.display).toBe("none");
+      expect(q(v, ".ml-hresize").style.display).toBe("none");
+      expect(q(v, ".ml-corner").style.display).toBe("none");
     });
   });
 
@@ -292,7 +292,7 @@ describe("ArrangementView", () => {
     p.appendAudio("Wave", new Float32Array(4410).fill(0.5)); // 0.1 s, all positive
     const lowest = async (symmetric?: boolean) => {
       const v = await arrangement(p, { clipMode: "none", showGrid: false, waveformAnimation: 0, waveform: { symmetric } });
-      setSize(v.rowElement("audio-0")!.querySelector(".mc-lane")!, 540);
+      setSize(v.rowElement("audio-0")!.querySelector(".ml-lane")!, 540);
       v.relayout();
       await frame();
       const ctx = fakeContextOf(v.rowElement("audio-0")!.querySelector("canvas")!);
@@ -319,8 +319,8 @@ describe("mouse drag on the timeline scrubs", () => {
   };
 
   for (const [name, make, sel] of [
-    ["piano roll note grid", (p: Player) => pianoRoll(p), ".mc-pr-grid"],
-    ["arrangement lane", (p: Player) => arrangement(p), ".mc-lane"],
+    ["piano roll note grid", (p: Player) => pianoRoll(p), ".ml-pr-grid"],
+    ["arrangement lane", (p: Player) => arrangement(p), ".ml-lane"],
   ] as const) {
     test(name, async () => {
       const { p, el, scrubs, at } = await drag(make, sel);
@@ -344,7 +344,7 @@ describe("mouse drag on the timeline scrubs", () => {
   }
 
   test("touch drag on the note grid does not scrub (it pans)", async () => {
-    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl), ".mc-pr-grid");
+    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl), ".ml-pr-grid");
     const left = el.getBoundingClientRect().left;
     const t0 = p.currentTime;
     pointer(el, "pointerdown", { clientX: left + 300, pointerType: "touch" });
@@ -355,7 +355,7 @@ describe("mouse drag on the timeline scrubs", () => {
   });
 
   test("clickToSeek: false turns the drag off too", async () => {
-    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl, { clickToSeek: false }), ".mc-pr-grid");
+    const { p, el, scrubs } = await drag((pl) => pianoRoll(pl, { clickToSeek: false }), ".ml-pr-grid");
     const left = el.getBoundingClientRect().left;
     pointer(el, "pointerdown", { clientX: left + 100 });
     pointer(el, "pointermove", { clientX: left + 300, buttons: 1 });
@@ -366,9 +366,9 @@ describe("mouse drag on the timeline scrubs", () => {
 });
 
 describe("PianoRollView", () => {
-  const keyLabels = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!).texts();
+  const keyLabels = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-keys canvas")!).texts();
   const freshLabels = async (v: PianoRollView) => {
-    const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!);
+    const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-keys canvas")!);
     ctx.reset();
     v.relayout();
     await frame();
@@ -395,7 +395,7 @@ describe("PianoRollView", () => {
   // Drum hits have no meaningful length: the default draws a dot centered on the onset, sized by the zoom.
   describe("drumStyle", () => {
     const notesCtx = async (v: PianoRollView) => {
-      const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!);
+      const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-grid canvas")!);
       ctx.reset();
       v.relayout();
       await frame();
@@ -435,7 +435,7 @@ describe("PianoRollView", () => {
 
   // for unused pitches, names truncated at a fixed 118 px). Now it's a fitted list of the kit pieces in use.
   describe("drum tracks: keyStyle 'drums'", () => {
-    const keysCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!);
+    const keysCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-keys canvas")!);
     const redraw = async (v: PianoRollView) => {
       const ctx = keysCtx(v);
       ctx.reset();
@@ -469,7 +469,7 @@ describe("PianoRollView", () => {
       expect(ctx.callsOf("fillText").every((c) => c.args[1] === 10)).toBe(true);
       expect(ctx.calls.some((c) => c.fillStyle === lightTheme.keyWhite || c.fillStyle === lightTheme.keyBlack)).toBe(false);
       const longest = Math.max(...names.map((n) => n.length * CHAR_WIDTH));
-      const kw = parseFloat(q(v, ".mc-pr-keys").style.width);
+      const kw = parseFloat(q(v, ".ml-pr-keys").style.width);
       expect(kw).toBeGreaterThanOrEqual(longest + 16);
       expect(kw).toBeLessThanOrEqual(180);
     });
@@ -499,7 +499,7 @@ describe("PianoRollView", () => {
       expect((await redraw(v)).calls.some((c) => c.fillStyle === lightTheme.keyBlack)).toBe(true);
       v.update({ tracks: undefined, keyStyle: undefined });
       expect((await redraw(v)).calls.some((c) => c.fillStyle === lightTheme.keyBlack)).toBe(true);
-      expect(q(v, ".mc-pr-keys").style.width).toBe("64px");
+      expect(q(v, ".ml-pr-keys").style.width).toBe("64px");
     });
   });
 
@@ -526,17 +526,17 @@ describe("PianoRollView", () => {
       await p.load({ midi: pedalSong() });
       return p;
     };
-    const notesCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!);
+    const notesCtx = (v: PianoRollView) => fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-grid canvas")!);
 
     test("default: no strip, the body keeps `height`", async () => {
       const v = await pianoRoll(await midiPlayer(), { height: 300 });
-      expect(q(v, ".mc-pr-body").style.height).toBe("300px");
+      expect(q(v, ".ml-pr-body").style.height).toBe("300px");
       expect(keyLabels(v)).not.toContain("Ped.");
     });
 
     test("true: one labelled row per pedal type below the note area; the spans are drawn there", async () => {
       const v = await pianoRoll(await midiPlayer(), { height: 300, showPedals: true, pedalHeight: 16 });
-      expect(q(v, ".mc-pr-body").style.height).toBe("332px");
+      expect(q(v, ".ml-pr-body").style.height).toBe("332px");
       expect(await freshLabels(v)).toEqual(expect.arrayContaining(["Ped.", "Soft"]));
       expect(keyLabels(v)).not.toContain("Sost."); // no sostenuto data → no row
       const ctx = notesCtx(v);
@@ -556,14 +556,14 @@ describe("PianoRollView", () => {
 
     test("an array picks the types; the tooltip names the pedal", async () => {
       const v = await pianoRoll(await midiPlayer(), { height: 300, showPedals: ["soft"], pedalHeight: 16 });
-      expect(q(v, ".mc-pr-body").style.height).toBe("316px");
+      expect(q(v, ".ml-pr-body").style.height).toBe("316px");
       const labels = await freshLabels(v);
       expect(labels).toContain("Soft");
       expect(labels).not.toContain("Ped.");
-      const grid = q(v, ".mc-pr-grid");
+      const grid = q(v, ".ml-pr-grid");
       const x = v.viewport.timeToX(0.6);
       pointer(grid, "pointermove", { clientX: x, clientY: 308, pointerType: "mouse" });
-      const tip = document.querySelector<HTMLElement>(".mc-tooltip")!;
+      const tip = document.querySelector<HTMLElement>(".ml-tooltip")!;
       expect(tip.style.display).toBe("");
       expect(tip.textContent).toContain("Soft pedal");
     });
@@ -592,7 +592,7 @@ describe("PianoRollView", () => {
     const p = await loadedPlayer([{ name: "Lead", notes: [{ pitch: 61, start: 0, end: 1 }] }]);
     const labelX = async (keyboardWidth: number) => {
       const v = await pianoRoll(p, { keyLabels: "all", keyStyle: "piano", keyRange: [60, 62], keyboardWidth, height: 60 });
-      const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-keys canvas")!);
+      const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-keys canvas")!);
       ctx.reset();
       v.relayout();
       await frame();
@@ -608,13 +608,13 @@ describe("PianoRollView", () => {
   test("legend: automatic with ≥ 2 tracks; click mutes, alt-click solos", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p);
-    const legend = q(v, ".mc-legend");
+    const legend = q(v, ".ml-legend");
     expect(legend.style.display).toBe("");
-    const chips = [...legend.querySelectorAll<HTMLElement>(".mc-chip")];
+    const chips = [...legend.querySelectorAll<HTMLElement>(".ml-chip")];
     expect(chips.map((c) => c.textContent)).toEqual(["Piano", "Drums"]);
     chips[0].click();
     expect(p.getMixer("midi-0").muted).toBe(true);
-    expect(legend.querySelector('[data-track-id="midi-0"]')!.classList.contains("mc-off")).toBe(true); // re-rendered on mixer change
+    expect(legend.querySelector('[data-track-id="midi-0"]')!.classList.contains("ml-off")).toBe(true); // re-rendered on mixer change
     legend.querySelector<HTMLElement>('[data-track-id="midi-1"]')!.dispatchEvent(new MouseEvent("click", { altKey: true }));
     expect(p.getMixer("midi-1").solo).toBe(true);
     v.update({ tracks: ["midi-0"] });
@@ -625,7 +625,7 @@ describe("PianoRollView", () => {
   test("legend chips work from the keyboard: Enter mutes (alt+Enter solos) and focus survives the re-render", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p);
-    const chip = () => q(v, '.mc-legend [data-track-id="midi-0"]');
+    const chip = () => q(v, '.ml-legend [data-track-id="midi-0"]');
     expect([chip().getAttribute("role"), chip().tabIndex]).toEqual(["button", 0]);
     chip().focus();
     chip().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -640,18 +640,18 @@ describe("PianoRollView", () => {
     const onTrackSelect = vi.fn();
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p, { sidebar: true, onTrackSelect });
-    expect(q(v, ".mc-legend").style.display).toBe("none"); // the sidebar replaces the legend
+    expect(q(v, ".ml-legend").style.display).toBe("none"); // the sidebar replaces the legend
     expect(v.sidebarWidth).toBe(220);
-    const rows = () => [...v.root.querySelectorAll<HTMLElement>(".mc-pr-sidebar .mc-row")];
+    const rows = () => [...v.root.querySelectorAll<HTMLElement>(".ml-pr-sidebar .ml-row")];
     expect(rows().map((r) => r.dataset.trackId)).toEqual(["midi-0", "midi-1"]);
-    rows()[1].querySelector<HTMLElement>(".mc-h-name")!.click();
+    rows()[1].querySelector<HTMLElement>(".ml-h-name")!.click();
     expect(v.focusTrackId).toBe("midi-1");
     expect(onTrackSelect).toHaveBeenLastCalledWith(p.tracks[1]);
-    expect(rows()[1].classList.contains("mc-selected")).toBe(true);
-    rows()[1].querySelector<HTMLElement>(".mc-h-name")!.click();
+    expect(rows()[1].classList.contains("ml-selected")).toBe(true);
+    rows()[1].querySelector<HTMLElement>(".ml-h-name")!.click();
     expect(v.focusTrackId).toBeNull();
     expect(onTrackSelect).toHaveBeenLastCalledWith(null);
-    rows()[0].querySelector<HTMLElement>(".mc-mute")!.click(); // a control: no focus change
+    rows()[0].querySelector<HTMLElement>(".ml-mute")!.click(); // a control: no focus change
     expect(v.focusTrackId).toBeNull();
     expect(p.getMixer("midi-0").muted).toBe(true);
   });
@@ -661,9 +661,9 @@ describe("PianoRollView", () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p, { sidebar: true, onSidebarToggle }, 500);
     expect(v.sidebarWidth).toBe(200);
-    expect(v.root.classList.contains("mc-h-narrow")).toBe(true);
+    expect(v.root.classList.contains("ml-h-narrow")).toBe(true);
     expect(v.viewport.width).toBe(500 - 200 - 64);
-    const edge = q(v, ".mc-hresize");
+    const edge = q(v, ".ml-hresize");
     pointer(edge, "pointerdown", { clientX: 200 });
     pointer(edge, "pointermove", { clientX: 10 });
     pointer(edge, "pointerup", { clientX: 10 });
@@ -682,7 +682,7 @@ describe("PianoRollView", () => {
     v.highlightTrack("midi-1");
     expect(v.highlightedTrackId).toBe("midi-1");
     expect(fn).toHaveBeenLastCalledWith("midi-1", p.tracks[1]);
-    expect(q(v, '.mc-chip[data-track-id="midi-1"]').classList.contains("mc-hot")).toBe(true);
+    expect(q(v, '.ml-chip[data-track-id="midi-1"]').classList.contains("ml-hot")).toBe(true);
     v.highlightTrack("midi-1"); // unchanged: no event
     expect(fn).toHaveBeenCalledTimes(1);
     v.highlightTrack("nope");
@@ -695,22 +695,22 @@ describe("PianoRollView", () => {
   test("hovering a legend chip emphasizes its track (legendHoverHighlight)", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p);
-    const chip = q(v, '.mc-chip[data-track-id="midi-0"]');
+    const chip = q(v, '.ml-chip[data-track-id="midi-0"]');
     chip.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     expect(v.highlightedTrackId).toBe("midi-0");
-    q(v, ".mc-legend").dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    q(v, ".ml-legend").dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
     expect(v.highlightedTrackId).toBeNull();
     v.update({ legendHoverHighlight: false });
-    q(v, '.mc-chip[data-track-id="midi-0"]').dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    q(v, '.ml-chip[data-track-id="midi-0"]').dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     expect(v.highlightedTrackId).toBeNull();
   });
 
   test("destroy removes the tooltip from <body> and the root", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await pianoRoll(p);
-    expect(document.querySelectorAll(".mc-tooltip")).toHaveLength(1);
+    expect(document.querySelectorAll(".ml-tooltip")).toHaveLength(1);
     v.destroy();
-    expect(document.querySelectorAll(".mc-tooltip")).toHaveLength(0);
+    expect(document.querySelectorAll(".ml-tooltip")).toHaveLength(0);
     expect(v.root.isConnected).toBe(false);
   });
 });
@@ -719,7 +719,7 @@ describe("FallingNotesView", () => {
   test("auto key range: whole octaves, at least three, drums ignored", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await mount((el) => new FallingNotesView(el, { player: p }), 600);
-    const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-fall-keys canvas")!);
+    const ctx = fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-fall-keys canvas")!);
     ctx.reset();
     v.relayout();
     await frame();
@@ -736,9 +736,9 @@ describe("FallingNotesView", () => {
     expect(lookahead()).toBe(0.5);
     v.zoom(1e-6);
     expect(lookahead()).toBe(30);
-    expect(q(v, ".mc-legend").style.display).toBe("");
+    expect(q(v, ".ml-legend").style.display).toBe("");
     v.update({ hideDrums: true });
-    expect(q(v, ".mc-legend").style.display).toBe("none");
+    expect(q(v, ".ml-legend").style.display).toBe("none");
   });
 });
 
@@ -753,12 +753,12 @@ describe("shared viewport (regression 48c157e)", () => {
     vp.setView(0, 200);
     p.mirrorTime(3.5, false); // x = 700
     await frame();
-    expect(q(narrow, ".mc-playhead").style.visibility).toBe("hidden");
-    expect(q(wide, ".mc-playhead").style.visibility).toBe("visible");
+    expect(q(narrow, ".ml-playhead").style.visibility).toBe("hidden");
+    expect(q(wide, ".ml-playhead").style.visibility).toBe("visible");
     // the drum hit at 3.5 s (x = 700) is drawn in the wide view only
     const hitAt700 = (v: PianoRollView) =>
-      fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!).callsOf("arc").some((c) => (c.args[0] as number) >= 699 && (c.args[0] as number) <= 703);
-    for (const v of [narrow, wide]) fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".mc-pr-grid canvas")!).reset();
+      fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-grid canvas")!).callsOf("arc").some((c) => (c.args[0] as number) >= 699 && (c.args[0] as number) <= 703);
+    for (const v of [narrow, wide]) fakeContextOf(v.root.querySelector<HTMLCanvasElement>(".ml-pr-grid canvas")!).reset();
     vp.setView(0, 200 + 1e-9);
     await frame();
     expect(hitAt700(narrow)).toBe(false);
@@ -792,19 +792,19 @@ describe("runtime theme switch and destroy", () => {
   test("setTheme updates the CSS variables and the view's theme", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await arrangement(p);
-    expect(v.root.style.getPropertyValue("--mc-background")).not.toBe(lightTheme.background);
+    expect(v.root.style.getPropertyValue("--ml-background")).not.toBe(lightTheme.background);
     v.setTheme("light");
     expect(v.theme).toBe(lightTheme);
-    expect(v.root.style.getPropertyValue("--mc-background")).toBe(lightTheme.background);
+    expect(v.root.style.getPropertyValue("--ml-background")).toBe(lightTheme.background);
     expect(v.rowElement("midi-0")).toBeDefined(); // rows rebuilt
   });
 
   test("embedded views don't get their own themed root", async () => {
     const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
     const v = await arrangement(p, { embedded: true });
-    expect(v.root.classList.contains("mc-root")).toBe(false);
+    expect(v.root.classList.contains("ml-root")).toBe(false);
     v.setTheme("light");
-    expect(v.root.style.getPropertyValue("--mc-background")).toBe("");
+    expect(v.root.style.getPropertyValue("--ml-background")).toBe("");
   });
 
   test("after destroy, player events and viewport changes do nothing", async () => {
@@ -834,7 +834,7 @@ describe("removeTrack in the views", () => {
     const p = await loadedPlayer(threeLanes(), { bpm: 120 });
     const v = await arrangement(p, { onTrackSelect, selectedTrackId: "midi-1" });
     p.removeTrack("midi-1");
-    expect([...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
+    expect([...v.root.querySelectorAll<HTMLElement>(".ml-row")].map((r) => r.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
     expect(v.selectedTrack).toBeNull();
     expect(onTrackSelect).toHaveBeenCalledWith(null);
   });
@@ -842,12 +842,12 @@ describe("removeTrack in the views", () => {
   test("piano roll: the legend chip goes; the other tracks keep their colours", async () => {
     const p = await loadedPlayer(threeLanes(), { bpm: 120 });
     const v = await pianoRoll(p);
-    const chipColor = (id: string) => v.root.querySelector<HTMLElement>(`.mc-chip[data-track-id="${id}"] i`)?.style.background;
+    const chipColor = (id: string) => v.root.querySelector<HTMLElement>(`.ml-chip[data-track-id="${id}"] i`)?.style.background;
     const before = chipColor("midi-2");
     expect(before).toBeTruthy();
     v.highlightTrack("midi-1");
     p.removeTrack("midi-1");
-    expect([...v.root.querySelectorAll<HTMLElement>(".mc-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
+    expect([...v.root.querySelectorAll<HTMLElement>(".ml-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-2"]);
     expect(v.highlightedTrackId).toBeNull();
     expect(chipColor("midi-2")).toBe(before);
   });
@@ -855,7 +855,7 @@ describe("removeTrack in the views", () => {
 
 describe("replaceTrack in the views", () => {
   const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
-  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId);
+  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".ml-row")].map((r) => r.dataset.trackId);
 
   test("arrangement: the row stays in place and selected (no onTrackSelect), showing the new track", async () => {
     const onTrackSelect = vi.fn();
@@ -864,7 +864,7 @@ describe("replaceTrack in the views", () => {
     const t = p.replaceTrack("midi-1", { notes: [{ pitch: 50, start: 0, end: 4 }] });
     expect(rowIds(v)).toEqual(["midi-0", "midi-1", "midi-2"]);
     expect(v.selectedTrack).toBe(t);
-    expect(v.rowElement("midi-1")!.classList.contains("mc-selected")).toBe(true);
+    expect(v.rowElement("midi-1")!.classList.contains("ml-selected")).toBe(true);
     expect(onTrackSelect).not.toHaveBeenCalled();
   });
 
@@ -872,10 +872,10 @@ describe("replaceTrack in the views", () => {
     const p = await loadedPlayer(threeLanes(), { bpm: 120 });
     const v = await pianoRoll(p, { tracks: ["midi-1"] });
     const all = await pianoRoll(p);
-    const chipColor = (id: string) => all.root.querySelector<HTMLElement>(`.mc-chip[data-track-id="${id}"] i`)?.style.background;
+    const chipColor = (id: string) => all.root.querySelector<HTMLElement>(`.ml-chip[data-track-id="${id}"] i`)?.style.background;
     const before = chipColor("midi-1");
     p.replaceTrack("midi-1", { notes: [{ pitch: 50, start: 0, end: 4 }] });
-    expect([...all.root.querySelectorAll<HTMLElement>(".mc-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-1", "midi-2"]);
+    expect([...all.root.querySelectorAll<HTMLElement>(".ml-chip")].map((c) => c.dataset.trackId)).toEqual(["midi-0", "midi-1", "midi-2"]);
     expect(chipColor("midi-1")).toBe(before);
     v.highlightTrack("midi-1");
     expect(v.highlightedTrackId).toBe("midi-1");
@@ -884,7 +884,7 @@ describe("replaceTrack in the views", () => {
 
 describe("track positions in the views", () => {
   const threeLanes = () => [...twoLaneSong(), { name: "Bass", program: 33, notes: [{ pitch: 40, start: 0, end: 2 }] }];
-  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".mc-row")].map((r) => r.dataset.trackId);
+  const rowIds = (v: BaseView) => [...v.root.querySelectorAll<HTMLElement>(".ml-row")].map((r) => r.dataset.trackId);
 
   test("arrangement: rows follow addTrack positions and moveTrack; selection stays on its track", async () => {
     const p = await loadedPlayer(threeLanes(), { bpm: 120 });
@@ -894,13 +894,13 @@ describe("track positions in the views", () => {
     p.moveTrack("midi-2", { before: "midi-0" });
     expect(rowIds(v)).toEqual(["midi-3", "midi-2", "midi-0", "midi-1"]);
     expect(v.selectedTrack?.id).toBe("midi-1");
-    expect(v.rowElement("midi-1")!.classList.contains("mc-selected")).toBe(true);
+    expect(v.rowElement("midi-1")!.classList.contains("ml-selected")).toBe(true);
   });
 
   test("piano roll: the legend follows the order; colours stay with their tracks", async () => {
     const p = await loadedPlayer(threeLanes(), { bpm: 120 });
     const v = await pianoRoll(p);
-    const chips = () => [...v.root.querySelectorAll<HTMLElement>(".mc-chip")];
+    const chips = () => [...v.root.querySelectorAll<HTMLElement>(".ml-chip")];
     const colors = new Map(chips().map((c) => [c.dataset.trackId, c.querySelector<HTMLElement>("i")!.style.background]));
     p.moveTrack("midi-2", 0);
     expect(chips().map((c) => c.dataset.trackId)).toEqual(["midi-2", "midi-0", "midi-1"]);

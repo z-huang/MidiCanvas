@@ -1,6 +1,6 @@
-// Interactive options explorer: every control maps to a MidiCanvas option. Most changes are applied
+// Interactive options explorer: every control maps to a MidiLane option. Most changes are applied
 // live via update APIs; layout / transport changes remount the widget on the same Player (no reload).
-import { createMidiCanvas, DEFAULT_TRANSPORT_ITEMS, Player, type LayoutName, type MidiCanvas, type ThemeInput, type Track } from "../src/index";
+import { createMidiLane, DEFAULT_TRANSPORT_ITEMS, Player, type LayoutName, type MidiLane, type ThemeInput, type Track } from "../src/index";
 import { highlight } from "./highlight";
 
 type Scope = "root" | "transport" | "tracks" | "pianoRoll" | "waveform" | "falling";
@@ -216,7 +216,7 @@ function scopeObject(scope: Scope): Record<string, unknown> {
 export interface Playground {
   load(files: File[], splitByChannel: boolean): Promise<void>;
   setTheme(theme: ThemeInput): void;
-  readonly widget: MidiCanvas | null;
+  readonly widget: MidiLane | null;
 }
 
 export function createPlayground(opts: {
@@ -224,10 +224,10 @@ export function createPlayground(opts: {
   host: HTMLElement;
   code: HTMLElement;
   theme: () => ThemeInput;
-  onMount: (mc: MidiCanvas, prev: MidiCanvas | null) => void;
+  onMount: (ml: MidiLane, prev: MidiLane | null) => void;
 }): Playground {
   const player = new Player();
-  let mc: MidiCanvas | null = null;
+  let ml: MidiLane | null = null;
   let sourceDesc = { midi: "", audio: [] as string[] }; // empty until something is loaded
 
   const layout = () => v("root", "layout") as LayoutName;
@@ -236,10 +236,10 @@ export function createPlayground(opts: {
   const TRACKS_MIN = 150; // tracks+pianoroll: never squeeze the track list below this
 
   function mount() {
-    const prev = mc;
+    const prev = ml;
     prev?.destroy();
     const root = scopeObject("root");
-    mc = createMidiCanvas(opts.host, {
+    ml = createMidiLane(opts.host, {
       player,
       theme: opts.theme(),
       layout: root.layout as LayoutName,
@@ -264,7 +264,7 @@ export function createPlayground(opts: {
     });
     player.loop = root.loop as boolean;
     fitTracks();
-    opts.onMount(mc, prev);
+    opts.onMount(ml, prev);
     syncPanel();
   }
 
@@ -276,15 +276,15 @@ export function createPlayground(opts: {
   const PR_MIN = 200;
   let fittedPrHeight = PR_DEFAULT; // the piano roll height actually used (shown in the code)
   function fitTracks() {
-    const arr = mc?.arrangement;
-    const body = opts.host.querySelector<HTMLElement>(".mc-arr-body");
+    const arr = ml?.arrangement;
+    const body = opts.host.querySelector<HTMLElement>(".ml-arr-body");
     if (!arr || !body) return;
     if (layout() !== "tracks+pianoroll") {
       arr.update({ maxHeight: tracksMaxNow() });
       return;
     }
-    const pr = mc!.pianoRoll!;
-    const prNow = pr.root.querySelector<HTMLElement>(".mc-pr-body")?.offsetHeight ?? 0;
+    const pr = ml!.pianoRoll!;
+    const prNow = pr.root.querySelector<HTMLElement>(".ml-pr-body")?.offsetHeight ?? 0;
     const chrome = opts.host.offsetHeight - body.offsetHeight - prNow; // transport, rulers, detail bar
     const stickTop = parseFloat(getComputedStyle(opts.host.closest(".pg-main") ?? opts.host).top) || 68;
     const avail = window.innerHeight - stickTop - 16 - chrome; // below the sticky top bar, small bottom gap
@@ -320,27 +320,27 @@ export function createPlayground(opts: {
   }).observe(opts.host);
 
   function applyLive(c: Ctl) {
-    if (!mc) return;
+    if (!ml) return;
     const val = runtime(c, values.get(id(c))!);
     switch (c.scope) {
       case "root":
         if (c.key === "loop") player.loop = val as boolean;
-        else if (c.key === "sidebar") mc.setSidebar((val as boolean | undefined) ?? layout() !== "pianoroll");
-        else if (c.key.startsWith("follow")) (mc.viewport as unknown as Record<string, unknown>)[c.key] = val;
-        else mc.updateViews({ [c.key]: val });
+        else if (c.key === "sidebar") ml.setSidebar((val as boolean | undefined) ?? layout() !== "pianoroll");
+        else if (c.key.startsWith("follow")) (ml.viewport as unknown as Record<string, unknown>)[c.key] = val;
+        else ml.updateViews({ [c.key]: val });
         break;
       case "tracks":
-        mc.arrangement?.update({ [c.key]: val });
+        ml.arrangement?.update({ [c.key]: val });
         break;
       case "waveform":
-        mc.arrangement?.update({ waveform: scopeObject("waveform") });
+        ml.arrangement?.update({ waveform: scopeObject("waveform") });
         break;
       case "pianoRoll":
-        mc.pianoRoll?.update({ [c.key]: val });
+        ml.pianoRoll?.update({ [c.key]: val });
         if (c.key === "height") fitTracks();
         break;
       case "falling":
-        mc.falling?.update({ [c.key]: val });
+        ml.falling?.update({ [c.key]: val });
         break;
     }
   }
@@ -536,7 +536,7 @@ export function createPlayground(opts: {
     const lay = layout();
     const changed = (scope: Scope) =>
       ALL.filter((c) => c.scope === scope && c.key !== "layout" && values.get(id(c)) !== c.def);
-    const lines = ["createMidiCanvas(el, {"];
+    const lines = ["createMidiLane(el, {"];
     if (sourceDesc.midi) lines.push(`  midi: ${sourceDesc.midi},`);
     if (sourceDesc.audio.length) lines.push(`  audio: [${sourceDesc.audio.join(", ")}],`);
     lines.push(`  layout: ${JSON.stringify(lay)},`);
@@ -567,7 +567,7 @@ export function createPlayground(opts: {
 
   return {
     get widget() {
-      return mc;
+      return ml;
     },
     async load(files, splitByChannel) {
       const isMidi = (f: File) => /\.(mid|midi|kar|rmi)$/i.test(f.name);
@@ -587,7 +587,7 @@ export function createPlayground(opts: {
       requestAnimationFrame(fitTracks); // the detail bar's title may change height once loaded
     },
     setTheme(theme) {
-      mc?.setTheme(theme);
+      ml?.setTheme(theme);
     },
   };
 }

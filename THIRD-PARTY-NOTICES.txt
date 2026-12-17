@@ -1,4 +1,4 @@
-MidiCanvas includes code from the projects below. Their licenses follow.
+MidiLane includes code from the projects below. Their licenses follow.
 
 ==============================================================================
 spessasynth_lib 4.4.13 (Apache-2.0)

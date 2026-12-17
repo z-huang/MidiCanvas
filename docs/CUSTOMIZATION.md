@@ -8,7 +8,7 @@ See [API.md](API.md) for the full list.
 ### Compare a generated sample against a reference recording
 
 ```ts
-createMidiCanvas(el, {
+createMidiLane(el, {
   midi: "outputs/sample_017.mid",
   audio: [{ src: "refs/sample_017.wav", name: "Reference", color: "#9a4b5f" }],
   title: "Sample 017",
@@ -22,8 +22,8 @@ same position (the other playhead keeps moving along).
 
 ```ts
 const opts = { layout: "pianoroll", pianoRoll: { height: 180, usedPitchesOnly: "drums" } } as const;
-const gen = createMidiCanvas("#gen", { ...opts, midi: url("generated"), title: "Generated" });
-const gt = createMidiCanvas("#gt", { ...opts, midi: url("groundtruth"), title: "Groundtruth", viewport: gen.viewport }); // shared zoom / scroll
+const gen = createMidiLane("#gen", { ...opts, midi: url("generated"), title: "Generated" });
+const gt = createMidiLane("#gt", { ...opts, midi: url("groundtruth"), title: "Groundtruth", viewport: gen.viewport }); // shared zoom / scroll
 syncTime(gen, gt); // shared playhead
 linkHighlight(gen, gt); // hover a legend chip: that instrument stands out in both
 ```
@@ -31,13 +31,13 @@ linkHighlight(gen, gt); // hover a legend chip: that instrument stands out in bo
 ### One lane per MIDI channel (format-0 files, or exact mute per channel)
 
 ```ts
-createMidiCanvas(el, { midi, parse: { splitBy: "channel" } });
+createMidiLane(el, { midi, parse: { splitBy: "channel" } });
 ```
 
 ### Rename / recolor / pre-mute tracks
 
 ```ts
-createMidiCanvas(el, {
+createMidiLane(el, {
   midi,
   trackOverrides: {
     0: { name: "Melody", color: "#e0a74a" },   // first MIDI lane
@@ -50,7 +50,7 @@ createMidiCanvas(el, {
 ### Normalise loudness without moving the faders
 
 ```ts
-createMidiCanvas(el, {
+createMidiLane(el, {
   midi,
   audio: [{ src: "context.wav", trimDb: -14 }, { src: "drums.wav", trimDb: 3 }],
 });
@@ -67,7 +67,7 @@ parse: { trackName: (info) => info.instrumentName }
 
 ```ts
 const bytes: Uint8Array = await model.generate();
-mc.load({ midi: bytes, title: "Live sample" });
+ml.load({ midi: bytes, title: "Live sample" });
 ```
 
 ## Layout & size
@@ -100,13 +100,13 @@ tracks: { headerWidth: 0 }
 ### Toggleable track sidebar (any timeline layout)
 
 ```ts
-const mc = createMidiCanvas(el, {
+const ml = createMidiLane(el, {
   midi,
   layout: "pianoroll",          // "tracks" / "tracks+pianoroll": the header column; "pianoroll": a track list
   sidebar: true,                // initial state (default: on, off in "pianoroll")
   transport: { items: ["sidebar", "play", "stop", "time", "position", "title", "status", "follow", "fit"] },
 });
-mc.toggleSidebar();             // or mc.setSidebar(false)
+ml.toggleSidebar();             // or ml.setSidebar(false)
 ```
 
 ### Hide the transport / pick its buttons
@@ -139,9 +139,9 @@ timeUnit: "seconds"
 showGrid: false                 // no grid lines (ruler stays)
 showRuler: false                // no ruler
 gridDetail: "bar"               // bar lines only ("beat" = bars + beats)
-mc.setShowGrid(false);          // at runtime
-mc.setShowRuler(false);         // at runtime
-mc.updateViews({ gridDetail: "beat", timeUnit: "seconds" });
+ml.setShowGrid(false);          // at runtime
+ml.setShowRuler(false);         // at runtime
+ml.updateViews({ gridDetail: "beat", timeUnit: "seconds" });
 ```
 
 ### Grid from given beat / downbeat times (beat tracker, model output)
@@ -149,16 +149,16 @@ mc.updateViews({ gridDetail: "beat", timeUnit: "seconds" });
 ```ts
 // e.g. Python: beats, downbeats = beat_this(audio) → JSON
 const { beats, downbeats } = await (await fetch("sample_017.beats.json")).json();
-createMidiCanvas(el, { midi: "sample_017.mid", audio: ["sample_017.wav"], beatGrid: { beats, downbeats } });
+createMidiLane(el, { midi: "sample_017.mid", audio: ["sample_017.wav"], beatGrid: { beats, downbeats } });
 
 // only downbeats, fill 3 beats per bar:
-createMidiCanvas(el, { midi, beatGrid: { downbeats, beatsPerBar: 3 } });
+createMidiLane(el, { midi, beatGrid: { downbeats, beatsPerBar: 3 } });
 
 // switch between the given beats and the MIDI tempo map (grid, bar.beat, tempo, metronome together):
-mc.setBeatSource("midi");    // tempo map
-mc.setBeatSource("beats");   // given beats
+ml.setBeatSource("midi");    // tempo map
+ml.setBeatSource("beats");   // given beats
 // or only the ruler / grid:
-mc.updateViews({ timeUnit: "bars" });
+ml.updateViews({ timeUnit: "bars" });
 ```
 
 ## Look
@@ -175,7 +175,7 @@ theme: { extends: "dark", accent: "#ff7a59", background: "#0b0f14", radius: 4 }
 ```ts
 trackColors: ["#e06c75", "#61afef", "#98c379", "#c678dd"]      // by track index
 trackColors: { Drums: "#6f8fd0", Bass: "#d19a66", "audio-0": "#e5c07b" }  // by name or id
-mc.setTrackColor("midi-1", "#ff6b6b");                          // runtime
+ml.setTrackColor("midi-1", "#ff6b6b");                          // runtime
 colorPicker: false                                              // disable click-to-pick in the UI
 ```
 
@@ -253,7 +253,7 @@ tracks: {
     el.innerHTML = `<div style="border-left:3px solid ${color.base};padding-left:8px">
       <b>${track.name}</b><br><small>${track.kind === "midi" ? track.notes.length + " notes" : "audio"}</small>
     </div>`;
-    el.onclick = () => mc.player.setMuted(track.id, !mixer.muted);
+    el.onclick = () => ml.player.setMuted(track.id, !mixer.muted);
   },
 }
 ```
@@ -264,7 +264,7 @@ tracks: {
 tracks: {
   drawLane: ({ ctx, viewport, height, track }) => {
     // highlight bars 5-8 (e.g. "generated continuation starts here")
-    const tm = mc.player.tempoMap;
+    const tm = ml.player.tempoMap;
     const x0 = viewport.timeToX(tm.barToTime(5)), x1 = viewport.timeToX(tm.barToTime(9));
     ctx.fillStyle = "rgba(255,200,0,0.08)";
     ctx.fillRect(x0, 0, x1 - x0, height);
@@ -276,16 +276,16 @@ tracks: {
 ### Replace the stylesheet
 
 ```ts
-import { STYLESHEET } from "midicanvas";
+import { STYLESHEET } from "midilane";
 // call injectStyles(false) before creating anything (or pass injectCSS: false to the first view),
 // then ship your own modified copy of STYLESHEET.
 ```
 
-All DOM classes are prefixed `mc-` (`.mc-header`, `.mc-h-name`, `.mc-fader`, `.mc-chip`, …). Override them with plain CSS:
+All DOM classes are prefixed `ml-` (`.ml-header`, `.ml-h-name`, `.ml-fader`, `.ml-chip`, …). Override them with plain CSS:
 
 ```css
-.my-page .mc-h-name { font-weight: 500; letter-spacing: .01em; }
-.my-page .mc-root { border-radius: 0; border: 0; }
+.my-page .ml-h-name { font-weight: 500; letter-spacing: .01em; }
+.my-page .ml-root { border-radius: 0; border: 0; }
 ```
 
 ## Behaviour
@@ -295,7 +295,7 @@ All DOM classes are prefixed `mc-` (`.mc-header`, `.mc-h-name`, `.mc-fader`, `.m
 ```ts
 AudioEngine.configureShared({ soundFont: "/GeneralUserGS.sf3", preload: true });
 for (const s of samples) {
-  createMidiCanvas(cellFor(s), {
+  createMidiLane(cellFor(s), {
     midi: s.url, title: s.name, layout: "pianoroll",
     transport: ["play", "time", "title"],
     pianoRoll: { height: 140, showLegend: false, keyboardWidth: 32, keyLabels: "none", rulerHeight: 22 },
@@ -313,8 +313,8 @@ AudioEngine.configureShared({
 });
 ```
 
-Copy the worklet from `node_modules/midicanvas/vendor/spessasynth_lib/dist/spessasynth_processor.min.js`, not
-from `node_modules/spessasynth_lib/dist`: MidiCanvas's copy carries fixes the npm one lacks (notes from `notes`
+Copy the worklet from `node_modules/midilane/vendor/spessasynth_lib/dist/spessasynth_processor.min.js`, not
+from `node_modules/spessasynth_lib/dist`: MidiLane's copy carries fixes the npm one lacks (notes from `notes`
 otherwise play up to ~100 ms late against audio tracks; see vendor/README.md).
 
 ### Plain wheel zooms (no modifier)
@@ -338,29 +338,29 @@ follow: "anchor", followAnchor: 0.4   // playhead settles at 40% of the width
 ### Loop and slow down
 
 ```ts
-const mc = createMidiCanvas(el, { midi, loop: true });
-mc.player.playbackRate = 0.75;
+const ml = createMidiLane(el, { midi, loop: true });
+ml.player.playbackRate = 0.75;
 ```
 
 ### React to playback (sync your own UI)
 
 ```ts
-mc.player.on("timeupdate", ({ time }) => (myLabel.textContent = time.toFixed(2)));
-mc.player.on("ended", () => nextSample());
-// selection callback: pass it at creation (MidiCanvas wraps it to keep the detail pane in sync)
-createMidiCanvas(el, { midi, tracks: { onTrackSelect: (t) => console.log("selected", t?.name) } });
+ml.player.on("timeupdate", ({ time }) => (myLabel.textContent = time.toFixed(2)));
+ml.player.on("ended", () => nextSample());
+// selection callback: pass it at creation (MidiLane wraps it to keep the detail pane in sync)
+createMidiLane(el, { midi, tracks: { onTrackSelect: (t) => console.log("selected", t?.name) } });
 ```
 
 ### Build your own composition (custom layout)
 
 ```ts
-import { Player, Viewport, ArrangementView, PianoRollView, TransportBar, resolveTheme, applyThemeVars } from "midicanvas";
+import { Player, Viewport, ArrangementView, PianoRollView, TransportBar, resolveTheme, applyThemeVars } from "midilane";
 
 const player = new Player();
 const viewport = new Viewport({ follow: "anchor" });
 const theme = resolveTheme("dark");
-applyThemeVars(rootEl, theme);           // rootEl gets class "mc-root"
-rootEl.classList.add("mc-root");
+applyThemeVars(rootEl, theme);           // rootEl gets class "ml-root"
+rootEl.classList.add("ml-root");
 
 const transport = new TransportBar({ player, viewport, items: ["play", "time", "fit"] });
 rootEl.append(transport.el);
@@ -384,7 +384,7 @@ Create in a mount effect and `destroy()` on unmount:
 
 ```tsx
 useEffect(() => {
-  const mc = createMidiCanvas(ref.current!, { midi: url, layout });
-  return () => mc.destroy();
+  const ml = createMidiLane(ref.current!, { midi: url, layout });
+  return () => ml.destroy();
 }, [url, layout]);
 ```

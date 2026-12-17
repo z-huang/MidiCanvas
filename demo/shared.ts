@@ -1,9 +1,9 @@
 // Setup shared by the demo pages: one audio engine, the theme switch, and status text.
-import { AudioEngine, type MidiCanvas } from "../src/index";
+import { AudioEngine, type MidiLane } from "../src/index";
 
 export type DemoTheme = "dark" | "light";
 
-const THEME_KEY = "midicanvas-demo-theme";
+const THEME_KEY = "midilane-demo-theme";
 
 /** Theme chosen on any demo page (persisted so it carries across pages). */
 export function savedTheme(): DemoTheme {
@@ -27,7 +27,7 @@ export function setupEngine(): AudioEngine {
 }
 
 /** Wires the #theme-seg buttons; `all` is read on every switch, so widgets added later are themed too. */
-export function setupThemeSwitch(all: MidiCanvas[], onChange?: (t: DemoTheme) => void): DemoTheme {
+export function setupThemeSwitch(all: MidiLane[], onChange?: (t: DemoTheme) => void): DemoTheme {
   const apply = (t: DemoTheme) => {
     document.documentElement.dataset.theme = t;
     document.querySelectorAll<HTMLButtonElement>("#theme-seg button").forEach((x) => x.classList.toggle("on", x.dataset.theme === t));
@@ -43,7 +43,7 @@ export function setupThemeSwitch(all: MidiCanvas[], onChange?: (t: DemoTheme) =>
       } catch {
         /* private mode: theme just won't persist */
       }
-      for (const mc of all) mc.setTheme(t);
+      for (const ml of all) ml.setTheme(t);
       onChange?.(t);
     };
   });

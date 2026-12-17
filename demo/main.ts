@@ -1,4 +1,4 @@
-import { createMidiCanvas, formatTime, linkHighlight, Player, syncTime, type LayoutName, type MidiCanvas, type MidiCanvasOptions } from "../src/index";
+import { createMidiLane, formatTime, linkHighlight, Player, syncTime, type LayoutName, type MidiLane, type MidiLaneOptions } from "../src/index";
 import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
 import { setupCodeBlocks } from "./codeblocks";
@@ -7,14 +7,14 @@ import { installThrottle, type ThrottledRequest } from "./throttle";
 import { setupRuns } from "./runs";
 
 const engine = setupEngine();
-const all: MidiCanvas[] = [];
+const all: MidiLane[] = [];
 const BAR3 = (2 * 4 * 60) / 112; // 2 bars at 112 BPM
 /** Track header look for every demo whose rows show the fader (72 px, the default): a filled fader, strip in the note color. */
 const HEADER = { faderFill: true, stripColor: "light" } as const;
 
 // 1 — multi-track MIDI + audio
 all.push(
-  createMidiCanvas("#demo-2", {
+  createMidiLane("#demo-2", {
     midi: "./media/band.mid",
     title: "Band demo + stems",
     audio: [
@@ -28,7 +28,7 @@ all.push(
 
 // 2 — combined piano roll
 all.push(
-  createMidiCanvas("#demo-3", {
+  createMidiLane("#demo-3", {
     midi: "./media/piano-generated.mid",
     title: "Model sample #042",
     layout: "pianoroll",
@@ -38,7 +38,7 @@ all.push(
 
 // 3 — tracks + detail (reference screenshot layout)
 all.push(
-  createMidiCanvas("#demo-4", {
+  createMidiLane("#demo-4", {
     midi: "./media/band.mid",
     title: "Band demo",
     audio: [{ src: "./media/vocal-take.wav", name: "Vocal take", offset: BAR3 }],
@@ -49,7 +49,7 @@ all.push(
 
 // 4 — falling notes (Synthesia style)
 all.push(
-  createMidiCanvas("#demo-falling", {
+  createMidiLane("#demo-falling", {
     midi: "./media/piano-generated.mid",
     title: "Model sample #042",
     layout: "falling",
@@ -64,7 +64,7 @@ const genEl = document.getElementById("demo-gen")!;
 let genLayout: LayoutName = "tracks+pianoroll";
 let genLengthKnown = false;
 const makeGen = () =>
-  createMidiCanvas(genEl, {
+  createMidiLane(genEl, {
     player: genPlayer,
     layout: genLayout,
     detailMode: "all",
@@ -142,7 +142,7 @@ const downbeats: number[] = [];
     t += 0.625 * (1 + 0.12 * Math.sin(i / 6)); // 96 BPM ± 12 %
   }
 }
-const gridDemo = createMidiCanvas("#demo-grid", {
+const gridDemo = createMidiLane("#demo-grid", {
   midi: "./media/piano-generated.mid",
   title: "Model sample #042",
   layout: "tracks+pianoroll",
@@ -172,7 +172,7 @@ segment("gc-detail", "detail", (v) => gridDemo.updateViews({ gridDetail: v as "b
 
 // Tempo & metronome: same performance + beat times. Grid, bar.beat, tempo display and clicks all follow
 // the player's beatSource: the given beats or the MIDI tempo map.
-const metroDemo = createMidiCanvas("#demo-metro", {
+const metroDemo = createMidiLane("#demo-metro", {
   midi: "./media/piano-generated.mid",
   title: "Model sample #042",
   beatGrid: { beats, downbeats },
@@ -210,7 +210,7 @@ for (const s of samples) {
   card.append(cell);
   grid.append(card);
   all.push(
-    createMidiCanvas(cell, {
+    createMidiLane(cell, {
       midi: s.url,
       title: s.label,
       layout: "pianoroll",
@@ -223,13 +223,13 @@ for (const s of samples) {
 // 9 — A/B compare: two widgets, one viewport (zoom / scroll), linked playheads and legend hover.
 {
   const host = document.getElementById("demo-compare")!;
-  const opts: MidiCanvasOptions = {
+  const opts: MidiLaneOptions = {
     layout: "pianoroll",
     transport: ["play", "time", "title", "spacer", "follow", "fit", "zoomComfort"],
     pianoRoll: { height: 170 },
   };
-  const gen = createMidiCanvas(host, { ...opts, midi: "./media/drums-generated.mid", title: "Generated" });
-  const gt = createMidiCanvas(host, { ...opts, midi: "./media/drums-groundtruth.mid", title: "Groundtruth", viewport: gen.viewport });
+  const gen = createMidiLane(host, { ...opts, midi: "./media/drums-generated.mid", title: "Generated" });
+  const gt = createMidiLane(host, { ...opts, midi: "./media/drums-groundtruth.mid", title: "Groundtruth", viewport: gen.viewport });
   syncTime(gen, gt);
   linkHighlight(gen, gt);
   all.push(gen, gt);
@@ -241,15 +241,15 @@ for (const s of samples) {
   const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
   const DIR = "./media/stems/";
   const throttle = installThrottle((u) => u.includes("/media/stems/") && u.includes(".opus"), { kbps: 3000 });
-  const mc = createMidiCanvas("#demo-prog", {
+  const ml = createMidiLane("#demo-prog", {
     engine,
     layout: "tracks",
     timeUnit: "seconds", // ruler in time (the beat grid still drives the bar.beat position and tempo display)
     transport: ["play", "stop", "time"], // the play button spins while waiting for audio
     tracks: { laneHeight: 44, clipMode: "none", emptyText: "Reading the file headers…", emptyHeaderText: "" },
   });
-  all.push(mc);
-  const p = mc.player;
+  all.push(ml);
+  const p = ml.player;
   const btn = document.getElementById("prog-btn") as HTMLButtonElement;
   const status = document.getElementById("prog-status")!;
   segment("prog-bw", "kbps", (v) => (throttle.kbps = Number(v)));
@@ -305,7 +305,7 @@ for (const s of samples) {
     // a query string per load, so nothing comes from the browser cache of an earlier run
     const v = Date.now();
     const audio = STEMS.map((f) => ({ src: `${DIR}${f}.opus?v=${v}`, name: f, subtitle: "Opus" }));
-    await mc.load({
+    await ml.load({
       audio,
       title: "Stems",
       beatGrid: await beatGrid,
@@ -322,7 +322,7 @@ for (const s of samples) {
     t0 = performance.now();
     firstSound = 0;
     await loadStems();
-    if (my === run) await mc.play();
+    if (my === run) await ml.play();
   };
 }
 
@@ -331,7 +331,7 @@ all.push(setupRuns(document.getElementById("demo-runs")!, document.getElementByI
 
 // Theme switch (the choice is shared with the playground page).
 const theme = setupThemeSwitch(all);
-if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
+if (theme !== "dark") for (const ml of all) ml.setTheme(theme);
 
 // Highlight the sidebar link for the section being read.
 {
@@ -400,4 +400,4 @@ highlightAll();
 setupCodeBlocks();
 
 // Expose for console tinkering.
-Object.assign(window, { midicanvas: { all, engine, genPlayer } });
+Object.assign(window, { midilane: { all, engine, genPlayer } });

@@ -1,23 +1,23 @@
 {
-  "name": "midicanvas",
+  "name": "midilane",
   "version": "0.1.0",
   "description": "Realtime in-browser MIDI playback (SpessaSynth) with configurable arrangement, piano-roll and waveform views. Built for presenting generated-MIDI experiment results.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/z-huang/MidiCanvas.git"
+    "url": "git+https://github.com/z-huang/MidiLane.git"
   },
-  "homepage": "https://z-huang.github.io/MidiCanvas/",
+  "homepage": "https://z-huang.github.io/MidiLane/",
   "bugs": {
-    "url": "https://github.com/z-huang/MidiCanvas/issues"
+    "url": "https://github.com/z-huang/MidiLane/issues"
   },
   "type": "module",
-  "main": "./dist/midicanvas.js",
-  "module": "./dist/midicanvas.js",
+  "main": "./dist/midilane.js",
+  "module": "./dist/midilane.js",
   "types": "./dist/types/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
-      "import": "./dist/midicanvas.js"
+      "import": "./dist/midilane.js"
     }
   },
   "files": [

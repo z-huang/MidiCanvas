@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MidiCanvas Demo</title>
+    <title>MidiLane Demo</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23232323%22/%3E%3Crect x=%225%22 y=%227%22 width=%2212%22 height=%223%22 fill=%22%23a9c1f5%22/%3E%3Crect x=%2212%22 y=%2214%22 width=%2214%22 height=%223%22 fill=%22%23c7a9f2%22/%3E%3Crect x=%224%22 y=%2221%22 width=%229%22 height=%223%22 fill=%22%23a6dc92%22/%3E%3C/svg%3E" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <script>try{if(localStorage.getItem("midicanvas-demo-theme")==="light")document.documentElement.dataset.theme="light"}catch{}</script>
+    <script>try{if(localStorage.getItem("midilane-demo-theme")==="light")document.documentElement.dataset.theme="light"}catch{}</script>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -42,18 +42,18 @@
       <div class="wrap">
         <div class="brand">
           <span class="logo" aria-hidden="true"></span>
-          <h1>MidiCanvas</h1>
+          <h1>MidiLane</h1>
         </div>
         <p class="lede">
           Realtime in-browser MIDI playback (SpessaSynth) with arrangement, piano-roll and waveform views —
           built for showing model-generated MIDI without fiddling with UI.
         </p>
-        <div class="hero-install"><pre><code>npm install midicanvas</code></pre></div>
+        <div class="hero-install"><pre><code>npm install midilane</code></pre></div>
         <div class="hero-actions">
           <a class="btn primary" href="./playground.html">Open playground →</a>
           <a class="btn" href="#how-to">Get started</a>
-          <a class="btn" href="https://github.com/z-huang/MidiCanvas">GitHub ↗</a>
-          <a class="btn" href="https://www.npmjs.com/package/midicanvas">npm ↗</a>
+          <a class="btn" href="https://github.com/z-huang/MidiLane">GitHub ↗</a>
+          <a class="btn" href="https://www.npmjs.com/package/midilane">npm ↗</a>
         </div>
         <span class="engine-status" id="engine-status" data-status="idle">Soundfont loads on first play</span>
       </div>
@@ -66,7 +66,7 @@
           <p>Each SMF track becomes a lane with a mini piano roll inside clips; drums render as dots. Audio files get their own rows with waveforms and play in sync with the synth, and offsets let you place a stem anywhere on the timeline. Mute / solo / volume / pan work live. ⌘/ctrl + wheel to zoom, shift + wheel to scroll, click ruler to seek.</p>
         </div>
         <div class="demo" id="demo-2"></div>
-        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-2", {
+        <details class="code"><summary>Code</summary><pre><code>createMidiLane("#demo-2", {
   midi: "media/band.mid",
   audio: [
     { src: "media/vocal-take.wav", name: "Vocal take", offset: 4.2857 }, // bar 3 @ 112 BPM
@@ -87,7 +87,7 @@
           <p>Tracks are colored individually. Click a legend chip to mute, ⌥/alt-click to solo. Hover notes for pitch / velocity / timing; click keys to audition. ⌥/alt + wheel to change key height. The strip at the bottom shows the sustain / soft pedals (<code>showPedals</code>).</p>
         </div>
         <div class="demo" id="demo-3"></div>
-        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-3", {
+        <details class="code"><summary>Code</summary><pre><code>createMidiLane("#demo-3", {
   midi: "media/piano-generated.mid",
   layout: "pianoroll",
   pianoRoll: { height: 360, velocityOpacity: true, showPedals: true },
@@ -100,7 +100,7 @@
           <p>The reference layout: click a track to inspect it below; switch to “All tracks” for the stacked view. Both panes share zoom &amp; scroll. Drag the right edge of the track headers to resize them.</p>
         </div>
         <div class="demo" id="demo-4"></div>
-        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-4", {
+        <details class="code"><summary>Code</summary><pre><code>createMidiLane("#demo-4", {
   midi: "media/band.mid",
   audio: [{ src: "media/vocal-take.wav", name: "Vocal take", offset: 4.29 }],
   layout: "tracks+pianoroll",
@@ -114,7 +114,7 @@
           <p>Synthesia-style: notes fall onto a horizontal keyboard and light up the keys they hit. Wheel to scrub, ⌘/ctrl + wheel (or +/−) to change the fall speed, click keys to audition. On touch screens: two-finger drag to scrub, pinch to change the fall speed.</p>
         </div>
         <div class="demo" id="demo-falling"></div>
-        <details class="code"><summary>Code</summary><pre><code>createMidiCanvas("#demo-falling", {
+        <details class="code"><summary>Code</summary><pre><code>createMidiLane("#demo-falling", {
   midi: "media/piano-generated.mid",
   layout: "falling",
   falling: { height: 420, lookahead: 3 },
@@ -143,11 +143,11 @@
         </div>
         <div class="demo" id="demo-gen"></div>
         <details class="code"><summary>Code</summary><pre><code>// start an empty song: no instruments declared up front
-const mc = createMidiCanvas("#demo-gen", { layout: "tracks+pianoroll", detailMode: "all" });
-await mc.load({ notes: [] });              // length unknown: the view shows 0 → as far as it has generated
-// await mc.load({ notes: [], minDuration: 36.9 });  // length known: the view stays fixed at 0 → 36.9 s
+const ml = createMidiLane("#demo-gen", { layout: "tracks+pianoroll", detailMode: "all" });
+await ml.load({ notes: [] });              // length unknown: the view shows 0 → as far as it has generated
+// await ml.load({ notes: [], minDuration: 36.9 });  // length known: the view stays fixed at 0 → 36.9 s
 // (bpm is optional too: with it the ruler shows bars, without it seconds)
-const p = mc.player;
+const p = ml.player;
 
 for await (const ev of model.stream()) {   // your model / websocket / SSE
   // the lane is matched by name (default: GM instrument name / "Drums") and created on its first note
@@ -179,7 +179,7 @@ for await (const pcm of audioModel.stream()) {
           </div>
         </div>
         <div class="demo" id="demo-grid"></div>
-        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#demo-grid", {
+        <details class="code"><summary>Code</summary><pre><code>const ml = createMidiLane("#demo-grid", {
   midi: "media/piano-generated.mid",
   layout: "tracks+pianoroll",
   beatGrid: { beats, downbeats },          // seconds, e.g. from madmom / beat_this
@@ -188,9 +188,9 @@ for await (const pcm of audioModel.stream()) {
     position: "top",                       // own row; "corner" = above the track headers
   },
 });
-mc.setBeatSource("midi");                // ruler, grid, bar.beat and clip edges from the MIDI tempo map
-mc.updateViews({ timeUnit: "seconds", gridDetail: "beat" });
-mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
+ml.setBeatSource("midi");                // ruler, grid, bar.beat and clip edges from the MIDI tempo map
+ml.updateViews({ timeUnit: "seconds", gridDetail: "beat" });
+ml.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
       </section>
 
       <section id="metronome">
@@ -213,7 +213,7 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
           </div>
         </div>
         <div class="demo" id="demo-metro"></div>
-        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#demo-metro", {
+        <details class="code"><summary>Code</summary><pre><code>const ml = createMidiLane("#demo-metro", {
   midi: "media/piano-generated.mid",
   beatGrid: { beats, downbeats },
   beatSource: "beats",                     // or "midi" / "auto": grid, bar.beat, tempo and clicks follow it
@@ -223,8 +223,8 @@ mc.setBeatGrid({ downbeats, beatsPerBar: 4 });</code></pre></details>
     position: "top",
   },
 });
-mc.setBeatSource("midi");                // everything switches together
-mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
+ml.setBeatSource("midi");                // everything switches together
+ml.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
       </section>
 
       <section id="results">
@@ -234,7 +234,7 @@ mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
         </div>
         <div class="results" id="results-grid"></div>
         <details class="code"><summary>Code</summary><pre><code>for (const s of samples) {
-  createMidiCanvas(cell, {
+  createMidiLane(cell, {
     midi: s.url,
     title: s.label,
     layout: "pianoroll",
@@ -255,8 +255,8 @@ mc.player.setMetronome({ subdivision: 2, gainDb: -3 });</code></pre></details>
   transport: ["play", "time", "title", "spacer", "follow", "fit"],
   pianoRoll: { height: 170 },
 };
-const gen = createMidiCanvas("#gen", { ...opts, midi: "media/drums-generated.mid", title: "Generated" });
-const gt = createMidiCanvas("#gt", {
+const gen = createMidiLane("#gen", { ...opts, midi: "media/drums-generated.mid", title: "Generated" });
+const gt = createMidiLane("#gt", {
   ...opts, midi: "media/drums-groundtruth.mid", title: "Groundtruth",
   viewport: gen.viewport, // shared zoom / scroll
 });
@@ -280,7 +280,7 @@ linkHighlight(gen, gt);   // hover a legend chip: same instrument in both</code>
           <span class="gen-status" id="prog-status">Reading the file headers…</span>
         </div>
         <div class="demo" id="demo-prog"></div>
-        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#stems", {
+        <details class="code"><summary>Code</summary><pre><code>const ml = createMidiLane("#stems", {
   audio: ["vocals.opus", "drums.opus", "bass.opus", "guitar.opus", "piano.opus", "other.opus"],
   progressiveAudio: { preload: "metadata" }, // headers only: tracks show, audio downloads from the first play / seek
   layout: "tracks",
@@ -290,11 +290,11 @@ linkHighlight(gen, gt);   // hover a legend chip: same instrument in both</code>
   // progressiveAudio: true (default) · { concurrency, chunkSeconds, preload } · false = whole files before load() resolves
 });
 // Nothing more is needed: the play button works as is. Optional hooks:
-await mc.ready;            // the file headers are read and the tracks are shown
-mc.player.on("buffering", ({ buffering }) => …); // e.g. your own spinner
-await mc.play();           // same as the play button: with preload "metadata", downloading starts here;
+await ml.ready;            // the file headers are read and the tracks are shown
+ml.player.on("buffering", ({ buffering }) => …); // e.g. your own spinner
+await ml.play();           // same as the play button: with preload "metadata", downloading starts here;
                            // playback begins once ~2 s of every stem is in
-await mc.player.audioLoaded(); // everything downloaded (export already waits for this)</code></pre></details>
+await ml.player.audioLoaded(); // everything downloaded (export already waits for this)</code></pre></details>
       </section>
 
       <section id="runs">
@@ -307,8 +307,8 @@ await mc.player.audioLoaded(); // everything downloaded (export already waits fo
           <button class="pg-btn" id="runs-rotate" title="player.moveTrack(): the last drum lane goes to the top">Rotate order</button>
         </div>
         <div class="demo" id="demo-runs"></div>
-        <details class="code"><summary>Code</summary><pre><code>const mc = createMidiCanvas("#runs", { notes: [keys, bass, groundTruth, ours], bpm: 100, layout: "tracks", loop: true });
-const p = mc.player;
+        <details class="code"><summary>Code</summary><pre><code>const ml = createMidiLane("#runs", { notes: [keys, bass, groundTruth, ours], bpm: 100, layout: "tracks", loop: true });
+const p = ml.player;
 
 // tick: add the run's lane, in front of the next ticked run's lane (else last)
 p.addTrack({ name: run.name, isDrum: true, color: run.color, notes: run.notes, before: nextLaneId });
@@ -328,7 +328,7 @@ p.moveTrack(lastId, { before: firstId });   // or moveTrack(id, 0), { at }, { af
         <ol class="steps">
           <li>
             <strong>Install</strong>
-            <pre><code>npm install midicanvas</code></pre>
+            <pre><code>npm install midilane</code></pre>
           </li>
           <li>
             <strong>Add a container</strong>
@@ -336,9 +336,9 @@ p.moveTrack(lastId, { before: firstId });   // or moveTrack(id, 0), { at }, { af
           </li>
           <li>
             <strong>Create a player</strong>
-            <pre><code>import { createMidiCanvas } from "midicanvas";
+            <pre><code>import { createMidiLane } from "midilane";
 
-createMidiCanvas("#player", {
+createMidiLane("#player", {
   midi: "song.mid",          // URL, ArrayBuffer, Blob or File
   layout: "tracks",          // "pianoroll" | "tracks+pianoroll" | "falling"
   audio: ["vocals.wav"],     // optional audio stems
@@ -357,7 +357,7 @@ createMidiCanvas("#player", {
           <li>
             <strong>Copy the folder next to your page</strong>
             <pre><code>npm run build:standalone
-cp -r dist/standalone my-site/midicanvas</code></pre>
+cp -r dist/standalone my-site/midilane</code></pre>
             <p class="step-note">Copy the whole folder: the audio processor and the MP3 encoder load from next to the main file.</p>
           </li>
           <li>
@@ -365,8 +365,8 @@ cp -r dist/standalone my-site/midicanvas</code></pre>
             <pre><code>&lt;!-- my-site/index.html --&gt;
 &lt;div id="player" style="height: 400px"&gt;&lt;/div&gt;
 &lt;script type="module"&gt;
-  import { createMidiCanvas } from "./midicanvas/midicanvas.standalone.js";
-  createMidiCanvas("#player", { midi: "song.mid", layout: "tracks" });
+  import { createMidiLane } from "./midilane/midilane.standalone.js";
+  createMidiLane("#player", { midi: "song.mid", layout: "tracks" });
 &lt;/script&gt;</code></pre>
             <p class="step-note">Serve it over HTTP (any static host); <code>file://</code> pages cannot load ES modules.</p>
           </li>

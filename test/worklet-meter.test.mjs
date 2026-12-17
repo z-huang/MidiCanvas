@@ -1,5 +1,5 @@
-// The shipped worklet processor measures each synth channel's level for MidiCanvas' MIDI track meters: off until a
-// `midicanvasMeter` message turns it on, then it posts `midicanvasLevels` ([L0, R0, L1, R1, ...] sample peaks of
+// The shipped worklet processor measures each synth channel's level for MidiLane' MIDI track meters: off until a
+// `midilaneMeter` message turns it on, then it posts `midilaneLevels` ([L0, R0, L1, R1, ...] sample peaks of
 // each channel's output since the last post) every interval. Channels past 16 are measured on their own (the
 // processor's 16 visualisation outputs wrap at 16).
 // See patches/spessasynth_lib/0002-worklet-channel-level-metering.patch.
@@ -12,7 +12,7 @@ import { createProcessor, QUANTUM, render, send } from "./support/worklet.mjs";
 function capture(p) {
   const levels = [];
   p.port.postMessage = (batch) => {
-    for (const m of [].concat(batch)) if (m?.type === "midicanvasLevels") levels.push(m);
+    for (const m of [].concat(batch)) if (m?.type === "midilaneLevels") levels.push(m);
   };
   return levels;
 }
@@ -37,7 +37,7 @@ function fakeChannelOutput(p, peaks) {
   };
 }
 
-const meterOn = (p, interval) => send(p, { type: "midicanvasMeter", channelNumber: -1, data: interval });
+const meterOn = (p, interval) => send(p, { type: "midilaneMeter", channelNumber: -1, data: interval });
 
 test("off by default: no level messages", async () => {
   const p = await createProcessor(0);

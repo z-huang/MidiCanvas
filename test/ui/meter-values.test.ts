@@ -45,15 +45,15 @@ function faderScale(r: FaderRange = {}): MeterScale {
 
 /** Fill (%) of a meter's channel `ch`, from its clip-path, vertical or horizontal. */
 function fill(m: LevelMeter, ch = 0): number {
-  const cp = m.el.querySelectorAll<HTMLElement>(".mc-meter-fill")[ch].style.clipPath;
-  const v = m.el.classList.contains("mc-meter-v") ? cp.match(/inset\(([\d.]+)%/) : cp.match(/inset\(0(?:px)? ([\d.]+)%/);
+  const cp = m.el.querySelectorAll<HTMLElement>(".ml-meter-fill")[ch].style.clipPath;
+  const v = m.el.classList.contains("ml-meter-v") ? cp.match(/inset\(([\d.]+)%/) : cp.match(/inset\(0(?:px)? ([\d.]+)%/);
   return 100 - parseFloat(v![1]);
 }
 const hold = (m: LevelMeter, ch = 0) => {
-  const el = m.el.querySelectorAll<HTMLElement>(".mc-meter-hold")[ch];
+  const el = m.el.querySelectorAll<HTMLElement>(".ml-meter-hold")[ch];
   return el.style.opacity === "0" ? 0 : parseFloat(el.style.bottom || el.style.left);
 };
-const clipped = (m: LevelMeter) => m.el.querySelector(".mc-meter-clip")!.classList.contains("mc-on");
+const clipped = (m: LevelMeter) => m.el.querySelector(".ml-meter-clip")!.classList.contains("ml-on");
 
 function meter(o: Partial<ConstructorParameters<typeof LevelMeter>[0]> = {}) {
   const m = new LevelMeter({ player, trackId: "audio-0", ...o });
@@ -145,8 +145,8 @@ describe("dB → position", () => {
 
   test("the colour bands sit at -12 dB (yellow) and 0 dB (red) on the meter's scale", () => {
     const scale = faderScale();
-    const bg = meter({ scale }).el.querySelector<HTMLElement>(".mc-meter-fill")!.getAttribute("style")!;
-    const stops = [...bg.matchAll(/var\(--mc-meter-(low|mid|high)\) ([\d.]+)%/g)].map((x) => [x[1], +x[2]]);
+    const bg = meter({ scale }).el.querySelector<HTMLElement>(".ml-meter-fill")!.getAttribute("style")!;
+    const stops = [...bg.matchAll(/var\(--ml-meter-(low|mid|high)\) ([\d.]+)%/g)].map((x) => [x[1], +x[2]]);
     expect(stops.map((s) => s[0])).toEqual(["low", "mid", "mid", "high"]);
     expect(stops[0][1]).toBeCloseTo(pct(scale, -12), 6);
     expect(stops[3][1]).toBeCloseTo(pct(scale, 0), 6);
@@ -162,13 +162,13 @@ describe("dB → position", () => {
         const header = document.createElement("div");
         const refresh = buildTrackHeader(header, player.tracks[0], { player, color: { base: "#123456", light: "#abcdef" }, faderRange: range, meter: meterMode });
         document.body.append(header);
-        const el = header.querySelector<HTMLElement>(".mc-meter")!;
+        const el = header.querySelector<HTMLElement>(".ml-meter")!;
         const m = { el } as unknown as LevelMeter;
         for (const x of [-30, -6, 0, 3]) {
           player.setGainDb("audio-0", x);
           refresh(); // what the views do on the player's "mixer" event
-          const faderPos = parseFloat(header.querySelector<HTMLElement>(".mc-fader-fill")!.style.width);
-          near(parseFloat(header.querySelector<HTMLElement>(".mc-fader")!.style.getPropertyValue("--mc-fader-pos")) * 100, faderPos); // the knob
+          const faderPos = parseFloat(header.querySelector<HTMLElement>(".ml-fader-fill")!.style.width);
+          near(parseFloat(header.querySelector<HTMLElement>(".ml-fader")!.style.getPropertyValue("--ml-fader-pos")) * 100, faderPos); // the knob
           levels["audio-0"] = [lin(x), lin(x)];
           await playOneFrame();
           near(fill(m), faderPos);

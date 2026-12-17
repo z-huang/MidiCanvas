@@ -36,7 +36,7 @@ export class Emitter<Events extends object> {
       try {
         fn(payload);
       } catch (err) {
-        console.error(`[midicanvas] listener for "${String(event)}" threw`, err);
+        console.error(`[midilane] listener for "${String(event)}" threw`, err);
       }
     }
   }

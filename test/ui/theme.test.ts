@@ -54,33 +54,33 @@ describe("resolveTheme", () => {
 });
 
 describe("applyThemeVars", () => {
-  test("writes every token except the palette as --mc-kebab-case, px for sizes", () => {
+  test("writes every token except the palette as --ml-kebab-case, px for sizes", () => {
     const el = document.createElement("div");
     applyThemeVars(el, darkTheme);
-    expect(el.style.getPropertyValue("--mc-background")).toBe(darkTheme.background);
-    expect(el.style.getPropertyValue("--mc-text-dim")).toBe(darkTheme.textDim);
-    expect(el.style.getPropertyValue("--mc-font-size")).toBe("13px");
-    expect(el.style.getPropertyValue("--mc-radius")).toBe("6px");
-    expect(el.style.getPropertyValue("--mc-clip-tint")).toBe("0.22"); // unitless ratios
-    expect(el.style.getPropertyValue("--mc-muted-opacity")).toBe("0.35");
-    expect(el.style.getPropertyValue("--mc-palette")).toBe("");
+    expect(el.style.getPropertyValue("--ml-background")).toBe(darkTheme.background);
+    expect(el.style.getPropertyValue("--ml-text-dim")).toBe(darkTheme.textDim);
+    expect(el.style.getPropertyValue("--ml-font-size")).toBe("13px");
+    expect(el.style.getPropertyValue("--ml-radius")).toBe("6px");
+    expect(el.style.getPropertyValue("--ml-clip-tint")).toBe("0.22"); // unitless ratios
+    expect(el.style.getPropertyValue("--ml-muted-opacity")).toBe("0.35");
+    expect(el.style.getPropertyValue("--ml-palette")).toBe("");
   });
 
   test("color tokens for hover, control fill, errors and the tooltip are exposed", () => {
     const el = document.createElement("div");
     applyThemeVars(el, lightTheme);
-    expect(el.style.getPropertyValue("--mc-hover")).toBe(lightTheme.hover);
-    expect(el.style.getPropertyValue("--mc-control")).toBe(lightTheme.control);
-    expect(el.style.getPropertyValue("--mc-danger")).toBe(lightTheme.danger);
-    expect(el.style.getPropertyValue("--mc-tooltip")).toBe(lightTheme.tooltip);
-    expect(el.style.getPropertyValue("--mc-tooltip-text")).toBe(lightTheme.tooltipText);
+    expect(el.style.getPropertyValue("--ml-hover")).toBe(lightTheme.hover);
+    expect(el.style.getPropertyValue("--ml-control")).toBe(lightTheme.control);
+    expect(el.style.getPropertyValue("--ml-danger")).toBe(lightTheme.danger);
+    expect(el.style.getPropertyValue("--ml-tooltip")).toBe(lightTheme.tooltip);
+    expect(el.style.getPropertyValue("--ml-tooltip-text")).toBe(lightTheme.tooltipText);
   });
 
   test("re-applying another theme replaces the values (runtime theme switch)", () => {
     const el = document.createElement("div");
     applyThemeVars(el, darkTheme);
     applyThemeVars(el, lightTheme);
-    expect(el.style.getPropertyValue("--mc-background")).toBe(lightTheme.background);
+    expect(el.style.getPropertyValue("--ml-background")).toBe(lightTheme.background);
   });
 });
 
@@ -93,9 +93,9 @@ describe("scales", () => {
   test("the stylesheet uses only the radius / type scale and theme colors (no ad-hoc values)", () => {
     // radii: tokens, pills (999px / 50%) or the thin strip / pan mark; never another fixed px value
     const radii = [...STYLESHEET.matchAll(/border-radius:([^;}]+)/g)].map((m) => m[1]);
-    for (const r of radii) expect(r, r).toMatch(/var\(--mc-radius|calc\(var\(--mc-radius|^999px$|^50%$|^[12]px$/);
+    for (const r of radii) expect(r, r).toMatch(/var\(--ml-radius|calc\(var\(--ml-radius|^999px$|^50%$|^[12]px$/);
     const sizes = [...STYLESHEET.matchAll(/font-size:([^;}]+)/g)].map((m) => m[1]);
-    for (const f of sizes) expect(f, f).toMatch(/^var\(--mc-font-size/);
+    for (const f of sizes) expect(f, f).toMatch(/^var\(--ml-font-size/);
     expect(STYLESHEET).not.toMatch(/rgba\(127,127,127/);
     expect(STYLESHEET).not.toContain("#ff8a80");
   });

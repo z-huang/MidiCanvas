@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Bundles the webview (MidiCanvas from ../src + spessasynth + the inlined worklet) into one script.
+// Bundles the webview (MidiLane from ../src + spessasynth + the inlined worklet) into one script.
 export default defineConfig({
-  resolve: { alias: { midicanvas: resolve(__dirname, "../src/index.ts") } },
+  resolve: { alias: { midilane: resolve(__dirname, "../src/index.ts") } },
   build: {
     outDir: "media",
     emptyOutDir: false,
@@ -14,7 +14,7 @@ export default defineConfig({
     lib: {
       entry: resolve(__dirname, "webview/main.ts"),
       formats: ["iife"],
-      name: "MidiCanvasWebview",
+      name: "MidiLaneWebview",
       fileName: () => "webview.js",
     },
   },

@@ -1,10 +1,10 @@
 # API reference
 
-Everything is exported from `midicanvas` (`src/index.ts`). All options are optional unless marked **required**.
+Everything is exported from `midilane` (`src/index.ts`). All options are optional unless marked **required**.
 Types are fully declared in TypeScript; your editor shows the same docs on hover.
-Without a bundler, import the same API from `dist/standalone/midicanvas.standalone.js` (all dependencies bundled, see the README).
+Without a bundler, import the same API from `dist/standalone/midilane.standalone.js` (all dependencies bundled, see the README).
 
-- [createMidiCanvas / MidiCanvas](#createmidicanvas--midicanvas)
+- [createMidiLane / MidiLane](#createmidilane--midilane)
   - [Options by layout](#options-by-layout) (what is ignored where)
 - [Player](#player) (headless playback)
   - [Syncing several players](#syncing-several-players) (`syncTime`)
@@ -23,15 +23,15 @@ Without a bundler, import the same API from `dist/standalone/midicanvas.standalo
 
 ---
 
-## createMidiCanvas / MidiCanvas
+## createMidiLane / MidiLane
 
 ```ts
-const mc = createMidiCanvas(container: HTMLElement | string, options?: MidiCanvasOptions): MidiCanvas
+const ml = createMidiLane(container: HTMLElement | string, options?: MidiLaneOptions): MidiLane
 ```
 
 The batteries-included widget: creates a `Player`, a `Viewport`, a `TransportBar` and the views for the layout.
 
-### MidiCanvasOptions
+### MidiLaneOptions
 
 Content (same fields as [`PlayerSource`](#playersource)):
 
@@ -57,7 +57,7 @@ Layout and behaviour:
 | `gridDetail` | `"bar" \| "beat" \| "sub"` | `"sub"` | Finest grid level drawn (density still adapts to zoom). |
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
 | `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. `falling` has no ruler; `false` only hides the bar numbers on its grid lines. |
-| `viewport` | `Viewport` | own | **Ignored by `falling`.** Share zoom / scroll with other widgets: pass another widget's `mc.viewport` (or a `new Viewport()`). The timeline spans the longest content of all sharing widgets. With it, `follow` / `followAnchor` / `followCatchUp` are ignored (set them on that viewport). Pair with [`syncTime`](#syncing-several-players) to link the playheads too. |
+| `viewport` | `Viewport` | own | **Ignored by `falling`.** Share zoom / scroll with other widgets: pass another widget's `ml.viewport` (or a `new Viewport()`). The timeline spans the longest content of all sharing widgets. With it, `follow` / `followAnchor` / `followCatchUp` are ignored (set them on that viewport). Pair with [`syncTime`](#syncing-several-players) to link the playheads too. |
 | `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
 | `followAnchor` | `number` | `0.25` | **Ignored by `falling`.** Playhead x for `follow: "anchor"`, as a fraction of the view width. |
 | `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
@@ -70,10 +70,10 @@ Layout and behaviour:
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
 | `keyboardShortcuts` | `boolean \| "document"` | `true` | Space, Home / Enter (rewind to 0; Enter not on a focused button or link, which it clicks), ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), M / S (mute / solo the selected track; alt+S = exclusive solo), while the widget has focus. The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar); in the `"tracks"` layout rows are only selectable with `tracks.selectable: true` or `tracks.onTrackSelect`. In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. `"document"`: the same keys anywhere on the page (for a page built around one player; with several, each reacts). Not while typing (text fields, selects, contenteditable) or with ctrl / ⌘; on a focused slider or other form control only Space (the control keeps its arrows); Space on a focused button plays / pauses instead of clicking it. |
 | `loop` | `boolean` | `false` | Loop playback. |
-| `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `mc.player.setMediaSession(…)`. |
+| `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `ml.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
 | `noteAnimation`, `trackAnimation` | | | Forwarded to the views, see [Shared view options](#shared-view-options-baseviewoptions). |
-| `sidebar` | `boolean` | `true` (`false` in `pianoroll`) | Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline. `tracks` / `tracks+pianoroll`: the arrangement's header column (width from `tracks.headerWidth`). `pianoroll`: a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; replaces the auto legend). **Not in `falling`.** Toggle with `mc.setSidebar()` / `mc.toggleSidebar()` or the `"sidebar"` transport item; dragging its edge almost closed also hides it (`tracks.collapsibleHeader` / `pianoRoll.collapsibleSidebar`). |
+| `sidebar` | `boolean` | `true` (`false` in `pianoroll`) | Track sidebar: the column of track headers (color, name, instrument, M/S, volume, pan) left of the timeline. `tracks` / `tracks+pianoroll`: the arrangement's header column (width from `tracks.headerWidth`). `pianoroll`: a track list left of the keyboard (`pianoRoll.sidebarWidth`, `pianoRoll.sidebarRowHeight`; replaces the auto legend). **Not in `falling`.** Toggle with `ml.setSidebar()` / `ml.toggleSidebar()` or the `"sidebar"` transport item; dragging its edge almost closed also hides it (`tracks.collapsibleHeader` / `pianoRoll.collapsibleSidebar`). |
 | `sidebarEdgeHandle` | `boolean` | `true` | While the sidebar is hidden, a thin handle at the widget's left edge drags it back out (double-click opens it). Sets `tracks.headerEdgeHandle` / `pianoRoll.sidebarEdgeHandle`. In `tracks+pianoroll` only the arrangement's: the detail piano roll has no handle there (`pianoRoll.sidebarEdgeHandle: true` adds one). |
 | `onSidebarToggle` | `(visible) => void` | – | The sidebar was shown / hidden (also when its edge was dragged closed / open). |
 | `tracks` | `Partial<ArrangementViewOptions>` | – | Forwarded to the arrangement view. **Only `tracks` and `tracks+pianoroll`.** |
@@ -84,7 +84,7 @@ Layout and behaviour:
 | `player` | `Player` | new | Bring your own player (not destroyed with the widget). |
 | `engine` | `AudioEngine` | shared | Engine for the created player. |
 | `className` | `string` | – | Extra class on the root. |
-| `onLoad` | `(mc) => void` | – | After content loads. |
+| `onLoad` | `(ml) => void` | – | After content loads. |
 | `onError` | `(error) => void` | `console.error` | Load / playback errors. |
 
 `transport` as an object (`TransportConfig`), every field optional:
@@ -93,13 +93,13 @@ Layout and behaviour:
 |---|---|---|---|
 | `items` | `(TransportItem \| HTMLElement)[]` | `["play","stop","time","spacer","fit","zoomComfort"]` (tracks layouts), `DEFAULT_TRANSPORT_ITEMS` ("pianoroll"), `["play","stop","time","position","title","status"]` ("falling") | Items in order; see [TransportBar](#transportbar). In `falling`, `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"`, `"zoomComfort"` and `"sidebar"` are left out even when listed (no horizontal viewport / track sidebar there). `"sidebar"` is in no default list. |
 | `position` | `"corner" \| "top"` | `"corner"` | `"corner"` only exists in `tracks` / `tracks+pianoroll`. `corner`: the cell above the track headers, left of the ruler. `top`: its own full-width row above the views (room for `"position"`, `"tempo"`, …). `corner` falls back to `top` when that cell is hidden (`showRuler: false`, `headerWidth: 0`) and in the "pianoroll" / "falling" layouts. |
-| `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `mc.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
+| `tempoSource` | `"auto" \| "midi" \| "beats"` | `beatSource` | Where the `"tempo"` item reads the BPM. By default it follows the player's `beatSource`. Change later with `ml.transport.tempoSource = …` (`undefined` = follow `beatSource` again). |
 | `title` | `string` | player title | Text of the `"title"` item. |
 | `download` | `TransportDownloadOptions` | all formats, menu | The `"download"` item; see [TransportBar](#transportbar). |
 | `bufferingSpinner` | `boolean` | `true` | While playback waits for audio that hasn't loaded yet (progressive loading), a ring spins around the play button (after 250 ms of waiting, so short stalls don't flicker). |
 
 ```ts
-createMidiCanvas(el, {
+createMidiLane(el, {
   midi, beatGrid,
   transport: { items: ["play", "stop", "time", "position", "tempo", "spacer", "fit"], position: "top" },
 });
@@ -134,9 +134,9 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `sidebar`, `setSidebar()`, `"sidebar"` item | ✅ (header column) | ✅ (track list, default off) | ✅ (header column) | – |
 
 1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
-   The piano-roll and falling views show MIDI tracks only. Mute an audio track through `mc.player.setMuted(id, …)`.
+   The piano-roll and falling views show MIDI tracks only. Mute an audio track through `ml.player.setMuted(id, …)`.
 2. `"follow"`, `"zoomIn"`, `"zoomOut"`, `"fit"`, `"zoomComfort"` act on the horizontal viewport, which `falling` doesn't use, so the
-   widget leaves them out even when you list them. Use `falling.lookahead` / `mc.falling.zoom(f)` for the fall speed.
+   widget leaves them out even when you list them. Use `falling.lookahead` / `ml.falling.zoom(f)` for the fall speed.
 3. `falling` draws the grid as horizontal lines that fall with the notes. It has no ruler row: `showRuler: false`
    only hides the bar numbers on those lines, and the shared `rulerHeight` doesn't apply.
 4. In `falling`: the plain wheel scrubs time; ⌘/ctrl + wheel (`"modifier"`) or the plain wheel (`"always"`) changes the
@@ -153,13 +153,13 @@ Options that don't apply to the current layout are ignored silently (no error, n
 View-level options that `falling` ignores: `clickToSeek`, `showPlayhead` and `rulerHeight` (the keyboard edge is the hit
 line, and seeking is done with the wheel or the transport).
 
-`mc.updateViews(patch)` forwards the patch to every view the layout has, under the same rules.
+`ml.updateViews(patch)` forwards the patch to every view the layout has, under the same rules.
 
-### MidiCanvas members
+### MidiLane members
 
 | member | description |
 |---|---|
-| `root: HTMLElement` | The `.mc-root` element. |
+| `root: HTMLElement` | The `.ml-root` element. |
 | `player: Player` | The player. Subscribe to events here. |
 | `viewport: Viewport` | Shared zoom/scroll. |
 | `arrangement: ArrangementView \| null` | Present for `tracks*` layouts. |
@@ -282,8 +282,8 @@ bar.beat display, tempo and clicks never disagree:
 | metronome | `metronome.source` |
 
 ```ts
-createMidiCanvas(el, { midi, beatGrid: { beats, downbeats }, beatSource: "beats" });
-mc.setBeatSource("midi");   // grid, bar.beat, tempo and clicks switch together
+createMidiLane(el, { midi, beatGrid: { beats, downbeats }, beatSource: "beats" });
+ml.setBeatSource("midi");   // grid, bar.beat, tempo and clicks switch together
 ```
 
 A source without data shows seconds / hides bar.beat and tempo / stays silent (e.g. `"beats"` without a beat grid).
@@ -312,7 +312,7 @@ Clicks on every beat while playing, from the MIDI tempo map or from the given be
 ```ts
 const player = new Player({ metronome: { enabled: true }, beatSource: "beats" });
 player.setMetronome({ enabled: true, gainDb: -3, subdivision: 2 });
-createMidiCanvas(el, { midi, beatGrid, beatSource: "beats", transport: { items: ["play", "stop", "time", "metronome"] } });
+createMidiLane(el, { midi, beatGrid, beatSource: "beats", transport: { items: ["play", "stop", "time", "metronome"] } });
 ```
 
 `MetronomeOptions`, all optional:
@@ -457,14 +457,14 @@ interface AudioSource {
 
 ### Syncing several players
 
-`syncTime(...targets)` links the playback position of several `Player`s or `MidiCanvas` widgets, e.g. a generated
+`syncTime(...targets)` links the playback position of several `Player`s or `MidiLane` widgets, e.g. a generated
 and a ground-truth MIDI shown one above the other. Returns a `TimeSync`.
 
 ```ts
-import { createMidiCanvas, syncTime } from "midicanvas";
+import { createMidiLane, syncTime } from "midilane";
 
-const gen = createMidiCanvas("#gen", { midi: "027-generated.mid", layout: "pianoroll" });
-const gt = createMidiCanvas("#gt", { midi: "027-groundtruth.mid", layout: "pianoroll" });
+const gen = createMidiLane("#gen", { midi: "027-generated.mid", layout: "pianoroll" });
+const gt = createMidiLane("#gt", { midi: "027-groundtruth.mid", layout: "pianoroll" });
 const sync = syncTime(gen, gt);
 // optional: also share zoom / scroll by creating gt with `viewport: gen.viewport`
 ```
@@ -482,7 +482,7 @@ const sync = syncTime(gen, gt);
 
 | `TimeSync` member | description |
 |---|---|
-| `add(target)` | Link a `Player` or anything with a `player` (e.g. `MidiCanvas`). |
+| `add(target)` | Link a `Player` or anything with a `player` (e.g. `MidiLane`). |
 | `remove(target)` | Unlink; it keeps its position. |
 | `players: Player[]` | Linked players. |
 | `leader(): Player \| null` | The member currently playing. |
@@ -553,7 +553,7 @@ AudioEngine.configureShared({
 |---|---|---|---|
 | `player` | `Player` | **required** | |
 | `headerWidth` | `number` | `260` | `0` hides headers. |
-| `showHeaders` | `boolean` | `true` | `false` hides the header column but keeps `headerWidth` (and a dragged width) for when it is shown again. `MidiCanvas` drives this from `sidebar`. |
+| `showHeaders` | `boolean` | `true` | `false` hides the header column but keeps `headerWidth` (and a dragged width) for when it is shown again. `MidiLane` drives this from `sidebar`. |
 | `laneHeight` | `number \| (track) => number` | `72` | The header adapts to the row height (`headerDensity`): ≥ 64 px full (72 on touch screens); 40–63 name over instrument with M/S, no fader / pan; 28–39 one line, name + M/S; under 28 the name only. |
 | `maxHeight` | `number` | – | Scroll the track area beyond this height. |
 | `showMixer` | `boolean` | `true` | dB fader + pan. |
@@ -566,13 +566,13 @@ AudioEngine.configureShared({
 | `meter` | `"strip" \| "fader" \| false` | `false` | Level meter per track. Audio tracks: post-fader. MIDI lanes: their synth channels, dry (see `Player.getLevel`); with a custom `workletUrl` they get none, only an empty slot so the controls stay aligned. `"strip"`: a vertical stereo meter at the right edge of the header, at every row height. `"fader"`: a stereo meter filling the volume fader's background at full height, GarageBand style: a knob marks the gain (the dB value with `faderTooltip`), on the fader's scale; hidden with the fader (rows under 64 px, narrow headers, `showMixer: false`). Clip mark lights for 2 s over 0 dBFS (click to clear). Ignored with `renderHeader`. |
 | `subtitle` | `(track) => string` | instrument / "Audio" | Header second line. |
 | `renderHeader` | `(el, {track,color,mixer,view}) => HTMLElement \| void` | – | Replace header content. Re-run on mixer changes. |
-| `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiCanvas` the transport takes it when `transport.position` is `"corner"`. |
+| `corner` | `HTMLElement \| (el) => void \| null` | title | Top-left cell. In `MidiLane` the transport takes it when `transport.position` is `"corner"`. |
 | `resizableHeader` | `boolean` | `true` | Drag the header column's right edge to resize; double-click resets. |
 | `minHeaderWidth` / `maxHeaderWidth` | `number` | `120` / `480` | Drag limits. |
-| `collapsibleHeader` | `boolean` | `true` | Dragging the edge below half of `minHeaderWidth` hides the headers (`showHeaders: false`); dragging back out while still holding the button shows them again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
+| `collapsibleHeader` | `boolean` | `true` | Dragging the edge below half of `minHeaderWidth` hides the headers (`showHeaders: false`); dragging back out while still holding the button shows them again. Released while hidden, the width from before the drag comes back when shown again. In `MidiLane` this closes / reopens the sidebar. |
 | `headerEdgeHandle` | `boolean` | `true` | While `showHeaders` is `false`, a drag handle at the left edge drags the headers back out (double-click opens them). Needs `resizableHeader`. |
 | `onHeaderToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the headers. |
-| `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiCanvas`, a corner transport moves to its own row when this squeezes the header under 200 px. |
+| `maxHeaderFraction` | `number` | `0.4` | The header never takes more than this fraction of the view's width (min 80 px), so the timeline stays usable on phones. `1` = no cap. In `MidiLane`, a corner transport moves to its own row when this squeezes the header under 200 px. |
 | `narrowHeaderWidth` | `number` | `210` | Narrower headers hide the mixer (volume + pan); the name gets the first line, instrument and M/S share the second. `0` = never. |
 | `onHeaderResize` | `(width) => void` | | Called while dragging (e.g. to persist the width). |
 | `clipMode` | `"segments" \| "single" \| "full" \| "none"` | `"none"` | How notes are grouped into clip boxes. `"none"`: no boxes at all, notes and waveforms drawn directly on the lane. With any other mode, audio tracks get one box spanning the file. |
@@ -588,7 +588,7 @@ AudioEngine.configureShared({
 | `maxNoteHeight` | `number` | `5` | px. |
 | `velocityOpacity` | `boolean` | `false` | |
 | `waveform` | `{ style?: "mirror"\|"bars"\|"line", symmetric?: boolean, normalize?: boolean, gain?: number, unloaded?: "hatch"\|"none" }` | `mirror, —, true, 0.9, "hatch"` | `style`: `"mirror"` = filled envelope, `"bars"` = rounded bars, `"line"` = one stroke per pixel column. `symmetric`: draw each column's absolute peak above and below the center line instead of the actual positive / negative peaks (default `true` for `"bars"`, `false` otherwise). `unloaded`: how not-yet-loaded parts of a [progressively loaded](#progressive-audio-loading) track are drawn. |
-| `selectable` | `boolean` | `true` (`createMidiCanvas` `"tracks"` layout: `false` unless `onTrackSelect` is set) | Click headers/clips to select: a highlight that drives `onTrackSelect`, the M / S keyboard shortcuts and, in `tracks+pianoroll`, the detail roll. In a plain `"tracks"` layout nothing else uses it, so it is off there unless you listen with `onTrackSelect` or pass `selectable: true`. |
+| `selectable` | `boolean` | `true` (`createMidiLane` `"tracks"` layout: `false` unless `onTrackSelect` is set) | Click headers/clips to select: a highlight that drives `onTrackSelect`, the M / S keyboard shortcuts and, in `tracks+pianoroll`, the detail roll. In a plain `"tracks"` layout nothing else uses it, so it is off there unless you listen with `onTrackSelect` or pass `selectable: true`. |
 | `selectedTrackId` | `string \| null` | – | Initial selection. |
 | `onTrackSelect` | `(track \| null) => void` | – | |
 | `trackFilter` | `(track) => boolean` | – | Hide tracks. |
@@ -634,7 +634,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `resizableSidebar` | `boolean` | `true` | Drag the sidebar's right edge to resize; double-click resets. `setSidebarWidth(px)` does it from code. |
 | `minSidebarWidth` / `maxSidebarWidth` | `number` | `120` / `480` | Drag limits. |
 | `onSidebarResize` | `(width) => void` | – | While the sidebar is dragged. |
-| `collapsibleSidebar` | `boolean` | `true` | Dragging the edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back out while still holding the button shows it again. Released while hidden, the width from before the drag comes back when shown again. In `MidiCanvas` this closes / reopens the sidebar. |
+| `collapsibleSidebar` | `boolean` | `true` | Dragging the edge below half of `minSidebarWidth` hides the sidebar (`sidebar: false`); dragging back out while still holding the button shows it again. Released while hidden, the width from before the drag comes back when shown again. In `MidiLane` this closes / reopens the sidebar. |
 | `sidebarEdgeHandle` | `boolean` | `true` | While `sidebar` is `false`, a drag handle at the left edge drags the sidebar back out (double-click opens it). Needs `resizableSidebar`. Default `false` for the detail roll of `tracks+pianoroll` (the arrangement above is the track list). |
 | `onSidebarToggle` | `(visible) => void` | – | A drag of the edge (or a double-click on the edge handle) hid / showed the sidebar. |
 | `sidebarRowHeight` | `number` | `72` | Same as the arrangement's `laneHeight` default; the header adapts to it the same way. |
@@ -727,7 +727,7 @@ Interaction: wheel scrubs through the song, ⌘/ctrl + wheel changes the fall sp
 | `trackColor` | palette | |
 | `noteAnimation` | `450` | Pop-in duration (ms) for notes added with `appendNotes`. 0 = off. |
 | `trackAnimation` | `320` | Animation (ms) when a track is added or removed at runtime: arrangement height eases (a new row fades in); piano roll / falling: a new legend chip fades in and the legend height eases. 0 = instant. |
-| `embedded` | `false` | Skip the themed `.mc-root` wrapper (when nesting in your own root). |
+| `embedded` | `false` | Skip the themed `.ml-root` wrapper (when nesting in your own root). |
 | `injectCSS` | `true` | `false` = ship your own CSS (see `STYLESHEET`). |
 | `className` | – | |
 
@@ -742,7 +742,7 @@ someEl.append(tb.el);
 
 `items` (in order): `"play" | "stop" | "rewind" | "time" | "position" | "tempo" | "title" | "status" | "spacer" | "loop" | "metronome" | "follow" | "zoomIn" | "zoomOut" | "fit" | "zoomComfort" | "download" | "sidebar" | "meter"` or any `HTMLElement`.
 
-`"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiCanvas` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
+`"sidebar"` shows / hides the track sidebar. It needs `sidebar: { visible: () => boolean; toggle: () => void }` in the transport options (left out otherwise); `MidiLane` sets that up, so there you only list the item: `transport: { items: ["sidebar", "play", "stop", "time", "spacer", "fit"] }`.
 `"zoomComfort"` zooms to `viewport.comfortPxPerSecond` (default 80 px/s) around the playhead: the playhead keeps its
 x when on screen, otherwise it lands at `followAnchor`. Handy when a long song is fitted and the notes are too small.
 When the whole timeline is already wider than that scale, it fits instead. Already at that scale, it does nothing.
@@ -769,16 +769,16 @@ Its beats follow the player's [`beatSource`](#beat-source).
 | field | type | default | description |
 |---|---|---|---|
 | `formats` | `ExportFormat[]` | `["wav","mp3","opus","midi"]` | One format: clicking exports it directly. Several: clicking opens a menu (formats that don't apply, e.g. MIDI with audio only, are disabled). |
-| `fileName` | `string \| (format, player) => string` | player title | Download file name; the format's extension is added (an existing `.wav`/`.mp3`/`.mid`… is replaced), characters invalid in file names become `_`. A function picks it per export. Change later with `tb.downloadFileName = …` (`mc.transport.downloadFileName`). |
+| `fileName` | `string \| (format, player) => string` | player title | Download file name; the format's extension is added (an existing `.wav`/`.mp3`/`.mid`… is replaced), characters invalid in file names become `_`. A function picks it per export. Change later with `tb.downloadFileName = …` (`ml.transport.downloadFileName`). |
 | `exportOptions` | `ExportOptions` (minus `onProgress` / `signal`) | – | Sample rate, bitrates, tail, mixer… |
 | `onExport` | `(blob, fileName, format) => void` | browser download | Receive the file instead (e.g. to upload it). |
 
 Progress shows in the `"status"` item (if present) and the button tooltip. `tb.download(format)` runs an export programmatically.
 
 ```ts
-createMidiCanvas(el, { midi, transport: { items: ["play", "stop", "time", "spacer", "download"], download: { formats: ["mp3"] } } }); // one click → .mp3
-createMidiCanvas(el, { midi, transport: { items: [..., "download"], download: { fileName: "sample-042" } } });        // sample-042.wav / .mp3 / …
-createMidiCanvas(el, { midi, transport: { items: [..., "download"], download: { fileName: (fmt, p) => `${p.title}-${fmt}` } } });
+createMidiLane(el, { midi, transport: { items: ["play", "stop", "time", "spacer", "download"], download: { formats: ["mp3"] } } }); // one click → .mp3
+createMidiLane(el, { midi, transport: { items: [..., "download"], download: { fileName: "sample-042" } } });        // sample-042.wav / .mp3 / …
+createMidiLane(el, { midi, transport: { items: [..., "download"], download: { fileName: (fmt, p) => `${p.title}-${fmt}` } } });
 ```
 
 ---
@@ -834,10 +834,10 @@ Use explicit beat / downbeat times (seconds) instead of the MIDI tempo map, e.g.
 tracker on the reference audio, or beats predicted by your model.
 
 ```ts
-createMidiCanvas(el, { midi, audio: ["ref.wav"], beatGrid: { beats, downbeats } });
-mc.setBeatGrid({ downbeats, beatsPerBar: 4 });  // later / only downbeats
-mc.setBeatGrid(null);                           // back to the tempo map
-mc.setBeatSource("midi");                       // keep the grid but use the tempo map
+createMidiLane(el, { midi, audio: ["ref.wav"], beatGrid: { beats, downbeats } });
+ml.setBeatGrid({ downbeats, beatsPerBar: 4 });  // later / only downbeats
+ml.setBeatGrid(null);                           // back to the tempo map
+ml.setBeatSource("midi");                       // keep the grid but use the tempo map
 ```
 
 | field | description |
@@ -928,7 +928,7 @@ A string is expanded automatically (lighter variant on dark themes).
 trackColors: ["#e06c75", "#61afef", "#98c379"]                // by index
 trackColors: { Drums: "#6f8fd0", "audio-0": "#f2b892" }       // by name / id
 trackColors: { Lead: { base: "#7a3b5e", light: "#ffb3d9" } }  // explicit pair
-mc.setTrackColor("midi-2", "#ffcc00");
+ml.setTrackColor("midi-2", "#ffcc00");
 ```
 
 ---

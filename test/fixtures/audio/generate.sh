@@ -16,7 +16,7 @@ ff -f lavfi -i "$SINE8K" -c:a pcm_s32le -bitexact wav_s32_mono.wav
 ff -f lavfi -i "$SINE8K" -c:a pcm_f32le -bitexact wav_f32_mono.wav
 ff -f lavfi -i "$SINE8K" -c:a pcm_f64le -bitexact wav_f64_mono.wav
 # a LIST/INFO chunk between "fmt " and "data"
-ff -f lavfi -i "$SINE8K" -c:a pcm_s16le -metadata title=fixture -metadata artist=midicanvas wav_list.wav
+ff -f lavfi -i "$SINE8K" -c:a pcm_s16le -metadata title=fixture -metadata artist=midilane wav_list.wav
 # 3 channels: written as WAVE_FORMAT_EXTENSIBLE
 ff -f lavfi -i "$SINE8K" -filter_complex "[0]asplit=3[a][b][c];[a][b][c]join=inputs=3:channel_layout=2.1" -c:a pcm_s16le -bitexact wav_ext_3ch.wav
 

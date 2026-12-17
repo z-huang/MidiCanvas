@@ -17,7 +17,7 @@ export interface LoadBinaryOptions {
 export async function loadBinary(src: BinarySource, options: LoadBinaryOptions = {}): Promise<ArrayBuffer> {
   if (typeof src === "string" || src instanceof URL) {
     const res = await fetch(src);
-    if (!res.ok) throw new Error(`[midicanvas] Failed to fetch ${src}: ${res.status} ${res.statusText}`);
+    if (!res.ok) throw new Error(`[midilane] Failed to fetch ${src}: ${res.status} ${res.statusText}`);
     const onProgress = options.onProgress;
     if (!onProgress || !res.body) return res.arrayBuffer();
     const header = Number(res.headers.get("content-length"));
@@ -45,7 +45,7 @@ export async function loadBinary(src: BinarySource, options: LoadBinaryOptions =
   if (src instanceof ArrayBuffer) return src;
   if (ArrayBuffer.isView(src)) return src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength) as ArrayBuffer;
   if (src instanceof Blob) return src.arrayBuffer();
-  throw new Error("[midicanvas] Unsupported binary source");
+  throw new Error("[midilane] Unsupported binary source");
 }
 
 /** Best-effort display name for a source (file name / URL basename). */

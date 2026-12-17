@@ -29,7 +29,7 @@ const seq = (p, type, data) => send(p, { type: "sequencerSpecific", channelNumbe
 async function loadedSequencer() {
   const p = await createProcessor(1);
   send(p, { type: "requestNewSequencer", channelNumber: -1, data: null });
-  seq(p, "setSkipToFirstNote", false); // what MidiCanvas's AudioEngine sets
+  seq(p, "setSkipToFirstNote", false); // what MidiLane's AudioEngine sets
   seq(p, "loadNewSongList", [{ binary: midiFile(), fileName: "test.mid" }]);
   seq(p, "pause");
   render(p, 10);

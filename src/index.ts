@@ -1,10 +1,10 @@
 /**
- * midicanvas — realtime MIDI playback (SpessaSynth) with arrangement, piano-roll and
+ * midilane — realtime MIDI playback (SpessaSynth) with arrangement, piano-roll and
  * waveform views. See README.md and docs/ for the full guide.
  */
 
 // High-level widget
-export { MidiCanvas, createMidiCanvas, type MidiCanvasOptions, type TransportConfig, type LayoutName } from "./ui/midicanvas";
+export { MidiLane, createMidiLane, type MidiLaneOptions, type TransportConfig, type LayoutName } from "./ui/midilane";
 
 // Views
 export { ArrangementView, type ArrangementViewOptions, type ClipMode, type Clip, type LaneDrawContext, type HeaderRenderContext } from "./ui/arrangement";

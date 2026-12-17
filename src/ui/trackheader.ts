@@ -82,10 +82,10 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
   const p = cfg.player;
   const { color } = cfg;
   const tint = cfg.stripColor === "light" ? color.light : color.base;
-  const strip = h("div", { class: "mc-strip", style: { background: tint } });
+  const strip = h("div", { class: "ml-strip", style: { background: tint } });
   if (cfg.pickColor) {
     const pick = cfg.pickColor;
-    strip.classList.add("mc-pickable");
+    strip.classList.add("ml-pickable");
     strip.title = "Change color";
     keyButton(strip, `Change color of ${track.name}`);
     strip.addEventListener("pointerdown", (ev) => ev.stopPropagation());
@@ -94,33 +94,33 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
       pick(strip, ev);
     });
   }
-  const name = h("div", { class: "mc-h-name", text: track.name, title: track.name });
+  const name = h("div", { class: "ml-h-name", text: track.name, title: track.name });
   const sub = cfg.subtitle?.(track) ?? (track.kind === "midi" ? track.instrumentName : track.subtitle);
-  const subEl = h("div", { class: "mc-h-sub", text: sub, title: sub });
-  const mute = h("button", { class: "mc-tog mc-mute", text: "M", title: "Mute", attrs: { type: "button", "aria-label": `Mute ${track.name}` } });
-  const solo = h("button", { class: "mc-tog mc-solo", text: "S", title: "Solo (alt-click: exclusive)", attrs: { type: "button", "aria-label": `Solo ${track.name}` } });
+  const subEl = h("div", { class: "ml-h-sub", text: sub, title: sub });
+  const mute = h("button", { class: "ml-tog ml-mute", text: "M", title: "Mute", attrs: { type: "button", "aria-label": `Mute ${track.name}` } });
+  const solo = h("button", { class: "ml-tog ml-solo", text: "S", title: "Solo (alt-click: exclusive)", attrs: { type: "button", "aria-label": `Solo ${track.name}` } });
   mute.onclick = () => p.setMuted(track.id, !p.getMixer(track.id).muted);
   solo.onclick = (ev) => {
     const on = !p.getMixer(track.id).solo;
     if (ev.altKey) p.soloOnly(on ? track.id : null);
     else p.setSolo(track.id, on);
   };
-  const fader = h("div", { class: "mc-fader", title: "Volume (drag or arrow keys, double-click to reset)", attrs: slider(`Volume of ${track.name}`) });
+  const fader = h("div", { class: "ml-fader", title: "Volume (drag or arrow keys, double-click to reset)", attrs: slider(`Volume of ${track.name}`) });
   // only shown with faderFill (neutral, up to the knob)
-  const fill = h("div", { class: "mc-fader-fill" });
-  const flabel = h("div", { class: "mc-fader-label" });
+  const fill = h("div", { class: "ml-fader-fill" });
+  const flabel = h("div", { class: "ml-fader-label" });
   fader.append(fill, flabel);
   // a pan knob: the arc grows from 12 o'clock toward L or R (±135°), the pointer shows the position
-  const pan = h("div", { class: "mc-pan", attrs: slider(`Pan of ${track.name}`) });
+  const pan = h("div", { class: "ml-pan", attrs: slider(`Pan of ${track.name}`) });
   pan.innerHTML =
     `<svg viewBox="0 0 24 24" aria-hidden="true">` +
-    `<circle class="mc-knob-face" cx="12" cy="12" r="11"/>` +
-    `<path class="mc-knob-track" d="${knobArc(-135, 135)}"/>` +
-    `<path class="mc-knob-value" stroke="${tint}" d=""/>` +
-    `<line class="mc-knob-pointer" x1="12" y1="12" x2="12" y2="5"/>` +
+    `<circle class="ml-knob-face" cx="12" cy="12" r="11"/>` +
+    `<path class="ml-knob-track" d="${knobArc(-135, 135)}"/>` +
+    `<path class="ml-knob-value" stroke="${tint}" d=""/>` +
+    `<line class="ml-knob-pointer" x1="12" y1="12" x2="12" y2="5"/>` +
     `</svg>`;
-  const knobValue = pan.querySelector(".mc-knob-value")!;
-  const knobPointer = pan.querySelector(".mc-knob-pointer")!;
+  const knobValue = pan.querySelector(".ml-knob-value")!;
+  const knobPointer = pan.querySelector(".ml-knob-pointer")!;
   const showMS = cfg.showMuteSolo !== false;
   const showMixer = cfg.showMixer !== false;
   const parts: Record<TrackHeaderItem, () => HTMLElement | false> = {
@@ -130,41 +130,41 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     solo: () => showMS && solo,
     fader: () => showMixer && fader,
     pan: () => showMixer && pan,
-    spacer: () => h("div", { class: "mc-h-spacer" }),
+    spacer: () => h("div", { class: "ml-h-spacer" }),
   };
   const layout = cfg.layout ?? DEFAULT_HEADER_LAYOUT;
-  const rows = layout.map((items, i) => h("div", { class: i ? "mc-h-row mc-h-ctrl" : "mc-h-row" }, items.map((it) => parts[it]?.() ?? false)));
-  const main = h("div", { class: "mc-h-main" }, rows);
+  const rows = layout.map((items, i) => h("div", { class: i ? "ml-h-row ml-h-ctrl" : "ml-h-row" }, items.map((it) => parts[it]?.() ?? false)));
+  const main = h("div", { class: "ml-h-main" }, rows);
   // the narrow-header grid (styles.ts) assumes the default layout
-  if (cfg.layout && JSON.stringify(cfg.layout) !== JSON.stringify(DEFAULT_HEADER_LAYOUT)) main.classList.add("mc-h-custom");
+  if (cfg.layout && JSON.stringify(cfg.layout) !== JSON.stringify(DEFAULT_HEADER_LAYOUT)) main.classList.add("ml-h-custom");
   header.append(strip, main);
   // the dB bubble of a knob fader sits over the knob; in the top row (custom layouts) under it, inside the header
-  if (layout[0]?.includes("fader")) fader.classList.add("mc-fader-below");
-  if (cfg.faderTooltip) fader.classList.add("mc-fader-tip");
+  if (layout[0]?.includes("fader")) fader.classList.add("ml-fader-below");
+  if (cfg.faderTooltip) fader.classList.add("ml-fader-tip");
 
   const fr = faderScale(cfg.faderRange);
   const meterMode = cfg.meter ?? false;
   if (meterMode && p.hasLevel(track.id) && (meterMode === "strip" || showMixer)) {
     const inFader = meterMode === "fader";
-    const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", scale: fr.dbToPos, className: inFader ? "mc-meter-fader" : "mc-meter-strip" });
+    const m = new LevelMeter({ player: p, trackId: track.id, orientation: inFader ? "horizontal" : "vertical", scale: fr.dbToPos, className: inFader ? "ml-meter-fader" : "ml-meter-strip" });
     if (inFader) {
       // GarageBand style: the meter fills the fader's background and a neutral knob marks the gain; the dB value
       // shows with faderTooltip, in a bubble over the knob (following it) on hover / drag / focus
-      fader.classList.add("mc-fader-metered");
+      fader.classList.add("ml-fader-metered");
       fader.prepend(m.el);
-      flabel.before(h("div", { class: "mc-fader-knob" }));
+      flabel.before(h("div", { class: "ml-fader-knob" }));
     } else header.append(m.el);
   } else if (meterMode === "strip") {
     // an empty slot of the strip's width, shown only when some row of the widget has a meter, so controls line up
-    header.append(h("div", { class: "mc-meter-slot", attrs: { "aria-hidden": "true" } }));
+    header.append(h("div", { class: "ml-meter-slot", attrs: { "aria-hidden": "true" } }));
   }
   // the fader is always a knob (the "bar" / "track" styles were removed; a faderStyle from untyped callers is ignored)
-  if (!fader.classList.contains("mc-fader-metered")) {
+  if (!fader.classList.contains("ml-fader-metered")) {
     // looks like meter "fader" without the meter: a neutral knob marks the gain (dB bubble with faderTooltip)
-    fader.classList.add("mc-fader-knobbed");
-    // faderFill: the fill runs to the knob's center (CSS computes the width from --mc-fader-pos)
-    if (cfg.faderFill) fader.classList.add("mc-fader-filled");
-    flabel.before(h("div", { class: "mc-fader-knob" }));
+    fader.classList.add("ml-fader-knobbed");
+    // faderFill: the fill runs to the knob's center (CSS computes the width from --ml-fader-pos)
+    if (cfg.faderFill) fader.classList.add("ml-fader-filled");
+    flabel.before(h("div", { class: "ml-fader-knob" }));
   }
   // 0 dB is a detent: the fader rests there for FADER_DETENT_PX of travel (alt: no detent)
   const detent = fr.min < 0 && fr.max >= 0 ? fr.dbToPos(0) : undefined;
@@ -198,13 +198,13 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
 
   const refresh = () => {
     const m = p.getMixer(track.id);
-    mute.classList.toggle("mc-on", m.muted);
-    solo.classList.toggle("mc-on", m.solo);
+    mute.classList.toggle("ml-on", m.muted);
+    solo.classList.toggle("ml-on", m.solo);
     mute.setAttribute("aria-pressed", String(m.muted));
     solo.setAttribute("aria-pressed", String(m.solo));
     const pos = fr.dbToPos(m.gainDb);
-    fill.style.width = fader.classList.contains("mc-fader-filled") ? "" : pos * 100 + "%";
-    fader.style.setProperty("--mc-fader-pos", String(pos));
+    fill.style.width = fader.classList.contains("ml-fader-filled") ? "" : pos * 100 + "%";
+    fader.style.setProperty("--ml-fader-pos", String(pos));
     const dbText = m.gainDb <= fr.min ? "-∞" : (m.gainDb > 0 ? "+" : "") + m.gainDb.toFixed(1);
     flabel.innerHTML = `${dbText} <i>dB</i>`;
     fader.setAttribute("aria-valuenow", pos.toFixed(3));
@@ -213,7 +213,7 @@ export function buildTrackHeader(header: HTMLElement, track: Track, cfg: TrackHe
     const panText = pv === 0 ? "center" : `${Math.abs(pv)} ${pv < 0 ? "left" : "right"}`;
     // value bubble shown while dragging
     pan.dataset.value = pv === 0 ? "Center" : `${Math.abs(pv)}${pv < 0 ? "L" : "R"}`;
-    pan.classList.toggle("mc-centered", pv === 0);
+    pan.classList.toggle("ml-centered", pv === 0);
     const deg = m.pan * 135;
     knobValue.setAttribute("d", pv === 0 ? "" : knobArc(Math.min(0, deg), Math.max(0, deg)));
     knobPointer.setAttribute("transform", `rotate(${deg.toFixed(1)} 12 12)`);
@@ -243,9 +243,9 @@ export function headerDensity(height: number): HeaderDensity {
   return height >= 28 ? "compact" : "tiny";
 }
 
-/** Row classes for {@link headerDensity} ("tiny" rows also carry `mc-compact`). */
+/** Row classes for {@link headerDensity} ("tiny" rows also carry `ml-compact`). */
 export function densityClass(height: number): string {
-  return { full: "", medium: " mc-medium", compact: " mc-compact", tiny: " mc-compact mc-tiny" }[headerDensity(height)];
+  return { full: "", medium: " ml-medium", compact: " ml-compact", tiny: " ml-compact ml-tiny" }[headerDensity(height)];
 }
 
 /** ARIA attributes of a 0..1 slider (value / text are kept current by the header's refresh). */
@@ -284,7 +284,7 @@ export function keyButton(el: HTMLElement, label?: string): void {
 
 /** True when a pointer event on a header hit one of its controls (not the header background). */
 export function isHeaderControl(target: EventTarget | null): boolean {
-  return !!(target as HTMLElement | null)?.closest?.(".mc-tog,.mc-fader,.mc-pan,.mc-pickable,.mc-meter-clip");
+  return !!(target as HTMLElement | null)?.closest?.(".ml-tog,.ml-fader,.ml-pan,.ml-pickable,.ml-meter-clip");
 }
 
 // --- fader helpers: map dB [min, max] to [0, 1] with more resolution near the top (curve > 1).
@@ -332,7 +332,7 @@ interface DragOptions {
 
 /**
  * Drag on an element mapping to a 0..1 value (shift: 5× finer), horizontal unless `knob`. The element carries
- * `mc-snap` while held at `snapTo` / `detent`, and `mc-dragging` during the drag.
+ * `ml-snap` while held at `snapTo` / `detent`, and `ml-dragging` during the drag.
  */
 function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void, pxRange: number, reset: () => void, opts: DragOptions = {}) {
   const { snapTo, detent, knob = false } = opts;
@@ -342,7 +342,7 @@ function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void,
     ev.stopPropagation();
     el.setPointerCapture(ev.pointerId);
     const startX = ev.clientX, startY = ev.clientY, startV = get();
-    el.classList.add("mc-dragging");
+    el.classList.add("ml-dragging");
     const move = (e: PointerEvent) => {
       const range = e.shiftKey ? pxRange * 5 : pxRange;
       const d = e.clientX - startX - (knob ? e.clientY - startY : 0);
@@ -360,11 +360,11 @@ function dragValue(el: HTMLElement, get: () => number, set: (v: number) => void,
         held = snapTo !== undefined && !e.altKey && Math.abs(v - snapTo) * range < PAN_SNAP_PX;
         if (held) v = snapTo!;
       }
-      el.classList.toggle("mc-snap", held);
+      el.classList.toggle("ml-snap", held);
       set(v);
     };
     const up = () => {
-      el.classList.remove("mc-snap", "mc-dragging");
+      el.classList.remove("ml-snap", "ml-dragging");
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);

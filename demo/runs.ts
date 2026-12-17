@@ -1,7 +1,7 @@
 // 11 — Compare runs: one song, a drum lane per model run. Ticking a run adds its lane (player.addTrack, placed in the
 // list's order with `before`), unticking removes it (player.removeTrack), "Rotate order" moves a lane
 // (player.moveTrack): no reload, playback goes on, and the rows animate in / out / into place.
-import { createMidiCanvas, type MidiCanvas, type NoteInput, type NoteTrackInput } from "../src/index";
+import { createMidiLane, type MidiLane, type NoteInput, type NoteTrackInput } from "../src/index";
 
 const BPM = 100;
 const BEAT = 60 / BPM;
@@ -84,9 +84,9 @@ function song(): NoteTrackInput[] {
 
 const laneOf = (run: Run): NoteTrackInput => ({ name: run.name, isDrum: true, color: run.color, notes: drums(run) });
 
-export function setupRuns(host: HTMLElement, list: HTMLElement, rotateBtn: HTMLButtonElement): MidiCanvas {
+export function setupRuns(host: HTMLElement, list: HTMLElement, rotateBtn: HTMLButtonElement): MidiLane {
   const initial = [RUNS[0], RUNS[4]];
-  const mc = createMidiCanvas(host, {
+  const ml = createMidiLane(host, {
     notes: [...song(), ...initial.map(laneOf)],
     bpm: BPM,
     title: "Compare runs",
@@ -95,7 +95,7 @@ export function setupRuns(host: HTMLElement, list: HTMLElement, rotateBtn: HTMLB
     transport: ["play", "stop", "time", "position", "spacer", "fit"],
     tracks: { laneHeight: 48, clipMode: "none" },
   });
-  const p = mc.player;
+  const p = ml.player;
   const laneId = (run: Run) => p.tracks.find((t) => t.name === run.name)?.id;
 
   // drawn once, from the initial runs (the player is still loading them here); the boxes then hold the state
@@ -127,5 +127,5 @@ export function setupRuns(host: HTMLElement, list: HTMLElement, rotateBtn: HTMLB
     if (lanes.length > 1) p.moveTrack(lanes[lanes.length - 1].id, { before: lanes[0].id });
   };
   render();
-  return mc;
+  return ml;
 }

@@ -10,7 +10,7 @@ theme: { extends: "light", accent: "#d9480f" }
 theme: { radius: 2, font: "IBM Plex Sans, sans-serif", fontSize: 12 }
 ```
 
-Change it at runtime with `mc.setTheme(...)` (or `view.setTheme(...)`).
+Change it at runtime with `ml.setTheme(...)` (or `view.setTheme(...)`).
 
 ## Tokens
 
@@ -56,16 +56,16 @@ trackColor: (track, index, theme) => (track.kind === "midi" && track.isDrum ? "#
 
 ## CSS variables
 
-Each token (except `palette`) is written to the root element as `--mc-<kebab-name>`, e.g. `--mc-panel`,
-`--mc-text-dim`, `--mc-radius`. The DOM parts (headers, transport, legend, tooltips) read these variables,
+Each token (except `palette`) is written to the root element as `--ml-<kebab-name>`, e.g. `--ml-panel`,
+`--ml-text-dim`, `--ml-radius`. The DOM parts (headers, transport, legend, tooltips) read these variables,
 so you can also restyle them with CSS:
 
 ```css
-#my-widget .mc-root { --mc-panel: #101418; --mc-radius: 3px; }
+#my-widget .ml-root { --ml-panel: #101418; --ml-radius: 3px; }
 ```
 
-The scale steps are derived variables: `--mc-radius-sm`, `--mc-radius-lg`, `--mc-font-size-sm`, `--mc-font-size-lg`
-(computed from `--mc-radius` / `--mc-font-size`, so overriding the base moves the whole scale).
+The scale steps are derived variables: `--ml-radius-sm`, `--ml-radius-lg`, `--ml-font-size-sm`, `--ml-font-size-lg`
+(computed from `--ml-radius` / `--ml-font-size`, so overriding the base moves the whole scale).
 
 Piano-key label colors are mixed from `keyWhite` / `keyBlack`, so a custom keyboard keeps readable labels.
 

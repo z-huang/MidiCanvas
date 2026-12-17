@@ -30,8 +30,8 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
     );
 
     /**
-     * MidiCanvas level metering: seconds between `midicanvasLevels` posts, 0 = off (the default). Turned on with a
-     * `{ type: "midicanvasMeter", data: seconds }` message.
+     * MidiLane level metering: seconds between `midilaneLevels` posts, 0 = off (the default). Turned on with a
+     * `{ type: "midilaneMeter", data: seconds }` message.
      */
     private meterInterval = 0;
     /** Per-channel sample peaks since the last post: [L0, R0, L1, R1, ...]. */
@@ -103,10 +103,10 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
     }
 
     /**
-     * MidiCanvas: take the sample peak of every channel's output of this block (its dry signal after channel gain
+     * MidiLane: take the sample peak of every channel's output of this block (its dry signal after channel gain
      * and pan, as `process()` leaves it in `outputLeft` / `outputRight`), and post the peaks per channel every
-     * `meterInterval` seconds as `{ type: "midicanvasLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The
-     * main-thread synthesizer ignores message types it does not know; MidiCanvas listens for this one.
+     * `meterInterval` seconds as `{ type: "midilaneLevels", data: Float32Array [L0, R0, L1, R1, ...] }`. The
+     * main-thread synthesizer ignores message types it does not know; MidiLane listens for this one.
      */
     private measureChannels(sampleCount: number) {
         const channels = this.synthesizer.midiChannels;
@@ -137,7 +137,7 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
         const data = peaks.slice(0, channels.length * 2);
         peaks.fill(0);
         this.post({
-            type: "midicanvasLevels",
+            type: "midilaneLevels",
             data,
             currentTime: t
         } as unknown as Parameters<typeof this.post>[0]);
@@ -145,7 +145,7 @@ export class WorkletSynthesizerCore extends BasicSynthesizerCore {
 
     protected handleMessage(m: BasicSynthesizerMessage) {
         const own = m as unknown as { type: string; data: unknown };
-        if (own.type === "midicanvasMeter") {
+        if (own.type === "midilaneMeter") {
             this.meterInterval = Math.max(0, Number(own.data) || 0);
             this.meterPeaks.fill(0);
             return;

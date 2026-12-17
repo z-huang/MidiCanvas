@@ -20,10 +20,10 @@ async function synth({ effects = false, interval = 0.01, channels = 16 } = {}) {
   for (let c = 16; c < channels; c++) send(p, { type: "addNewChannel", channelNumber: -1, data: null });
   const posts = [];
   p.port.postMessage = (batch) => {
-    for (const m of [].concat(batch)) if (m?.type === "midicanvasLevels") posts.push(m.data);
+    for (const m of [].concat(batch)) if (m?.type === "midilaneLevels") posts.push(m.data);
   };
   send(p, { type: "midiMessage", channelNumber: -1, data: { messageData: new Uint8Array([0xb0, 121, 0]), channelOffset: 0, options: {} } });
-  send(p, { type: "midicanvasMeter", channelNumber: -1, data: interval });
+  send(p, { type: "midilaneMeter", channelNumber: -1, data: interval });
   return { p, posts };
 }
 

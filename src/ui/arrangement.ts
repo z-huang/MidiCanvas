@@ -193,7 +193,7 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   };
   /**
    * Allow selecting tracks by clicking (a highlight; drives `onTrackSelect` and the M / S keyboard shortcuts).
-   * Default true; in a {@link MidiCanvas} "tracks" layout false unless `onTrackSelect` is set (nothing else uses it there).
+   * Default true; in a {@link MidiLane} "tracks" layout false unless `onTrackSelect` is set (nothing else uses it there).
    */
   selectable?: boolean;
   /** Initially selected track id. */
@@ -246,7 +246,7 @@ export class ArrangementView extends BaseView {
   constructor(container: HTMLElement, options: ArrangementViewOptions) {
     super(container, options);
     this.selectedId = options.selectedTrackId ?? null;
-    this.root.classList.add("mc-arr");
+    this.root.classList.add("ml-arr");
     this.buildChrome();
     this.subs.push(this.player.on("mixer", () => this.rows.forEach((r) => r.refresh())));
     if (this.player.tracks.length) this.onLoad();
@@ -275,22 +275,22 @@ export class ArrangementView extends BaseView {
     this.appliedHeaderWidth = w;
     this.cornerEl.style.width = w + "px";
     for (const r of this.rows) r.header.style.width = w + "px";
-    this.body.querySelectorAll<HTMLElement>(".mc-empty-row > .mc-header").forEach((el) => (el.style.width = w + "px"));
+    this.body.querySelectorAll<HTMLElement>(".ml-empty-row > .ml-header").forEach((el) => (el.style.width = w + "px"));
     this.playheadClip.style.left = w + "px";
     this.syncResizer();
   }
 
   private buildChrome() {
     const rh = this.opts.showRuler === false ? 0 : this.opts.rulerHeight ?? 34;
-    this.cornerEl = h("div", { class: "mc-corner", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
-    this.rulerWrap = h("div", { class: "mc-ruler-wrap" }, [this.ruler.el]);
-    this.top = h("div", { class: "mc-arr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.cornerEl, this.rulerWrap]);
-    this.body = h("div", { class: "mc-arr-body" });
+    this.cornerEl = h("div", { class: "ml-corner", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
+    this.rulerWrap = h("div", { class: "ml-ruler-wrap" }, [this.ruler.el]);
+    this.top = h("div", { class: "ml-arr-top", style: { height: rh + "px", display: rh ? "" : "none" } }, [this.cornerEl, this.rulerWrap]);
+    this.body = h("div", { class: "ml-arr-body" });
     if (this.opts.maxHeight) this.body.style.maxHeight = this.opts.maxHeight + "px";
-    this.playhead = h("div", { class: "mc-playhead" });
-    this.playheadClip = h("div", { class: "mc-playhead-clip", style: { left: this.headerWidth + "px" } }, [this.playhead]);
+    this.playhead = h("div", { class: "ml-playhead" });
+    this.playheadClip = h("div", { class: "ml-playhead-clip", style: { left: this.headerWidth + "px" } }, [this.playhead]);
     if (this.opts.showPlayhead === false) this.playheadClip.style.display = "none";
-    this.resizer = h("div", { class: "mc-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
+    this.resizer = h("div", { class: "ml-hresize", attrs: { title: "Drag to resize (double-click to reset)" } });
     this.initialHeaderWidth = this.headerWidth;
     this.bindResizer();
     this.root.append(this.top, this.body, this.playheadClip, this.resizer);
@@ -301,11 +301,11 @@ export class ArrangementView extends BaseView {
 
   private syncResizer() {
     const w = this.headerWidth;
-    this.root.classList.toggle("mc-h-narrow", w < (this.opts.narrowHeaderWidth ?? 210));
+    this.root.classList.toggle("ml-h-narrow", w < (this.opts.narrowHeaderWidth ?? 210));
     const resizable = this.opts.resizableHeader !== false;
     const edge = resizable && this.opts.showHeaders === false && this.opts.headerEdgeHandle !== false;
     this.resizer.style.display = (resizable && w) || this.resizing || edge ? "" : "none";
-    this.resizer.classList.toggle("mc-hresize-edge", !w);
+    this.resizer.classList.toggle("ml-hresize-edge", !w);
     this.resizer.title = w ? "Drag to resize (double-click to reset)" : "Drag to show the track headers";
     this.resizer.style.left = w + "px";
   }
@@ -320,7 +320,7 @@ export class ArrangementView extends BaseView {
       ev.preventDefault();
       ev.stopPropagation();
       el.setPointerCapture(ev.pointerId);
-      el.classList.add("mc-dragging");
+      el.classList.add("ml-dragging");
       this.resizing = true;
       const x0 = ev.clientX;
       const w0 = this.headerWidth;
@@ -341,7 +341,7 @@ export class ArrangementView extends BaseView {
       const up = () => {
         this.resizing = false;
         this.syncResizer();
-        el.classList.remove("mc-dragging");
+        el.classList.remove("ml-dragging");
         el.removeEventListener("pointermove", move);
         el.removeEventListener("pointerup", up);
         el.removeEventListener("pointercancel", up);
@@ -375,7 +375,7 @@ export class ArrangementView extends BaseView {
     if (c === null) return;
     if (c instanceof HTMLElement) this.cornerEl.append(c);
     else if (typeof c === "function") c(this.cornerEl);
-    else this.cornerEl.append(h("div", { class: "mc-title", text: this.player.title || "" }));
+    else this.cornerEl.append(h("div", { class: "ml-title", text: this.player.title || "" }));
   }
 
   /** Visible tracks in display order. */
@@ -394,7 +394,7 @@ export class ArrangementView extends BaseView {
   select(trackId: string | null, notify = true): void {
     if (this.selectedId === trackId) return;
     this.selectedId = trackId;
-    for (const r of this.rows) r.el.classList.toggle("mc-selected", r.track.id === trackId);
+    for (const r of this.rows) r.el.classList.toggle("ml-selected", r.track.id === trackId);
     this.invalidate();
     if (notify) this.opts.onTrackSelect?.(this.selectedTrack);
   }
@@ -424,11 +424,11 @@ export class ArrangementView extends BaseView {
       // keep the header column + divider so the empty widget has the same shape as a loaded one
       const hw = this.headerWidth;
       this.body.append(
-        h("div", { class: "mc-row mc-empty-row", style: { height: (this.opts.emptyHeight ?? 96) + "px" } }, [
-          h("div", { class: "mc-header mc-empty-header", style: { width: hw + "px", display: hw ? "" : "none" } }, [
-            h("div", { class: "mc-empty-header-text", text: this.opts.emptyHeaderText ?? "No tracks" }),
+        h("div", { class: "ml-row ml-empty-row", style: { height: (this.opts.emptyHeight ?? 96) + "px" } }, [
+          h("div", { class: "ml-header ml-empty-header", style: { width: hw + "px", display: hw ? "" : "none" } }, [
+            h("div", { class: "ml-empty-header-text", text: this.opts.emptyHeaderText ?? "No tracks" }),
           ]),
-          h("div", { class: "mc-empty", text: this.opts.emptyText ?? "Nothing loaded" }),
+          h("div", { class: "ml-empty", text: this.opts.emptyText ?? "Nothing loaded" }),
         ]),
       );
       return;
@@ -447,10 +447,10 @@ export class ArrangementView extends BaseView {
   private buildRow(track: Track): Row {
     const color = this.colorOf(track);
     const height = this.laneHeightOf(track);
-    const header = h("div", { class: "mc-header", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
+    const header = h("div", { class: "ml-header", style: { width: this.headerWidth + "px", display: this.headerWidth ? "" : "none" } });
     const canvas = new HiDPICanvas();
-    const lane = h("div", { class: "mc-lane" }, [canvas.el]);
-    const el = h("div", { class: "mc-row" + (track.id === this.selectedId ? " mc-selected" : "") + densityClass(height), style: { height: height + "px" } }, [header, lane]);
+    const lane = h("div", { class: "ml-lane" }, [canvas.el]);
+    const el = h("div", { class: "ml-row" + (track.id === this.selectedId ? " ml-selected" : "") + densityClass(height), style: { height: height + "px" } }, [header, lane]);
     el.dataset.trackId = track.id;
     const row: Row = { track, el, header, lane, canvas, clips: this.computeClips(track), refresh: () => {}, height };
     row.refresh = this.buildHeader(row, color);
