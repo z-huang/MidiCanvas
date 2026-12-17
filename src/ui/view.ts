@@ -350,6 +350,11 @@ export abstract class BaseView {
     });
   }
 
+  /** Scroll the timeline for a user gesture; see {@link Viewport.scrollByHand} (stops following during playback). */
+  private scrollByHand(dx: number): void {
+    this.viewport.scrollByHand(dx, this.player.playing);
+  }
+
   /**
    * Attach wheel zoom/scroll + click-to-seek to an element whose left edge is time `scrollTime`.
    * `onClickEmpty` receives the time (return true to suppress seeking).
@@ -378,7 +383,7 @@ export abstract class BaseView {
           const dx = ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX;
           if (Math.abs(dx) > Math.abs(ev.shiftKey ? 0 : ev.deltaY) * 0.5 && dx !== 0) {
             ev.preventDefault();
-            this.viewport.scrollBy(dx);
+            this.scrollByHand(dx);
           }
         },
         { passive: false },
@@ -521,12 +526,15 @@ export abstract class BaseView {
       let v = dt > 0 ? (recent[recent.length - 1].x - recent[0].x) / dt : 0; // px/ms
       if (Math.abs(v) < 0.15) return;
       let last = now;
+      const follow = vp.follow;
       const step = () => {
+        // following turned back on (follow button / F) mid-fling: stop coasting, or the fling turns it off again
+        if (vp.follow !== follow && vp.follow !== "off") return void (fling = 0);
         const t = performance.now();
         const d = t - last;
         last = t;
         const before = vp.scrollTime;
-        vp.scrollBy(-v * d);
+        this.scrollByHand(-v * d);
         v *= Math.pow(0.995, d);
         fling = Math.abs(v) > 0.02 && vp.scrollTime !== before ? requestAnimationFrame(step) : 0;
       };
@@ -559,7 +567,7 @@ export abstract class BaseView {
         const next = pinchState();
         // zoom about the previous midpoint, then follow the midpoint as it moves
         vp.zoom(next.dist / pinch.dist, vp.xToTime(pinch.mid));
-        vp.scrollBy(pinch.mid - next.mid);
+        this.scrollByHand(pinch.mid - next.mid);
         pinch = next;
         return;
       }
@@ -571,7 +579,7 @@ export abstract class BaseView {
         scrubTo(ev.clientX - left());
         return;
       }
-      vp.scrollBy(-dx);
+      this.scrollByHand(-dx);
       o.panY?.(-dy);
       const now = performance.now();
       samples.push({ t: now, x: ev.clientX });

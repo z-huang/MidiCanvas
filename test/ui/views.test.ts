@@ -962,3 +962,85 @@ describe("relayout redraws at once when it resized a canvas", () => {
     expect(draw).toHaveBeenCalledTimes(2); // no extra frame queued
   });
 });
+
+// Scrolling the timeline by hand while following the playhead: following pulled the view straight back, so the piano
+// roll couldn't be scrolled during playback. A hand scroll during playback now turns following off.
+describe("hand scroll during playback turns following off", () => {
+  const wheel = (el: Element, deltaX: number) =>
+    el.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY: 0, bubbles: true, cancelable: true }));
+
+  test("piano roll: a horizontal wheel / trackpad scroll while playing stops following ('follow' event); paused, it doesn't", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    v.viewport.follow = "anchor";
+    v.viewport.zoom(4); // room to scroll
+    const events: string[] = [];
+    v.viewport.on("follow", () => events.push(v.viewport.follow));
+    const grid = q(v, ".ml-pr-grid");
+    wheel(grid, 40); // paused: just scrolls
+    expect(v.viewport.follow).toBe("anchor");
+    Object.defineProperty(p, "playing", { get: () => true, configurable: true });
+    const before = v.viewport.scrollTime;
+    wheel(grid, 40);
+    expect(v.viewport.follow).toBe("off");
+    expect(v.viewport.scrollTime).toBeGreaterThan(before);
+    expect(events).toEqual(["off"]);
+    v.viewport.toggleFollow(); // the follow button / F key bring it back in the same mode
+    expect(v.viewport.follow).toBe("anchor");
+    wheel(grid, 0); // no horizontal movement (a vertical scroll): following stays
+    expect(v.viewport.follow).toBe("anchor");
+  });
+
+  // Pressing F while a trackpad scroll was still coasting: the next momentum event turned following straight back off.
+  test("following turned on mid-scroll: the rest of that scroll (momentum) is ignored; a new scroll after a pause stops it again", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    v.viewport.follow = "anchor";
+    v.viewport.zoom(4);
+    Object.defineProperty(p, "playing", { get: () => true, configurable: true });
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const grid = q(v, ".ml-pr-grid");
+    wheel(grid, 40);
+    expect(v.viewport.follow).toBe("off");
+    now += 16;
+    v.viewport.toggleFollow(); // F while the scroll is still coasting
+    expect(v.viewport.follow).toBe("anchor");
+    for (let i = 0; i < 20; i++) { // momentum events, ~60 Hz
+      now += 16;
+      wheel(grid, 10);
+    }
+    expect(v.viewport.follow).toBe("anchor");
+    now += 400; // the scroll ended; a new one is the user's
+    wheel(grid, 40);
+    expect(v.viewport.follow).toBe("off");
+    vi.restoreAllMocks();
+  });
+
+  test("following turned on after the scroll ended: the next scroll stops it as usual", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await pianoRoll(p);
+    v.viewport.follow = "anchor";
+    v.viewport.zoom(4);
+    Object.defineProperty(p, "playing", { get: () => true, configurable: true });
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    wheel(q(v, ".ml-pr-grid"), 40);
+    now += 1000;
+    v.viewport.toggleFollow();
+    now += 16;
+    wheel(q(v, ".ml-pr-grid"), 40);
+    expect(v.viewport.follow).toBe("off");
+    vi.restoreAllMocks();
+  });
+
+  test("arrangement lanes too", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await arrangement(p);
+    v.viewport.follow = "page";
+    v.viewport.zoom(4);
+    Object.defineProperty(p, "playing", { get: () => true, configurable: true });
+    wheel(q(v, ".ml-lane"), -30);
+    expect(v.viewport.follow).toBe("off");
+  });
+});

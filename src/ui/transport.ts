@@ -214,6 +214,7 @@ export class TransportBar {
     this.subs.push(
       p.on("timeupdate", ({ time }) => this.updateTime(time)),
       p.on("play", () => this.refresh()),
+      ...(this.opts.viewport ? [this.opts.viewport.on("follow", () => this.refresh())] : []),
       p.on("pause", () => this.refresh()),
       p.on("load", () => this.refresh()),
       p.on("grid", () => this.refresh()),

@@ -58,7 +58,7 @@ Layout and behaviour:
 | `gridSubdivision` | `number` | `4` | Max grid lines per beat. |
 | `showRuler` | `boolean` | `true` | Show the time ruler row above lanes / piano roll. `falling` has no ruler; `false` only hides the bar numbers on its grid lines. |
 | `viewport` | `Viewport` | own | **Ignored by `falling`.** Share zoom / scroll with other widgets: pass another widget's `ml.viewport` (or a `new Viewport()`). The timeline spans the longest content of all sharing widgets. With it, `follow` / `followAnchor` / `followCatchUp` are ignored (set them on that viewport). Pair with [`syncTime`](#syncing-several-players) to link the playheads too. |
-| `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). |
+| `follow` | `"anchor" \| "page" \| "center" \| "off"` | `"anchor"` | **Ignored by `falling`** (always follows). Playhead follow mode. `anchor`: the playhead settles at `followAnchor` and the content scrolls under it (left of the anchor it moves on its own; right of it the view glides it back). Scrolling the timeline by hand during playback turns it off (`viewport.stopFollowing()`); the follow button / F key turn it back on. |
 | `followAnchor` | `number` | `0.25` | **Ignored by `falling`.** Playhead x for `follow: "anchor"`, as a fraction of the view width. |
 | `followCatchUp` | `number` | `1` | **Ignored by `falling`.** Glide time constant (s) when the playhead is right of the anchor; larger = slower. |
 | `zoomAnimationMs` | `number` | `250` | **Ignored by `falling` and with `viewport`.** Duration of the animated zoom of the zoom / fit / readable-zoom buttons and the + / − / 0 / 1 shortcuts (wheel and pinch stay immediate). `0` = jump. |
@@ -835,6 +835,8 @@ Time window shared by views.
 | `zoom(factor, anchorTime?, animate?)`, `fit(emit?, animate?)`, `zoomComfort(time?, animate?)`, `setView(scrollTime, pxPerSecond?, animate?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. `animate = true` glides over `zoomAnimationMs` (a step during a running animation starts from its target, so quick presses add up); `animating` is true meanwhile. |
 | `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | Follow / zoom settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
 | `toggleFollow()` | Following off, or back on in the mode it had (what the `"follow"` button and the F key do). |
+| `stopFollowing()` | Following off (`toggleFollow()` restores the mode). Views call it when the timeline is scrolled by hand (wheel / trackpad, touch pan, fling, pinch) during playback, since following would pull the view straight back. Both emit `"follow"` (the transport's follow button listens). |
+| `scrollByHand(dx, playing)` | What the views call for those gestures: scrolls, and with `playing` stops following. A scroll still coming in when following was turned back on (trackpad momentum) is ignored until it pauses for 150 ms, and a touch fling stops, so following stays on. |
 | `on("change", fn)` | |
 
 ---

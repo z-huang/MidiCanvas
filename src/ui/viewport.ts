@@ -38,7 +38,11 @@ export interface ViewportOptions {
  * Horizontal time window shared by views. Pass the same instance to several views to
  * keep their zoom & scroll in sync.
  */
-export class Viewport extends Emitter<{ change: void }> {
+/** Hand-scroll events closer together than this belong to one gesture (trackpad momentum included), in ms. */
+const HAND_GAP_MS = 150;
+
+/** `change`: zoom / scroll changed. `follow`: {@link Viewport.follow} changed through {@link Viewport.toggleFollow} / {@link Viewport.stopFollowing}. */
+export class Viewport extends Emitter<{ change: void; follow: void }> {
   /** Zoom level. */
   pxPerSecond = 100;
   /** Time at the left edge of the content area. */
@@ -230,10 +234,45 @@ export class Viewport extends Emitter<{ change: void }> {
 
   /** Turn following the playhead off, or back on in the mode it had (the "Follow playhead" button, F key). */
   toggleFollow(): void {
-    if (this.follow !== "off") {
-      this.lastFollow = this.follow;
-      this.follow = "off";
-    } else this.follow = this.lastFollow;
+    if (this.follow !== "off") return this.stopFollowing();
+    this.follow = this.lastFollow;
+    // turned on in the middle of a scroll (trackpad momentum still coming in): ignore the rest of that scroll, or
+    // its next event would turn following straight back off
+    this.ignoreHand = performance.now() - this.lastHand < HAND_GAP_MS;
+    this.emit("follow", undefined);
+  }
+
+  /** When the last hand scroll came in ({@link scrollByHand}). */
+  private lastHand = -Infinity;
+  /** Ignoring a scroll that was under way when following was turned on, until it pauses. */
+  private ignoreHand = false;
+
+  /**
+   * Scroll for a user gesture (wheel / trackpad, touch pan, fling, pinch). During playback (`playing`) this turns
+   * following off, which would otherwise pull the view straight back to the playhead. A scroll stream that was under
+   * way when following was turned on (e.g. trackpad momentum) is ignored until it pauses for {@link HAND_GAP_MS}.
+   */
+  scrollByHand(dx: number, playing: boolean): void {
+    const now = performance.now();
+    const gap = now - this.lastHand;
+    this.lastHand = now;
+    if (this.ignoreHand) {
+      if (gap < HAND_GAP_MS) return;
+      this.ignoreHand = false;
+    }
+    if (playing && dx) this.stopFollowing();
+    this.scrollBy(dx);
+  }
+
+  /**
+   * Turn following the playhead off ({@link toggleFollow} turns it back on in the mode it had). Views call it when
+   * the timeline is scrolled by hand during playback, which following would otherwise undo on the next frame.
+   */
+  stopFollowing(): void {
+    if (this.follow === "off") return;
+    this.lastFollow = this.follow;
+    this.follow = "off";
+    this.emit("follow", undefined);
   }
 
   /**

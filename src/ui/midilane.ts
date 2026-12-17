@@ -729,8 +729,7 @@ export class MidiLane {
         case "f": case "F":
           if (this.falling || ev.altKey) break;
           ev.preventDefault();
-          this.viewport.toggleFollow();
-          this.transport?.refresh();
+          this.viewport.toggleFollow(); // the transport's follow button updates on the viewport's "follow" event
           break;
         case "e": case "E":
           if (this.options.detailOpen === "onSelect" && !ev.altKey) { ev.preventDefault(); this.setDetailOpen(!this.detailShown); }
