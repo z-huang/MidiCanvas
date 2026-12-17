@@ -13,6 +13,7 @@ import { applyThemeVars, resolveTheme, type Theme, type ThemeInput, type TrackCo
 import { injectStyles } from "./styles";
 import { h, icons } from "./canvas";
 import { bindButtonTips } from "./buttontips";
+import { shortcutKey } from "./keys";
 import type { GridDetail, TimeUnit } from "./grid";
 import type { BaseViewOptions, TrackColorMap } from "./view";
 
@@ -601,6 +602,8 @@ export class MidiLane {
         [{ height: from + "px", overflow: "hidden" }, { height: to + "px", overflow: "hidden" }],
         { duration: ms, easing: "cubic-bezier(.2,.75,.25,1)", fill: "forwards" },
       );
+      // cancel() (on finishing or reversing) rejects `finished`: handled, or browsers log an uncaught AbortError
+      anim.finished?.catch(() => {});
       // a timer rather than onfinish / finished, which not every DOM runs; fill "forwards" holds the end meanwhile
       const timer = setTimeout(() => this.endDetailAnim(), ms);
       this.detailAnim = { anim, timer };
@@ -696,10 +699,12 @@ export class MidiLane {
     let spaceDown = false;
     const onKey = (ev: KeyboardEvent) => {
       const el = ev.target as HTMLElement;
+      // the key as a shortcut: still "f" with a Chinese IME on or a Cyrillic layout (see shortcutKey)
+      const key = shortcutKey(ev);
       if (page) {
         if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || isTextEntry(el)) return;
-        if (ev.key !== " " && el.closest?.("input,select,textarea,[role=slider]")) return;
-        if (ev.key === " ") spaceDown = true;
+        if (key !== " " && el.closest?.("input,select,textarea,[role=slider]")) return;
+        if (key === " ") spaceDown = true;
       } else if (el.closest("input,textarea,select")) return;
       const p = this.player;
       if ((ev.code === "KeyM" || ev.code === "KeyS") && !ev.ctrlKey && !ev.metaKey) {
@@ -713,7 +718,7 @@ export class MidiLane {
         else p.setSolo(id, !m.solo);
         return;
       }
-      switch (ev.key) {
+      switch (key) {
         case " ": ev.preventDefault(); void p.toggle(); break;
         case "Enter":
           // Enter activates a focused button / link: leave it to them
@@ -742,8 +747,9 @@ export class MidiLane {
     if (page) {
       // a focused button clicks on Space's keyup: not when that Space played / paused
       const onUp = (ev: KeyboardEvent) => {
-        if (ev.key === " " && spaceDown) ev.preventDefault();
-        if (ev.key === " ") spaceDown = false;
+        const key = shortcutKey(ev);
+        if (key === " " && spaceDown) ev.preventDefault();
+        if (key === " ") spaceDown = false;
       };
       document.addEventListener("keydown", onKey);
       document.addEventListener("keyup", onUp);

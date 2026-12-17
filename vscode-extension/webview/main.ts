@@ -1,4 +1,4 @@
-import { AudioEngine, Player, createMidiLane, mix, type ClipMode, type MidiLane, type ThemeInput } from "midilane";
+import { AudioEngine, Player, createMidiLane, mix, shortcutKey, type ClipMode, type MidiLane, type ThemeInput } from "midilane";
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -123,7 +123,9 @@ function syncZoomBtn() {
 let unsubZoom: (() => void) | null = null;
 
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "z" && e.key !== "Z") return;
+  // shortcutKey: still "z" with a Chinese IME on or a non-Latin layout
+  const k = shortcutKey(e);
+  if (k !== "z" && k !== "Z") return;
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;

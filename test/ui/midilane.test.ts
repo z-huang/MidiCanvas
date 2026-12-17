@@ -593,3 +593,20 @@ describe("F key", () => {
     expect(ml.viewport.follow).toBe("page");
   });
 });
+
+describe("shortcuts with an input method or a non-Latin layout", () => {
+  test("F / E / Esc / space work by physical key when ev.key is 'Process' or another script's letter", async () => {
+    const ml = await widget({ layout: "tracks+pianoroll", detailOpen: "onSelect", follow: "page" });
+    key(ml.root, { key: "Process", code: "KeyF" }); // Chinese IME on
+    expect(ml.viewport.follow).toBe("off");
+    key(ml.root, { key: "а", code: "KeyF" }); // Cyrillic layout
+    expect(ml.viewport.follow).toBe("page");
+    key(ml.root, { key: "ㄍ", code: "KeyE" }); // Zhuyin
+    expect(ml.detailOpen).toBe(true);
+    key(ml.root, { key: "Process", code: "Escape" });
+    expect(ml.detailOpen).toBe(false);
+    const toggle = vi.spyOn(ml.player, "toggle").mockResolvedValue();
+    key(ml.root, { key: "Process", code: "Space" });
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+});

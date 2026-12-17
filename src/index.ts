@@ -14,6 +14,7 @@ export { linkHighlight, type HighlightTarget, type HighlightLink, type LinkHighl
 export { TransportBar, DEFAULT_TRANSPORT_ITEMS, type TransportOptions, type TransportItem, type TransportDownloadOptions } from "./ui/transport";
 export { DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, FADER_DETENT_PX, headerDensity, PAN_SNAP_PX, type FaderRange, type HeaderDensity, type TrackHeaderItem } from "./ui/trackheader";
 export { bindButtonTips } from "./ui/buttontips";
+export { shortcutKey } from "./ui/keys";
 export { LevelMeter, LINEAR_METER_SCALE, type LevelMeterOptions, type MeterScale } from "./ui/meter";
 export { BaseView, trackColorOf, type BaseViewOptions, type TrackColorMap } from "./ui/view";
 export { Viewport, type ViewportOptions, type FollowMode } from "./ui/viewport";
