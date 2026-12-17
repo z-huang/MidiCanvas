@@ -48,7 +48,14 @@
           Realtime in-browser MIDI playback (SpessaSynth) with arrangement, piano-roll and waveform views —
           built for showing model-generated MIDI without fiddling with UI.
         </p>
-        <span class="engine-status" id="engine-status">Soundfont loads on first play</span>
+        <div class="hero-install"><pre><code>npm install midicanvas</code></pre></div>
+        <div class="hero-actions">
+          <a class="btn primary" href="./playground.html">Open playground →</a>
+          <a class="btn" href="#how-to">Get started</a>
+          <a class="btn" href="https://github.com/z-huang/MidiCanvas">GitHub ↗</a>
+          <a class="btn" href="https://www.npmjs.com/package/midicanvas">npm ↗</a>
+        </div>
+        <span class="engine-status" id="engine-status" data-status="idle">Soundfont loads on first play</span>
       </div>
     </header>
 
@@ -66,7 +73,11 @@
     { src: "media/room-mic.wav", name: "Room mic", gainDb: -6 },
   ],
   layout: "tracks",
-  tracks: { waveform: { style: "mirror" } },
+  tracks: {
+    waveform: { style: "mirror" },
+    faderFill: true,       // the fader fills up to its knob
+    stripColor: "light",   // color strip in the note color
+  },
 });</code></pre></details>
       </section>
 

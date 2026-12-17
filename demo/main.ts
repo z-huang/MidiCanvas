@@ -1,6 +1,7 @@
 import { createMidiCanvas, formatTime, linkHighlight, Player, syncTime, type LayoutName, type MidiCanvas, type MidiCanvasOptions } from "../src/index";
 import { GEN_BARS, GEN_BPM, GEN_SECONDS, generate } from "./generate";
 import { highlightAll } from "./highlight";
+import { setupCodeBlocks } from "./codeblocks";
 import { setupEngine, setupThemeSwitch } from "./shared";
 import { installThrottle, type ThrottledRequest } from "./throttle";
 import { setupRuns } from "./runs";
@@ -8,6 +9,8 @@ import { setupRuns } from "./runs";
 const engine = setupEngine();
 const all: MidiCanvas[] = [];
 const BAR3 = (2 * 4 * 60) / 112; // 2 bars at 112 BPM
+/** Track header look for every demo whose rows show the fader (72 px, the default): a filled fader, strip in the note color. */
+const HEADER = { faderFill: true, stripColor: "light" } as const;
 
 // 1 — multi-track MIDI + audio
 all.push(
@@ -19,6 +22,7 @@ all.push(
       { src: "./media/room-mic.wav", name: "Room mic", gainDb: -6 },
     ],
     layout: "tracks",
+    tracks: HEADER,
   }),
 );
 
@@ -39,7 +43,7 @@ all.push(
     title: "Band demo",
     audio: [{ src: "./media/vocal-take.wav", name: "Vocal take", offset: BAR3 }],
     layout: "tracks+pianoroll",
-    tracks: { maxHeight: 440 }, // 72 px lanes: all six tracks without scrolling
+    tracks: { ...HEADER, maxHeight: 440 }, // 72 px lanes: all six tracks without scrolling
   }),
 );
 
@@ -147,6 +151,7 @@ const gridDemo = createMidiCanvas("#demo-grid", {
     items: ["play", "stop", "time", "position", "spacer", "status", "follow", "fit", "zoomComfort", "download"],
     position: "top",
   },
+  tracks: HEADER,
   pianoRoll: { height: 260 },
 });
 all.push(gridDemo);
@@ -392,6 +397,7 @@ if (theme !== "dark") for (const mc of all) mc.setTheme(theme);
 }
 
 highlightAll();
+setupCodeBlocks();
 
 // Expose for console tinkering.
 Object.assign(window, { midicanvas: { all, engine, genPlayer } });

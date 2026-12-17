@@ -20,6 +20,7 @@ export function setupEngine(): AudioEngine {
   const statusEl = document.getElementById("engine-status");
   engine.on("status", ({ status, message }) => {
     if (!statusEl) return;
+    statusEl.dataset.status = status;
     statusEl.textContent = status === "ready" ? "Synth ready" : status === "error" ? `Error: ${message}` : message ?? status;
   });
   return engine;
