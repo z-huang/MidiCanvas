@@ -28,6 +28,7 @@ That's the whole setup. Soundfont, transport, zoom, mixer and theme all come wit
 - 🔴 **Live generation.** Stream notes and audio in as your model produces them, and watch the tracks grow.
 - 🥁 **Your own beat grid.** Bars follow the MIDI tempo, or the beat and downbeat times you give it.
 - 💾 **Export.** Download the mix as WAV, MP3 or Opus, or download the MIDI file.
+- 🧩 **VS Code extension.** Open `.mid` files right in VS Code (or Cursor) and play them, with the same tracks and piano roll. See [below](#vs-code-extension).
 - 🎨 **Make it yours.** Dark and light themes, track colors, about 90 options. Works with touch and the keyboard.
 
 ## Use it
@@ -52,7 +53,28 @@ npm install midilane
 **Try it locally:** run `npm run dev` and open http://localhost:5173 for every layout, or `/playground.html` to drop in
 your own files and change options live.
 
-**In VS Code:** [`vscode-extension/`](vscode-extension) opens `.mid` files in MidiLane.
+## VS Code extension
+
+[`vscode-extension/`](vscode-extension) opens `.mid` / `.midi` / `.kar` / `.rmi` files in VS Code (and editors built on it,
+such as Cursor) as a MidiLane player:
+
+- Track rows with mute, solo, volume (with a level meter) and pan; click a track to open its piano roll below,
+  GarageBand style, and drag its top edge to resize it
+- Plays offline with the bundled GeneralUser GS soundfont, or your own (`midilane.soundFont`)
+- Follows the VS Code theme and reloads when the file changes on disk
+- Keyboard: Space play / pause, F follow the playhead, Z zoom in / whole song, E or Esc piano roll; hover a button for its shortcut
+
+Build and install it from this repo (VS Code: `code`, Cursor: `cursor`):
+
+```bash
+cd vscode-extension
+npm install
+npm run package                                   # → midilane-0.1.0.vsix
+code --install-extension midilane-0.1.0.vsix
+```
+
+Settings and details: [vscode-extension/README.md](vscode-extension/README.md).
+
 
 ## Docs
 
