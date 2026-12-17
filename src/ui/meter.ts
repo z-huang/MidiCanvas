@@ -28,6 +28,11 @@ const HOLD_MS = 1000;
 /** The clip mark stays lit this long after the last sample at or over 0 dBFS. */
 const CLIP_MS = 2000;
 const FLOOR_DB = -120;
+/** A gap between frames longer than this means frames were paused (page in the background). */
+const GAP_S = 0.25;
+/** After such a gap the bars catch up this many times faster than {@link FALL_DB_PER_S}, for {@link CATCH_UP_MS}. */
+const CATCH_UP_SPEED = 25;
+const CATCH_UP_MS = 300;
 
 const toDb = (lin: number) => (lin > 0 ? Math.max(FLOOR_DB, 20 * Math.log10(lin)) : FLOOR_DB);
 
@@ -109,6 +114,12 @@ export class LevelMeter {
     this.render(true);
   }
 
+  /** Put the bars, hold lines and clip mark where they come to rest (nothing playing). */
+  settle(): void {
+    this.clipAt = -Infinity;
+    this.render(true);
+  }
+
   /** Stop updating. Removing {@link el} from the document has the same effect. */
   destroy(): void {
     meterLoop(this.opts.player).delete(this);
@@ -120,13 +131,34 @@ class MeterLoop {
   private meters = new Set<LevelMeter>();
   private raf = 0;
   private last = 0;
+  private catchUpUntil = 0;
   private unsub: (() => void) | null = null;
 
   constructor(private player: Player) {}
 
+  /**
+   * The page lost focus (switching to another window, which may then cover this one) with nothing playing: put
+   * the meters at rest now. Frames stop once the window is covered, and when it comes back the browser first shows
+   * the last frame it drew; settling here, while the page still draws, makes that frame already right instead of
+   * showing the bars mid-fall and dropping them.
+   */
+  private onBlur = () => {
+    if (this.player.playing || !this.raf) return;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    for (const m of this.meters) m.settle();
+  };
+
   add(m: LevelMeter) {
     this.meters.add(m);
-    this.unsub ??= this.player.on("play", () => this.start());
+    if (!this.unsub) {
+      const off = this.player.on("play", () => this.start());
+      window.addEventListener("blur", this.onBlur);
+      this.unsub = () => {
+        off();
+        window.removeEventListener("blur", this.onBlur);
+      };
+    }
     if (this.player.playing) this.start();
   }
 
@@ -148,8 +180,14 @@ class MeterLoop {
   private tick() {
     this.raf = 0;
     const now = Date.now(); // ms resolution is plenty for meter ballistics (and follows fake clocks in tests)
-    const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
+    const gap = Math.max(0, (now - this.last) / 1000);
     this.last = now;
+    // Frames stop while the page is in the background, and coming back the browser first shows the last frame it
+    // drew, bars and all. Jumping from there to where they should be by now flashes, and resuming at the normal
+    // speed keeps them falling for seconds after the music stopped: they fall fast for a moment instead.
+    if (gap > GAP_S) this.catchUpUntil = now + CATCH_UP_MS;
+    const step = gap > GAP_S ? 0 : Math.min(0.05, gap);
+    const dt = now < this.catchUpUntil ? step * CATCH_UP_SPEED : step;
     let moving = false;
     for (const m of [...this.meters]) {
       if (m.el.isConnected) m.connected = true;

@@ -200,6 +200,11 @@ export interface ArrangementViewOptions extends BaseViewOptions {
   selectedTrackId?: string | null;
   /** Called when the selection changes. */
   onTrackSelect?: (track: Track | null) => void;
+  /**
+   * Called on every click that selects (a header outside its controls, or a clip), also when the track is
+   * already selected; before the selection changes. Needs `selectable`.
+   */
+  onTrackClick?: (track: Track) => void;
   /** Only show tracks for which this returns true. */
   trackFilter?: (track: Track) => boolean;
   /** Custom track order. */
@@ -407,6 +412,9 @@ export class ArrangementView extends BaseView {
     this.playheadClip.style.left = this.headerWidth + "px";
     if (patch.headerWidth !== undefined) this.initialHeaderWidth = this.headerWidth;
     if ("maxHeight" in patch) this.body.style.maxHeight = this.opts.maxHeight ? this.opts.maxHeight + "px" : "";
+    // only the body's height changed: keep the rows (and their drawn canvases). Rebuilding would leave them blank
+    // until the next frame, and a page that sets maxHeight every frame (following an animation) never sees them.
+    if (Object.keys(patch).every((k) => k === "maxHeight")) return this.relayout();
     this.syncResizer();
     // in the middle of a track change (e.g. lanes made smaller to fit one more): animate along with it
     if (this.rowSnap || this.heightAnim) return this.animateRowChange();
@@ -457,13 +465,16 @@ export class ArrangementView extends BaseView {
 
     if (this.opts.selectable !== false) header.addEventListener("pointerdown", (ev) => {
       if (isHeaderControl(ev.target)) return;
+      this.opts.onTrackClick?.(track);
       this.select(track.id);
     });
     this.bindTimeline(lane, {
       onClick: (time) => {
         if (this.opts.selectable === false) return;
         const onClip = row.clips.some((c) => time >= c.start && time <= c.end);
-        if (onClip) this.select(track.id);
+        if (!onClip) return;
+        this.opts.onTrackClick?.(track);
+        this.select(track.id);
       },
     });
     return row;

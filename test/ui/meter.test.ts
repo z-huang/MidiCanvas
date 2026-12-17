@@ -133,6 +133,69 @@ describe("LevelMeter ballistics", () => {
     expect(reads).toBe(0);
   });
 
+  // Animation frames stop while the window is in the background. Coming back, the bars must not resume falling at
+  // the normal speed (a 0.1 s cap on the step kept them falling for seconds after the music stopped), nor jump to the
+  // floor on the first frame (the browser first shows the stale frame, so a jump flashes): they fall fast to it.
+  test("frames paused for 5 s (window in the background): the bars fall fast to the floor, without a jump", async () => {
+    const m = meter("audio-0");
+    levels["audio-0"] = [1 / 2, 1 / 2];
+    await player.play();
+    await advance(0.05);
+    player.pause();
+    levels["audio-0"] = [0, 0];
+    const queued: FrameRequestCallback[] = [];
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (cb) => (queued.push(cb), 0);
+    await advance(0.05); // the pending frame runs, then the next one is held
+    const before = fill(m);
+    expect(before).toBeGreaterThan(0);
+    await advance(5);
+    globalThis.requestAnimationFrame = raf;
+    queued.splice(0).forEach((cb) => cb(performance.now()));
+    expect(fill(m)).toBeCloseTo(before, 5); // first frame back: no jump
+    await advance(0.05);
+    const mid = fill(m);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(before - 15); // falling fast
+    await advance(0.15);
+    expect(fill(m)).toBe(0);
+    expect(m.el.querySelector<HTMLElement>(".ml-meter-hold")!.style.opacity).toBe("0");
+  });
+
+  // Root fix for the flash on coming back: the window loses focus before it is covered, while the page still draws,
+  // so the last frame before frames stop already shows the meters at rest.
+  test("page loses focus while paused: the meters settle at once (bars, hold line, clip mark) and the loop stops", async () => {
+    const m = meter("audio-0");
+    levels["audio-0"] = [1, 1]; // 0 dBFS: lights the clip mark
+    await player.play();
+    await advance(0.05);
+    player.pause();
+    levels["audio-0"] = [0, 0];
+    await advance(0.05);
+    expect(fill(m)).toBeGreaterThan(0);
+    window.dispatchEvent(new Event("blur"));
+    expect(fill(m)).toBe(0);
+    expect(m.el.querySelector<HTMLElement>(".ml-meter-hold")!.style.opacity).toBe("0");
+    expect(m.el.querySelector(".ml-meter-clip")!.classList.contains("ml-on")).toBe(false);
+    let reads = 0;
+    const get = player.getLevel;
+    player.getLevel = (id?: string) => (reads++, get(id));
+    await advance(0.5);
+    expect(reads).toBe(0);
+  });
+
+  test("page loses focus while playing: the meters keep going", async () => {
+    const m = meter("audio-0");
+    levels["audio-0"] = [1 / 2, 1 / 2];
+    await player.play();
+    await advance(0.05);
+    const top = fill(m);
+    window.dispatchEvent(new Event("blur"));
+    expect(fill(m)).toBe(top);
+    await advance(0.05);
+    expect(fill(m)).toBeCloseTo(top, 5);
+  });
+
   test("a sample at or over 0 dBFS lights the clip mark for 2 s; clicking it clears it", async () => {
     const m = meter();
     levels[""] = [0.2, 1.05];

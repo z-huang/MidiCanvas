@@ -38,7 +38,7 @@ describe("items", () => {
     expect([...b.el.querySelectorAll<HTMLButtonElement>("button:not(.ml-more)")].map((x) => x.title)).toEqual([
       "Play / pause (space)",
       "Stop",
-      "Follow playhead",
+      "Follow playhead (F)",
       "Zoom to fit (0)",
       "Zoom to a readable scale (1)",
     ]);
@@ -101,7 +101,7 @@ describe("overflow menu", () => {
   test("too narrow: the rightmost buttons move into ⋯; play and stop stay; widening brings them back", () => {
     const b = bar({ viewport: fittedViewport(), items: ["play", "stop", "follow", "fit", "zoomComfort"] });
     sized(b, 160); // 4 slots: play, stop, follow, ⋯
-    expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "Follow playhead", "More"]);
+    expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "Follow playhead (F)", "More"]);
     expect(b.overflowed.map((x) => x.title)).toEqual(["Zoom to fit (0)", "Zoom to a readable scale (1)"]);
     sized(b, 80); // play and stop are never collapsed
     expect(visibleTitles(b)).toEqual(["Play / pause (space)", "Stop", "More"]);
@@ -118,7 +118,7 @@ describe("overflow menu", () => {
     button(b, /^More$/).click();
     const menu = document.querySelector(".ml-menu")!;
     const items = [...menu.querySelectorAll<HTMLButtonElement>("button")];
-    expect(items.map((x) => x.textContent)).toEqual(["Follow playhead✓", "Zoom to fit (0)", "Download WAV", "Download MP3", "Download Opus", "Download MIDI"]);
+    expect(items.map((x) => x.textContent)).toEqual(["Follow playhead (F)✓", "Zoom to fit (0)", "Download WAV", "Download MP3", "Download Opus", "Download MIDI"]);
     expect(items[0].getAttribute("role")).toBe("menuitemcheckbox");
     items[1].click();
     expect(fit).toHaveBeenCalledTimes(1);

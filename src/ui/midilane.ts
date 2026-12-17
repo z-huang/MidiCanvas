@@ -11,7 +11,8 @@ import { TransportBar, type TransportDownloadOptions, type TransportItem } from 
 import { Viewport, type FollowMode } from "./viewport";
 import { applyThemeVars, resolveTheme, type Theme, type ThemeInput, type TrackColor } from "./theme";
 import { injectStyles } from "./styles";
-import { h } from "./canvas";
+import { h, icons } from "./canvas";
+import { bindButtonTips } from "./buttontips";
 import type { GridDetail, TimeUnit } from "./grid";
 import type { BaseViewOptions, TrackColorMap } from "./view";
 
@@ -187,6 +188,40 @@ export interface MidiLaneOptions extends PlayerSource {
    * Default true.
    */
   detailBar?: boolean;
+  /**
+   * When the bottom roll is on screen. Only "tracks+pianoroll". `"always"`: from the start, with the first MIDI track
+   * selected. `"onSelect"` (GarageBand style): hidden, with nothing selected, until a track is selected (click its
+   * header or a clip). Clicking the selected track again, the close button (in the detail bar, or at the right end
+   * of the roll's ruler with `detailBar: false`), Esc, the E key or {@link MidiLane.setDetailOpen} hide it again (E and
+   * another click also open it). Default "always".
+   */
+  detailOpen?: "always" | "onSelect";
+  /**
+   * Duration of the bottom roll's open / close animation (its height eases between 0 and full), in ms. `0` = show /
+   * hide at once. Only "tracks+pianoroll". Default 220.
+   */
+  detailAnimationMs?: number;
+  /**
+   * The bottom roll was shown / hidden (selection, close button, E key, {@link MidiLane.setDetailOpen}). Called when
+   * the change starts; the height animation ({@link detailAnimationMs}) runs after it.
+   */
+  onDetailToggle?: (open: boolean) => void;
+  /**
+   * Drag the top edge of the bottom roll to change its height (`pianoRoll.height`); double-click resets it. Only
+   * "tracks+pianoroll". Default false.
+   */
+  resizableDetail?: boolean;
+  /** Drag limits of {@link resizableDetail}, in px of note area. Default 80 / 800. */
+  minDetailHeight?: number;
+  maxDetailHeight?: number;
+  /** While the bottom roll is resized by dragging (height of its note area). */
+  onDetailResize?: (height: number) => void;
+  /**
+   * Styled tooltips on hover over the widget's buttons (transport, track headers, the roll's close button, buttons
+   * you put in the transport), shown sooner than the browser's own `title` tooltip, with the shortcut from a
+   * trailing "(…)" in the title as a key cap: "Play / pause (space)". Not on touch. Default false (the browser's tooltip).
+   */
+  buttonTooltips?: boolean;
   /** Extra class on the root. */
   className?: string;
   /** Called after content loads. */
@@ -231,6 +266,9 @@ export class MidiLane {
   private userCorner: ArrangementViewOptions["corner"];
   private unsubs: (() => void)[] = [];
   private sidebarShown: boolean;
+  /** "tracks+pianoroll": section holding the bottom roll. */
+  private detailSection?: HTMLElement;
+  private detailShown = true;
 
   constructor(container: HTMLElement | string, readonly options: MidiLaneOptions = {}) {
     const host = typeof container === "string" ? document.querySelector<HTMLElement>(container) : container;
@@ -311,6 +349,7 @@ export class MidiLane {
       this.root.append(top);
       const userSelect = options.tracks?.onTrackSelect;
       const userToggle = options.tracks?.onHeaderToggle;
+      const userClick = options.tracks?.onTrackClick;
       const arr = (this.arrangement = new ArrangementView(top, {
         ...shared,
         ...options.tracks,
@@ -327,8 +366,14 @@ export class MidiLane {
           this.cornerEl = el;
           this.renderCorner();
         },
+        onTrackClick: (t) => {
+          // a click on the selected track toggles the roll (a new selection opens it in onTrackSelect)
+          if (options.detailOpen === "onSelect" && this.arrangement?.selectedTrack?.id === t.id) this.setDetailOpen(!this.detailShown);
+          userClick?.(t);
+        },
         onTrackSelect: (t) => {
           this.syncDetail();
+          if (t && options.detailOpen === "onSelect") this.setDetailOpen(true);
           userSelect?.(t);
         },
       }));
@@ -345,7 +390,7 @@ export class MidiLane {
         this.placeTransport();
       };
       if (layout === "tracks+pianoroll") {
-        const bottom = h("div", { class: "ml-section" });
+        const bottom = (this.detailSection = h("div", { class: "ml-section", style: { position: "relative" } }));
         this.root.append(bottom);
         this.pianoRoll = new PianoRollView(bottom, {
           ...shared,
@@ -355,6 +400,17 @@ export class MidiLane {
           sidebarEdgeHandle: false,
           ...options.pianoRoll,
         });
+        if (options.resizableDetail) this.bindDetailResizer(bottom);
+        if (options.detailOpen === "onSelect" && options.detailBar === false) {
+          // no bar to hold the close button: float it over the right end of the roll's ruler
+          const close = this.closeButton();
+          close.classList.add("ml-pr-close-float");
+          bottom.append(close);
+        }
+        if (options.detailOpen === "onSelect") {
+          this.detailShown = false;
+          bottom.style.display = "none";
+        }
       }
     }
 
@@ -366,10 +422,11 @@ export class MidiLane {
       this.unsubs.push(() => ro.disconnect());
     }
     if (options.keyboardShortcuts !== false) this.bindKeys(options.keyboardShortcuts === "document");
+    if (options.buttonTooltips) this.unsubs.push(bindButtonTips(this.root));
     const onLoaded = () => {
       if (this.arrangement && !this.arrangement.selectedTrack) {
         const first = this.player.tracks.find((t) => t.kind === "midi");
-        if (first && layout === "tracks+pianoroll") this.arrangement.select(first.id, false);
+        if (first && layout === "tracks+pianoroll" && options.detailOpen !== "onSelect") this.arrangement.select(first.id, false);
       }
       this.renderCorner();
       this.syncDetail();
@@ -522,6 +579,83 @@ export class MidiLane {
     this.syncDetail();
   }
 
+  /** "tracks+pianoroll": whether the bottom roll is on screen (see {@link MidiLaneOptions.detailOpen}). */
+  get detailOpen(): boolean {
+    return !!this.detailSection && this.detailShown;
+  }
+
+  /** "tracks+pianoroll": show / hide the bottom roll. */
+  setDetailOpen(open: boolean): void {
+    const sec = this.detailSection;
+    if (!sec || open === this.detailShown) return;
+    this.detailShown = open;
+    const ms = this.options.detailAnimationMs ?? 220;
+    // where a running open / close animation has got to, so a quick toggle reverses from there
+    const from = this.detailAnim ? sec.getBoundingClientRect().height : open ? 0 : sec.offsetHeight;
+    this.endDetailAnim();
+    sec.style.display = "";
+    if (open) this.pianoRoll?.relayout();
+    if (ms > 0 && typeof sec.animate === "function") {
+      const to = open ? sec.offsetHeight : 0;
+      const anim = sec.animate(
+        [{ height: from + "px", overflow: "hidden" }, { height: to + "px", overflow: "hidden" }],
+        { duration: ms, easing: "cubic-bezier(.2,.75,.25,1)", fill: "forwards" },
+      );
+      // a timer rather than onfinish / finished, which not every DOM runs; fill "forwards" holds the end meanwhile
+      const timer = setTimeout(() => this.endDetailAnim(), ms);
+      this.detailAnim = { anim, timer };
+    } else if (!open) sec.style.display = "none";
+    this.options.onDetailToggle?.(open);
+  }
+
+  /** The bottom roll's running open / close animation. */
+  private detailAnim?: { anim: Animation; timer: ReturnType<typeof setTimeout> };
+
+  /** Stop the open / close animation where it is headed: a closed roll ends hidden. */
+  private endDetailAnim(): void {
+    const a = this.detailAnim;
+    if (!a) return;
+    this.detailAnim = undefined;
+    clearTimeout(a.timer);
+    if (!this.detailShown && this.detailSection) this.detailSection.style.display = "none";
+    a.anim.cancel();
+  }
+
+  private bindDetailResizer(sec: HTMLElement) {
+    const pr = this.pianoRoll!;
+    const initial = pr.height;
+    const el = h("div", { class: "ml-vresize", attrs: { title: "Drag to resize (double-click to reset)" } });
+    sec.append(el);
+    const set = (height: number) => {
+      const min = this.options.minDetailHeight ?? 80;
+      const max = Math.max(min, this.options.maxDetailHeight ?? 800);
+      const v = Math.round(Math.max(min, Math.min(max, height)));
+      if (v === pr.height) return;
+      pr.setHeight(v);
+      this.options.onDetailResize?.(v);
+    };
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.setPointerCapture(ev.pointerId);
+      el.classList.add("ml-dragging");
+      const y0 = ev.clientY;
+      const h0 = pr.height;
+      const move = (e: PointerEvent) => set(h0 + y0 - e.clientY);
+      const up = () => {
+        el.classList.remove("ml-dragging");
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+    el.addEventListener("dblclick", () => set(initial));
+  }
+
   private buildDetailBar(): HTMLElement {
     this.crumb = h("div", { class: "ml-crumb" });
     this.seg = h("div", { class: "ml-seg" });
@@ -530,7 +664,16 @@ export class MidiLane {
       b.onclick = () => this.setDetailMode(mode);
       this.seg.append(b);
     }
-    return h("div", { class: "ml-pr-bar" }, [this.crumb, this.seg]);
+    const parts = [this.crumb, this.seg];
+    if (this.options.detailOpen === "onSelect") parts.push(this.closeButton());
+    return h("div", { class: "ml-pr-bar" }, parts);
+  }
+
+  private closeButton(): HTMLElement {
+    const close = h("button", { class: "ml-btn ml-pr-close", attrs: { type: "button", title: "Close (Esc / E)", "aria-label": "Close piano roll" } });
+    close.innerHTML = icons.close;
+    close.onclick = () => this.setDetailOpen(false);
+    return close;
   }
 
   private syncDetail() {
@@ -583,6 +726,18 @@ export class MidiLane {
         case "-": this.falling ? this.falling.zoom(1 / 1.5) : this.viewport.zoom(1 / 1.5, undefined, true); break;
         case "0": if (!this.falling) this.viewport.fit(true, true); break;
         case "1": if (!this.falling) this.viewport.zoomComfort(p.currentTime, true); break;
+        case "f": case "F":
+          if (this.falling || ev.altKey) break;
+          ev.preventDefault();
+          this.viewport.toggleFollow();
+          this.transport?.refresh();
+          break;
+        case "e": case "E":
+          if (this.options.detailOpen === "onSelect" && !ev.altKey) { ev.preventDefault(); this.setDetailOpen(!this.detailShown); }
+          break;
+        case "Escape":
+          if (this.options.detailOpen === "onSelect" && this.detailShown) { ev.preventDefault(); this.setDetailOpen(false); }
+          break;
       }
     };
     if (page) {
@@ -610,6 +765,7 @@ export class MidiLane {
   }
 
   destroy(): void {
+    this.endDetailAnim();
     this.unsubs.forEach((u) => u());
     this.transport?.destroy();
     this.arrangement?.destroy();

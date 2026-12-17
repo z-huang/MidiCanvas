@@ -85,7 +85,7 @@ describe("layouts", () => {
     const ml = await widget({ layout: "pianoroll" });
     expect(ml.arrangement).toBeNull();
     expect(ml.pianoRoll).not.toBeNull();
-    expect(buttons(ml)).toEqual(["Play / pause (space)", "Stop", "Follow playhead", "Zoom to fit (0)", "Zoom to a readable scale (1)"]);
+    expect(buttons(ml)).toEqual(["Play / pause (space)", "Stop", "Follow playhead (F)", "Zoom to fit (0)", "Zoom to a readable scale (1)"]);
     expect(ml.transport!.el.parentElement!.classList.contains("ml-section")).toBe(true);
     expect(ml.sidebarVisible).toBe(false);
     expect(ml.root.querySelector<HTMLElement>(".ml-pr-body")!.style.height).toBe("380px");
@@ -109,6 +109,102 @@ describe("layouts", () => {
     expect(ml.root.querySelector(".ml-pr-bar")).toBeNull();
     ml.arrangement!.select("midi-1");
     expect(ml.pianoRoll!.focusTrackId).toBe("midi-1");
+  });
+
+  // detailOpen: "onSelect" (GarageBand style): the roll appears only once a track is selected.
+  test("tracks+pianoroll with detailOpen: 'onSelect'", async () => {
+    const toggles: boolean[] = [];
+    const ml = await widget({ layout: "tracks+pianoroll", detailOpen: "onSelect", onDetailToggle: (o) => toggles.push(o) });
+    const section = ml.pianoRoll!.root.parentElement!;
+    expect(ml.detailOpen).toBe(false);
+    expect(section.style.display).toBe("none");
+    expect(ml.arrangement!.selectedTrack).toBeNull(); // no first-track auto selection
+    ml.arrangement!.select("midi-1");
+    expect(ml.detailOpen).toBe(true);
+    expect(section.style.display).toBe("");
+    expect(ml.pianoRoll!.focusTrackId).toBe("midi-1");
+    ml.root.querySelector<HTMLButtonElement>(".ml-pr-close")!.click();
+    expect(ml.detailOpen).toBe(false);
+    key(ml.root, { key: "e" });
+    expect(ml.detailOpen).toBe(true);
+    key(ml.root, { key: "Escape" }); // Esc closes an open roll, and does nothing when it is closed
+    expect(ml.detailOpen).toBe(false);
+    key(ml.root, { key: "Escape" });
+    expect(ml.detailOpen).toBe(false);
+    key(ml.root, { key: "e" });
+    expect(toggles).toEqual([true, false, true, false, true]);
+    // a click on the selected track toggles the roll; a click on another track opens it
+    const click = (id: string) =>
+      ml.arrangement!.rowElement(id)!.querySelector(".ml-header")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    click("midi-1");
+    expect(ml.detailOpen).toBe(false);
+    click("midi-1");
+    expect(ml.detailOpen).toBe(true);
+    ml.setDetailOpen(false);
+    click("midi-0");
+    expect(ml.detailOpen).toBe(true);
+    expect(ml.pianoRoll!.focusTrackId).toBe("midi-0");
+    // without the detail bar the close button floats over the roll's ruler
+    const bare = await widget({ layout: "tracks+pianoroll", detailOpen: "onSelect", detailBar: false });
+    expect(bare.root.querySelector(".ml-pr-bar")).toBeNull();
+    bare.arrangement!.select("midi-0");
+    bare.root.querySelector<HTMLButtonElement>(".ml-pr-close-float")!.click();
+    expect(bare.detailOpen).toBe(false);
+    // default: no close button, E does nothing
+    const def = await widget({ layout: "tracks+pianoroll" });
+    expect(def.root.querySelector(".ml-pr-close")).toBeNull();
+    key(def.root, { key: "e" });
+    expect(def.detailOpen).toBe(true);
+  });
+
+  test("detailOpen: 'onSelect' animates the roll's height open and closed (detailAnimationMs); 0 = at once", async () => {
+    const heights: string[][] = [];
+    const animate = vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, keyframes) {
+      heights.push((keyframes as Keyframe[]).map((k) => String(k.height)));
+      return { cancel() {} } as unknown as Animation;
+    });
+    const ml = await widget({ layout: "tracks+pianoroll", detailOpen: "onSelect", detailAnimationMs: 30 });
+    const section = ml.pianoRoll!.root.parentElement!;
+    ml.setDetailOpen(true);
+    expect(heights.at(-1)![0]).toBe("0px"); // grows from 0
+    ml.setDetailOpen(false);
+    expect(heights.at(-1)![1]).toBe("0px"); // shrinks to 0
+    expect(section.style.display).toBe(""); // still on screen while it closes
+    await new Promise((r) => setTimeout(r, 50));
+    expect(section.style.display).toBe("none");
+    const n = heights.length;
+    const instant = await widget({ layout: "tracks+pianoroll", detailOpen: "onSelect", detailAnimationMs: 0 });
+    instant.setDetailOpen(true);
+    instant.setDetailOpen(false);
+    expect(instant.pianoRoll!.root.parentElement!.style.display).toBe("none");
+    expect(heights.length).toBe(n);
+    animate.mockRestore();
+  });
+
+  test("tracks+pianoroll with resizableDetail: dragging the top edge sets the roll height (clamped), double-click resets", async () => {
+    const sizes: number[] = [];
+    const ml = await widget({ layout: "tracks+pianoroll", resizableDetail: true, maxDetailHeight: 400, onDetailResize: (h) => sizes.push(h) });
+    const handle = ml.root.querySelector<HTMLElement>(".ml-vresize")!;
+    const body = ml.root.querySelector<HTMLElement>(".ml-pr-body")!;
+    pointer(handle, "pointerdown", { clientY: 500 });
+    pointer(handle, "pointermove", { clientY: 450 }); // up 50 px: taller
+    expect(ml.pianoRoll!.height).toBe(370);
+    expect(body.style.height).toBe("370px");
+    pointer(handle, "pointermove", { clientY: 0 });
+    expect(ml.pianoRoll!.height).toBe(400); // maxDetailHeight
+    pointer(handle, "pointerup", { clientY: 0 });
+    handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(ml.pianoRoll!.height).toBe(320);
+    expect(sizes).toEqual([370, 400, 320]);
+    expect((await widget({ layout: "tracks+pianoroll" })).root.querySelector(".ml-vresize")).toBeNull();
+  });
+
+  test("buttonTooltips: styled tooltips on the widget's buttons; off by default", async () => {
+    expect((await widget()).root.querySelector(".ml-btn-tip")).toBeNull();
+    const ml = await widget({ buttonTooltips: true });
+    expect(ml.root.querySelector(".ml-btn-tip")).not.toBeNull();
+    ml.destroy();
+    expect(document.querySelector(".ml-btn-tip")).toBeNull();
   });
 
   test("falling: falling-notes view only; viewport items are dropped even when listed", async () => {
@@ -473,5 +569,27 @@ describe("removeTrack", () => {
     ml.player.removeTrack("midi-0");
     expect(ml.arrangement!.selectedTrack?.id).toBe("midi-1");
     expect(ml.pianoRoll!.focusTrackId).toBe("midi-1");
+  });
+});
+
+describe("F key", () => {
+  test("toggles following the playhead, back to the mode it had; the follow button follows", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const ml = createMidiLane(host, { notes: twoLaneSong(), bpm: 120, mediaSession: false, follow: "page", transport: { items: ["follow"], position: "top" } });
+    widgets.push(ml);
+    await ml.ready;
+    const btn = ml.transport!.el.querySelector<HTMLButtonElement>("button[title^='Follow playhead']")!;
+    expect(btn.title).toBe("Follow playhead (F)");
+    key(ml.root, { key: "f" });
+    expect(ml.viewport.follow).toBe("off");
+    expect(btn.classList.contains("ml-on")).toBe(false);
+    key(ml.root, { key: "F" });
+    expect(ml.viewport.follow).toBe("page");
+    expect(btn.classList.contains("ml-on")).toBe(true);
+    btn.click(); // the button and the key share the state
+    expect(ml.viewport.follow).toBe("off");
+    key(ml.root, { key: "f" });
+    expect(ml.viewport.follow).toBe("page");
   });
 });

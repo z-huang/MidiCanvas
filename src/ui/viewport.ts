@@ -48,6 +48,8 @@ export class Viewport extends Emitter<{ change: void }> {
   /** Timeline length in seconds. */
   duration = 0;
   follow: FollowMode;
+  /** The mode {@link toggleFollow} turns back on. */
+  private lastFollow: FollowMode = "anchor";
   /** See {@link ViewportOptions.followAnchor} (mutable). */
   followAnchor: number;
   /** See {@link ViewportOptions.followCatchUp} (mutable). */
@@ -224,6 +226,14 @@ export class Viewport extends Emitter<{ change: void }> {
     this.scrollTime = 0;
     this.fitted = true;
     if (emit) this.emit("change", undefined);
+  }
+
+  /** Turn following the playhead off, or back on in the mode it had (the "Follow playhead" button, F key). */
+  toggleFollow(): void {
+    if (this.follow !== "off") {
+      this.lastFollow = this.follow;
+      this.follow = "off";
+    } else this.follow = this.lastFollow;
   }
 
   /**

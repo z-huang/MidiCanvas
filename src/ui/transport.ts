@@ -1,6 +1,6 @@
 import type { Player, TempoSource } from "../core/player";
 import type { Unsubscribe } from "../core/emitter";
-import type { FollowMode, Viewport } from "./viewport";
+import type { Viewport } from "./viewport";
 import { formatTime, h, icons } from "./canvas";
 import { LevelMeter } from "./meter";
 import { downloadBlob, EXPORT_FORMAT_LABELS, EXPORT_FORMATS, exportFileName, exportSong, type ExportFormat, type ExportOptions } from "../core/export";
@@ -106,7 +106,6 @@ export class TransportBar {
   private playBtn?: HTMLButtonElement;
   private statusEl?: HTMLElement;
   private followBtn?: HTMLButtonElement;
-  private lastFollow: FollowMode = "anchor";
   private loopBtn?: HTMLButtonElement;
   private metroBtn?: HTMLButtonElement;
   private downloadBtn?: HTMLButtonElement;
@@ -166,7 +165,7 @@ export class TransportBar {
           break;
         case "follow":
           if (!vp) break;
-          this.followBtn = btn(icons.follow, "Follow playhead", () => { if (vp.follow !== "off") this.lastFollow = vp.follow; vp.follow = vp.follow === "off" ? this.lastFollow : "off"; this.refresh(); });
+          this.followBtn = btn(icons.follow, "Follow playhead (F)", () => { vp.toggleFollow(); this.refresh(); });
           this.el.append(this.followBtn);
           break;
         case "zoomIn":

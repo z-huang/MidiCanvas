@@ -5,7 +5,7 @@ import { applyThemeVars, parseColor, resolveTheme, toTrackColor, type Theme, typ
 import { injectStyles } from "./styles";
 import { Viewport, type FollowMode } from "./viewport";
 import { computeGrid, type GridDetail, type GridSpec, type TimeUnit } from "./grid";
-import { h } from "./canvas";
+import { h, HiDPICanvas } from "./canvas";
 import { openColorPopover } from "./colorpicker";
 
 /** Options shared by every view. */
@@ -273,8 +273,13 @@ export abstract class BaseView {
   /** Re-measure and redraw. */
   relayout(): void {
     if (this.destroyed) return;
+    const clears = HiDPICanvas.clears;
     this.layout();
-    this.invalidate();
+    if (HiDPICanvas.clears === clears) return this.invalidate();
+    // A canvas was resized, which erases it: redraw now. Waiting for the next frame let the browser paint the
+    // erased canvases once (e.g. lanes going blank as a scrollbar comes or goes while a neighbouring panel animates).
+    if (this.dirty) cancelAnimationFrame(this.rafId);
+    this.redraw();
   }
 
   /** Schedule a redraw on the next frame. */

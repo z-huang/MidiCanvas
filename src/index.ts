@@ -13,6 +13,7 @@ export { FallingNotesView, type FallingNotesViewOptions } from "./ui/fallingnote
 export { linkHighlight, type HighlightTarget, type HighlightLink, type LinkHighlightOptions } from "./ui/link";
 export { TransportBar, DEFAULT_TRANSPORT_ITEMS, type TransportOptions, type TransportItem, type TransportDownloadOptions } from "./ui/transport";
 export { DEFAULT_FADER_RANGE, DEFAULT_HEADER_LAYOUT, FADER_DETENT_PX, headerDensity, PAN_SNAP_PX, type FaderRange, type HeaderDensity, type TrackHeaderItem } from "./ui/trackheader";
+export { bindButtonTips } from "./ui/buttontips";
 export { LevelMeter, LINEAR_METER_SCALE, type LevelMeterOptions, type MeterScale } from "./ui/meter";
 export { BaseView, trackColorOf, type BaseViewOptions, type TrackColorMap } from "./ui/view";
 export { Viewport, type ViewportOptions, type FollowMode } from "./ui/viewport";

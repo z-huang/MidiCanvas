@@ -925,3 +925,40 @@ describe("arrangement: changes before the next frame animate as one", () => {
     animate.mockRestore();
   });
 });
+
+// The VS Code extension sets maxHeight every frame while the bottom roll eases open / closed: rebuilding the rows each
+// time left their canvases blank until the next frame, so the tracks flashed empty during the animation.
+describe("arrangement: update({ maxHeight }) keeps the rows", () => {
+  test("same row elements and canvases, body height applied", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await arrangement(p);
+    const row = v.rowElement("midi-0")!;
+    const canvas = row.querySelector("canvas")!;
+    v.update({ maxHeight: 120 });
+    expect(v.rowElement("midi-0")).toBe(row);
+    expect(row.querySelector("canvas")).toBe(canvas);
+    expect(v.root.querySelector<HTMLElement>(".ml-arr-body")!.style.maxHeight).toBe("120px");
+    v.update({ maxHeight: 120, laneHeight: 50 }); // with anything else: rebuilt as before
+    expect(v.rowElement("midi-0")).not.toBe(row);
+  });
+});
+
+// Resizing a canvas erases it. relayout() used to redraw only on the next frame, so the browser painted the erased
+// lanes once: the tracks flashed blank when the arrangement's scrollbar came or went (VS Code extension, bottom roll
+// easing open / closed). A relayout that resized a canvas now redraws at once; one that didn't still waits a frame.
+describe("relayout redraws at once when it resized a canvas", () => {
+  test("arrangement narrower: drawn in the same task; same size: on the next frame", async () => {
+    const p = await loadedPlayer(twoLaneSong(), { bpm: 120 });
+    const v = await arrangement(p);
+    const draw = vi.spyOn(v as unknown as { draw(): void }, "draw");
+    v.relayout(); // nothing changed size
+    expect(draw).not.toHaveBeenCalled();
+    await frame();
+    expect(draw).toHaveBeenCalledTimes(1);
+    setSize(v.root, 780); // e.g. a scrollbar took 20 px
+    v.relayout();
+    expect(draw).toHaveBeenCalledTimes(2);
+    await frame();
+    expect(draw).toHaveBeenCalledTimes(2); // no extra frame queued
+  });
+});

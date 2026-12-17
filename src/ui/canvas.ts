@@ -3,6 +3,8 @@
  * draw in CSS pixels via `ctx`.
  */
 export class HiDPICanvas {
+  /** Counts resizes that cleared a canvas (setting its size erases it), so a view can tell a relayout did. */
+  static clears = 0;
   readonly el: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   width = 0;
@@ -22,6 +24,7 @@ export class HiDPICanvas {
     const pw = Math.round(width * dpr), ph = Math.round(height * dpr);
     const changed = this.el.width !== pw || this.el.height !== ph;
     if (changed) {
+      HiDPICanvas.clears++;
       this.el.width = pw;
       this.el.height = ph;
       this.el.style.width = width + "px";
@@ -96,6 +99,7 @@ export const icons = {
   metronome: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3h5l4 18h-13z"/><path d="M12 16l5-9"/><path d="M7.2 14h9.6"/></svg>',
   sidebar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>',
   more: '<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   download: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
 };
 

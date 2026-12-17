@@ -174,6 +174,12 @@ const CSS = /* css */ `
 .ml-hresize:hover::after,.ml-hresize.ml-dragging::after{opacity:.8}
 .ml-hresize.ml-hresize-edge{margin-left:0;width:6px}
 .ml-hresize.ml-hresize-edge::after{left:0;width:2px}
+.ml-vresize{position:absolute;left:0;right:0;top:0;height:7px;margin-top:-4px;cursor:row-resize;z-index:7;touch-action:none}
+.ml-vresize::after{content:"";position:absolute;left:0;right:0;top:3px;height:1px;background:var(--ml-accent);opacity:0;transition:opacity .15s}
+.ml-vresize:hover::after,.ml-vresize.ml-dragging::after{opacity:.8}
+.ml-pr-close{margin-left:auto}
+.ml-pr-close-float{position:absolute;top:2px;right:4px;height:30px;z-index:6;background:var(--ml-panel);opacity:1;color:var(--ml-text-dim)}
+.ml-pr-close-float:hover{background:linear-gradient(var(--ml-hover),var(--ml-hover)) var(--ml-panel);color:var(--ml-text)}
 .ml-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--ml-playhead);will-change:transform;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
 .ml-playhead::before{content:"";position:absolute;top:0;left:-5px;border:5.5px solid transparent;border-top:7px solid var(--ml-playhead)}
 .ml-empty-header{cursor:default;align-items:center;justify-content:center}
@@ -210,6 +216,8 @@ const CSS = /* css */ `
 .ml-chip.ml-hot{background:var(--ml-selected)}
 .ml-tooltip{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;box-sizing:border-box;background:var(--ml-tooltip,rgba(10,10,10,.92));color:var(--ml-tooltip-text,#eee);padding:6px 8px;border-radius:var(--ml-radius);font-size:var(--ml-font-size-sm);line-height:1.45;white-space:nowrap;border:1px solid var(--ml-border,rgba(255,255,255,.08));box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .ml-tooltip b{font-weight:600}
+.ml-btn-tip{display:flex;align-items:center;gap:8px;padding:4px 8px;line-height:16px}
+.ml-btn-tip kbd{display:block;padding:1px 5px;border-radius:var(--ml-radius-sm);border:1px solid currentColor;font:inherit;line-height:14px;opacity:.75}
 
 /* ---------- touch (coarse pointer): bigger targets ---------- */
 @media (pointer:coarse){
@@ -226,6 +234,8 @@ const CSS = /* css */ `
 .ml-hresize::after{left:10px}
 .ml-hresize.ml-hresize-edge{margin-left:0;width:14px}
 .ml-hresize.ml-hresize-edge::after{left:0}
+.ml-vresize{height:20px;margin-top:-10px}
+.ml-vresize::after{top:10px}
 .ml-strip.ml-pickable::after{inset:0 -10px}
 .ml-cp-hue{height:20px}
 .ml-cp-thumb{width:20px;height:20px}

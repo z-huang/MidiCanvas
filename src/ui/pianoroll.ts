@@ -588,6 +588,18 @@ export class PianoRollView extends BaseView {
     this.relayout();
   }
 
+  /** Height of the note area (`height` option). */
+  get height(): number {
+    return this.opts.height ?? 380;
+  }
+
+  /** Change the note area's height without rebuilding (e.g. while it is dragged). */
+  setHeight(height: number): void {
+    if (height === this.opts.height) return;
+    this.opts.height = height;
+    this.relayout();
+  }
+
   /** Scroll vertically so `pitch` is centred. */
   centerPitch(pitch: number): void {
     const r = this.rowOf(pitch);

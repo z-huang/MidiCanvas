@@ -68,7 +68,8 @@ Layout and behaviour:
 | `colorPicker` | `boolean \| "popover" \| "native"` | `true` | Click a header color strip / legend dot to pick a color. `true`/`"popover"`: in-page picker opened at the click position; `"native"`: browser `<input type="color">`. |
 | `wheelZoom` | `"modifier" \| "always" \| "off"` | `"modifier"` | Wheel behaviour. In `falling` the zoom is the fall speed and the plain wheel scrubs time. |
 | `touchGestures` | `boolean` | `true` | Touch screens: one-finger horizontal drag pans the timeline (with momentum), two-finger pinch zooms, a tap seeks (and selects / shows a note tooltip), dragging the ruler scrubs. Vertical swipes still scroll the page (the piano roll scrolls its pitch rows first when they overflow). Piano keys audition on tap (a swipe over them scrolls the page). `falling`: one finger scrolls the page, two fingers drag to scrub and pinch to change the fall speed (`falling.oneFingerScrub` for one-finger scrubbing). `false` = touches behave like a mouse. |
-| `keyboardShortcuts` | `boolean \| "document"` | `true` | Space, Home / Enter (rewind to 0; Enter not on a focused button or link, which it clicks), ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), M / S (mute / solo the selected track; alt+S = exclusive solo), while the widget has focus. The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar); in the `"tracks"` layout rows are only selectable with `tracks.selectable: true` or `tracks.onTrackSelect`. In `falling`, + / − change the fall speed, 0 does nothing and M / S do nothing. `"document"`: the same keys anywhere on the page (for a page built around one player; with several, each reacts). Not while typing (text fields, selects, contenteditable) or with ctrl / ⌘; on a focused slider or other form control only Space (the control keeps its arrows); Space on a focused button plays / pauses instead of clicking it. |
+| `keyboardShortcuts` | `boolean \| "document"` | `true` | Space, Home / Enter (rewind to 0; Enter not on a focused button or link, which it clicks), ←/→ (±2 s), + / − / 0 (zoom; 0 = fit), 1 (readable zoom around the playhead, `comfortPxPerSecond`), F (follow the playhead on / off, like the `"follow"` button), M / S (mute / solo the selected track; alt+S = exclusive solo), E (show / hide the bottom roll with `detailOpen: "onSelect"`; Esc hides it), while the widget has focus. The selected track is the arrangement's selected row, or the piano roll's focused track (click it in the sidebar); in the `"tracks"` layout rows are only selectable with `tracks.selectable: true` or `tracks.onTrackSelect`. In `falling`, + / − change the fall speed, 0, F and M / S do nothing. `"document"`: the same keys anywhere on the page (for a page built around one player; with several, each reacts). Not while typing (text fields, selects, contenteditable) or with ctrl / ⌘; on a focused slider or other form control only Space (the control keeps its arrows); Space on a focused button plays / pauses instead of clicking it. |
+| `buttonTooltips` | `boolean` | `false` | Styled tooltips on hover over the widget's buttons (transport, track headers, the roll's close button, buttons you put in the transport), shown sooner than the browser's own `title` tooltip. The text is the button's `title`; a trailing "(…)" is shown as a key cap: `"Play / pause (space)"`. Not on touch. `bindButtonTips(root) → unbind` does the same for any element. |
 | `loop` | `boolean` | `false` | Loop playback. |
 | `mediaSession` | `boolean \| { title?, artist?, album?, artwork? }` | `true` | OS media controls (iOS lock screen / Dynamic Island / Control Center, Android notification, media keys) of the created player (ignored with `player`): shows the song title (else `document.title`) with `document.title` as the second line and the page's `apple-touch-icon` (else a non-SVG favicon) as artwork, instead of the page's domain; their play / pause / seek buttons drive the player. An object overrides the fields; `false` = off. Change later with `ml.player.setMediaSession(…)`. |
 | `metronome` | `MetronomeOptions` | off | Metronome of the created player (ignored with `player`); see [Metronome](#metronome). Toggle with the `"metronome"` transport item. |
@@ -81,6 +82,12 @@ Layout and behaviour:
 | `falling` | `Partial<FallingNotesViewOptions>` | – | Forwarded to the falling-notes view. **Only `falling`.** |
 | `detailMode` | `"selected" \| "all"` | `"selected"` | **Only `tracks+pianoroll`:** what the bottom roll shows. |
 | `detailBar` | `boolean` | `true` | **Only `tracks+pianoroll`:** show the bar above the bottom roll (crumb + Selected / All tracks switch). `false` hides it; the roll still follows the selection and `setDetailMode()` still works. |
+| `detailOpen` | `"always" \| "onSelect"` | `"always"` | **Only `tracks+pianoroll`:** when the bottom roll is on screen. `"always"`: from the start, with the first MIDI track selected. `"onSelect"` (GarageBand style): hidden, nothing selected, until a track is selected (click its header or a clip). Clicking the selected track again, the close button (right end of the detail bar; with `detailBar: false`, floating over the right end of the roll's ruler), Esc, the E key or `setDetailOpen(false)` hide it again (E and another click also open it). |
+| `detailAnimationMs` | `number` | `220` | **Only `tracks+pianoroll`:** duration of the bottom roll's open / close animation (its height eases between 0 and full; a toggle mid-way reverses from where it is). `0` = at once. |
+| `onDetailToggle` | `(open) => void` | – | **Only `tracks+pianoroll`:** the bottom roll was shown / hidden; called when the change starts, before the `detailAnimationMs` animation. |
+| `resizableDetail` | `boolean` | `false` | **Only `tracks+pianoroll`:** drag the top edge of the bottom roll to change its height (`pianoRoll.height`, the note area); double-click resets. |
+| `minDetailHeight` / `maxDetailHeight` | `number` | `80` / `800` | Drag limits of `resizableDetail`. |
+| `onDetailResize` | `(height) => void` | – | While the bottom roll is resized by dragging. |
 | `player` | `Player` | new | Bring your own player (not destroyed with the widget). |
 | `engine` | `AudioEngine` | shared | Engine for the created player. |
 | `className` | `string` | – | Extra class on the root. |
@@ -131,6 +138,7 @@ Options that don't apply to the current layout are ignored silently (no error, n
 | `falling: {…}` | – | – | – | ✅ |
 | `detailMode`, `setDetailMode()` | – | – | ✅ | – |
 | `detailBar` | – | – | ✅ | – |
+| `detailOpen`, `setDetailOpen()`, `detailAnimationMs`, `resizableDetail` (+ min / max, callbacks) | – | – | ✅ | – |
 | `sidebar`, `setSidebar()`, `"sidebar"` item | ✅ (header column) | ✅ (track list, default off) | ✅ (header column) | – |
 
 1. **Audio tracks** (`audio`) play in every layout, but only `tracks` / `tracks+pianoroll` draw them (as waveform rows).
@@ -171,6 +179,7 @@ line, and seeking is done with the wheel or the transport).
 | `clear()` | Empty every track, keeping the lanes, mixer, tempo, beat grid and length (see `Player.clear()`). |
 | `play() / pause() / toggle() / seek(t)` | Shortcuts to the player. |
 | `setDetailMode("selected" \| "all")` | `tracks+pianoroll` only. |
+| `setDetailOpen(bool)` / `detailOpen` | `tracks+pianoroll` only: show / hide the bottom roll (see `detailOpen` option); `detailOpen` is false in other layouts. |
 | `setSidebar(bool)` / `toggleSidebar()` / `sidebarVisible` | Show / hide the track sidebar (see `sidebar`). No-op in `falling`. |
 | `setTrackColor(id, color \| undefined)` | Change a track color (`undefined` = back to `trackColors` / palette). |
 | `setBeatGrid(input \| null)` | Set / clear explicit beat & downbeat times. |
@@ -591,6 +600,7 @@ AudioEngine.configureShared({
 | `selectable` | `boolean` | `true` (`createMidiLane` `"tracks"` layout: `false` unless `onTrackSelect` is set) | Click headers/clips to select: a highlight that drives `onTrackSelect`, the M / S keyboard shortcuts and, in `tracks+pianoroll`, the detail roll. In a plain `"tracks"` layout nothing else uses it, so it is off there unless you listen with `onTrackSelect` or pass `selectable: true`. |
 | `selectedTrackId` | `string \| null` | – | Initial selection. |
 | `onTrackSelect` | `(track \| null) => void` | – | |
+| `onTrackClick` | `(track) => void` | – | Every click that selects (header outside its controls, or a clip), also on the already selected track; called before the selection changes. Needs `selectable`. |
 | `trackFilter` | `(track) => boolean` | – | Hide tracks. |
 | `trackSort` | `(a, b) => number` | – | Reorder. |
 | `drawLane` | `(lane: LaneDrawContext) => boolean \| void` | – | Custom canvas drawing; return `true` to skip the default. |
@@ -662,7 +672,7 @@ Methods: `select(id | null)`, `setHeaderWidth(px)`, `selectedTrack`, `visibleTra
 | `cornerText` | `string` | `""` | |
 | …plus [shared view options](#shared-view-options-baseviewoptions) | | | |
 
-Methods: `setTracks(sel)`, `update(partialOptions)`, `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover; an id that isn't shown fades every track), `highlightedTrackId`, `focusTrackId` (the focused track or null), `onHighlightChange((id, track) => …) → unsubscribe` (emphasis changed; see [`linkHighlight`](#linked-legend-hover)), `setTheme`, `invalidate`, `destroy`.
+Methods: `setTracks(sel)`, `update(partialOptions)`, `height` / `setHeight(px)` (note area height without a rebuild), `centerPitch(pitch)`, `highlightTrack(id | null)` (emphasize one track, same effect as legend hover; an id that isn't shown fades every track), `highlightedTrackId`, `focusTrackId` (the focused track or null), `onHighlightChange((id, track) => …) → unsubscribe` (emphasis changed; see [`linkHighlight`](#linked-legend-hover)), `setTheme`, `invalidate`, `destroy`.
 
 Interaction: wheel scrolls pitch vertically, alt + wheel changes key height, ⌘/ctrl + wheel zooms time.
 
@@ -824,6 +834,7 @@ Time window shared by views.
 | `setDuration(d, keepZoom = false, animateMs = 0)` | Set the length. Re-fits unless `keepZoom` is `true` and the view is zoomed in, or `"always"`; `animateMs` eases the re-fit. |
 | `zoom(factor, anchorTime?, animate?)`, `fit(emit?, animate?)`, `zoomComfort(time?, animate?)`, `setView(scrollTime, pxPerSecond?, animate?)`, `showRange(t0, t1)`, `scrollBy(px)` | Control. `animate = true` glides over `zoomAnimationMs` (a step during a running animation starts from its target, so quick presses add up); `animating` is true meanwhile. |
 | `follow`, `followAnchor`, `followCatchUp`, `comfortPxPerSecond`, `zoomAnimationMs` | Follow / zoom settings (mutable). `follow`: `"anchor" \| "page" \| "center" \| "off"`. |
+| `toggleFollow()` | Following off, or back on in the mode it had (what the `"follow"` button and the F key do). |
 | `on("change", fn)` | |
 
 ---
