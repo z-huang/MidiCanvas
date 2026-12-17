@@ -85,3 +85,11 @@ Settings and details: [vscode-extension/README.md](vscode-extension/README.md).
 License: MIT. Bundled third-party code (SpessaSynth, lamejs, …) keeps its own license: see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The default soundfont, GeneralUser GS, is loaded from a CDN and has its
 own permissive license.
+
+## Credits
+
+Inspired by [midi-realplayer](https://github.com/vaclisinc/midi-realplayer), a MIDI player web component for music
+research demo pages.
+
+Built on [SpessaSynth](https://github.com/spessasus/spessasynth_lib) (synth) and
+[GeneralUser GS](https://schristiancollins.com/generaluser.php) (default soundfont).
