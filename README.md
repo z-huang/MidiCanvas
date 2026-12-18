@@ -1,5 +1,9 @@
 # MidiLane
 
+[![npm](https://img.shields.io/npm/v/midilane)](https://www.npmjs.com/package/midilane)
+[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/zionhuang.midilane.svg?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=zionhuang.midilane)
+[![License: MIT](https://img.shields.io/github/license/z-huang/MidiLane)](LICENSE)
+
 **Drop a MIDI file on a web page and get a DAW-style player, in one line.**
 
 MidiLane plays MIDI in the browser with a real SoundFont synth and shows it as tracks, a piano roll or falling
