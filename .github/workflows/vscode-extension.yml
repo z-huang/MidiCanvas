@@ -1,0 +1,117 @@
+# Packages the VS Code extension (vscode-extension/) and publishes it to the VS Code Marketplace.
+#
+# Release: bump "version" in vscode-extension/package.json, commit, then push a matching tag:
+#   git tag vscode-v0.1.0 && git push origin vscode-v0.1.0
+# The tag must equal the manifest version. The .vsix is also attached to a GitHub release for the tag.
+#
+# Manual run (Actions → "Publish VS Code extension" → Run workflow): builds the .vsix and uploads it as a workflow
+# artifact; it publishes only if "publish" is checked.
+#
+# Authentication: trusted publishing (GitHub OIDC), no secrets. Publisher zionhuang trusts this workflow file in
+# z-huang/MidiLane (marketplace.visualstudio.com/manage → Trusted Publishing); renaming this file breaks that policy.
+name: Publish VS Code extension
+
+on:
+  push:
+    tags: ["vscode-v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the VS Code Marketplace (otherwise only build the .vsix)
+        type: boolean
+        default: false
+      pre-release:
+        description: Publish as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-extension-publish
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      vsix: ${{ steps.pack.outputs.vsix }}
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vscode-extension/package-lock.json
+
+      # the webview bundles MidiLane from ../src with the root's vite/tsc, and inlines the patched worklet,
+      # which is generated from vendor/ and not committed
+      - run: npm ci
+      - run: npm run build:worklet
+      - run: npm ci
+        working-directory: vscode-extension
+
+      - name: Check the tag matches the manifest version
+        if: github.ref_type == 'tag'
+        working-directory: vscode-extension
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "vscode-v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match vscode-extension/package.json version ${version} (expected vscode-v${version})"
+            exit 1
+          fi
+
+      - name: Build and package
+        id: pack
+        working-directory: vscode-extension
+        run: |
+          version=$(node -p "require('./package.json').version")
+          npm run build
+          npx vsce package --no-dependencies ${{ inputs.pre-release && '--pre-release' || '' }} -o "midilane-${version}.vsix"
+          npx vsce ls --no-dependencies
+          echo "vsix=midilane-${version}.vsix" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: vscode-extension/${{ steps.pack.outputs.vsix }}
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub release
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - run: npm ci
+        working-directory: vscode-extension
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vscode-extension
+
+      - name: Publish to VS Code Marketplace
+        working-directory: vscode-extension
+        run: npx vsce publish --oidc ${{ inputs.pre-release && '--pre-release' || '' }} --packagePath "${{ needs.package.outputs.vsix }}"
+
+      - name: GitHub release
+        if: github.ref_type == 'tag'
+        working-directory: vscode-extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ needs.package.outputs.vsix }}" \
+            --title "VS Code extension ${{ needs.package.outputs.version }}" --generate-notes --verify-tag

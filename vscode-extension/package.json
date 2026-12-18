@@ -3,7 +3,7 @@
   "displayName": "MidiLane",
   "description": "Open .mid / .midi files in VS Code: tracks, piano roll and falling-notes views with realtime SoundFont playback (MidiLane).",
   "version": "0.1.0",
-  "publisher": "midilane",
+  "publisher": "zionhuang",
   "author": { "name": "Zion Huang" },
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/z-huang/MidiLane.git", "directory": "vscode-extension" },
@@ -58,10 +58,11 @@
     }
   },
   "scripts": {
-    "build": "npm run build:webview && npm run build:ext && npm run copy:soundfont",
+    "build": "npm run build:webview && npm run build:ext && npm run copy:soundfont && npm run copy:notices",
     "build:webview": "tsc -p webview/tsconfig.json && vite build --config vite.webview.config.mts",
     "build:ext": "tsc -p tsconfig.json",
     "copy:soundfont": "node -e \"require('fs').copyFileSync('../demo/public/soundfonts/GeneralUserGS.sf3','media/GeneralUserGS.sf3')\"",
+    "copy:notices": "node -e \"require('fs').copyFileSync('../THIRD-PARTY-NOTICES.txt','THIRD-PARTY-NOTICES.txt')\"",
     "watch:webview": "vite build --watch --config vite.webview.config.mts",
     "package": "npm run build && vsce package --no-dependencies"
   },
