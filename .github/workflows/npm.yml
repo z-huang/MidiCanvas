@@ -1,0 +1,52 @@
+# Publishes the midilane library to npm.
+#
+# Release: bump "version" in package.json, commit, then push a matching tag:
+#   git tag v0.2.0 && git push origin v0.2.0
+# The tag must equal the version. (The pattern is v[0-9]*, so the VS Code extension's vscode-v* tags don't trigger it.)
+# prepublishOnly runs `npm test` and `npm run build` before the upload.
+#
+# Authentication: npm trusted publishing (GitHub OIDC), no token. The package trusts this workflow file in
+# z-huang/MidiLane (npmjs.com → midilane → Settings → Trusted Publisher, or `npm trust github`); renaming this file
+# breaks that. Provenance is attached automatically.
+name: Publish to npm
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write # GitHub release
+  id-token: write # trusted publishing
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # trusted publishing needs npm 11.5.1+
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Check the tag matches the package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${version} (expected v${version})"
+            exit 1
+          fi
+
+      - run: npm ci
+      # the patched worklet processor is generated from vendor/ and not committed
+      - run: npm run build:worklet
+      - run: npm publish
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "midilane ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
