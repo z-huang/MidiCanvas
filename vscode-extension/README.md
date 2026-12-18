@@ -1,24 +1,47 @@
-# MidiLane (VS Code)
+# MidiLane for VS Code
 
-Opens `.mid` / `.midi` / `.kar` / `.rmi` files in a custom editor built on MidiLane: track rows (click a track to open its piano roll below, drag its top edge to resize; click it again, press Esc, E or × to close), with SoundFont playback (GeneralUser GS bundled, works offline).
-The view reloads when the file changes on disk.
+Open `.mid` / `.midi` / `.kar` / `.rmi` files in VS Code and play them: one row per track, a piano roll for the
+track you pick, and realtime SoundFont playback that works offline.
+
+![A MIDI file open in VS Code with a dark theme: five tracks with mute, solo, volume and pan, and the Keys track's piano roll below](https://raw.githubusercontent.com/z-huang/MidiLane/master/docs/images/vscode-extension-dark.png)
+
+It follows your VS Code theme, light or dark:
+
+![The same file with a light theme](https://raw.githubusercontent.com/z-huang/MidiLane/master/docs/images/vscode-extension-light.png)
+
+## Features
+
+- **Track rows** with mute, solo, volume (with a level meter) and pan
+- **Piano roll**: click a track to open its notes below; drag the top edge to resize it, click the track again or press
+  E / Esc to close it
+- **Plays offline** with the bundled GeneralUser GS soundfont, or your own SF2 / SF3 / DLS (`midilane.soundFont`)
+- **Follows your VS Code theme** and reloads when the file changes on disk
+
+MIDI files open in MidiLane automatically. To see the raw bytes instead, use **Reopen Editor With…** from the
+editor's `…` menu.
+
+## Keyboard
+
+| key | |
+|---|---|
+| Space | play / pause |
+| F | follow the playhead |
+| Z | zoom in at the playhead / whole song |
+| E or Esc | close the piano roll |
+
+Hover a button to see its shortcut.
 
 ## Settings
 
 | setting | default | |
 |---|---|---|
-| `midilane.theme` | `auto` | `auto` follows the VS Code theme |
+| `midilane.theme` | `auto` | `auto` follows the VS Code theme; `dark` or `light` |
 | `midilane.clipMode` | `none` | clip boxes in the track rows: `segments` (split at 2+ bars of silence), `single` (first to last note), `full` (whole song) or `none` (no boxes) |
-| `midilane.soundFont` | bundled | absolute path, workspace-relative path or https URL |
+| `midilane.soundFont` | bundled | SF2 / SF3 / DLS file: absolute path, workspace-relative path or https URL |
 
-## Build
+## About
 
-```bash
-cd vscode-extension
-npm install
-npm run build      # webview bundle (MidiLane from ../src) + extension host + soundfont copy
-npm run package    # → midilane-0.1.0.vsix
-code --install-extension midilane-0.1.0.vsix
-```
-
-For development, open this folder in VS Code and press F5 (Extension Development Host).
+Built on [MidiLane](https://github.com/z-huang/MidiLane), a TypeScript library for MIDI playback with arrangement and
+piano-roll views; synthesis by [SpessaSynth](https://github.com/spessasus/spessasynth_lib). Source, issues and build
+instructions: [github.com/z-huang/MidiLane](https://github.com/z-huang/MidiLane/tree/master/vscode-extension).
+Third-party licenses are in `THIRD-PARTY-NOTICES.txt` inside the extension.
