@@ -83,8 +83,8 @@ Settings and details: [vscode-extension/README.md](vscode-extension/README.md).
 - [Theming](docs/THEMING.md): colors, palettes, CSS variables
 
 License: MIT. Bundled third-party code (SpessaSynth, lamejs, …) keeps its own license: see
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The default soundfont, GeneralUser GS, is loaded from a CDN and has its
-own permissive license.
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). The default soundfont, GeneralUser GS, is loaded from a CDN (the VS Code
+extension bundles it) and has its own permissive license, also in that file.
 
 ## Credits
 
