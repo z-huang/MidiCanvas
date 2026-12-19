@@ -1,14 +1,19 @@
-# Packages the VS Code extension (vscode-extension/) and publishes it to the VS Code Marketplace.
+# Packages the VS Code extension (vscode-extension/) and publishes it to the VS Code Marketplace and Open VSX.
 #
 # Release: bump "version" in vscode-extension/package.json, commit, then push a matching tag:
 #   git tag vscode-v0.1.0 && git push origin vscode-v0.1.0
 # The tag must equal the manifest version. The .vsix is also attached to a GitHub release for the tag.
 #
 # Manual run (Actions → "Publish VS Code extension" → Run workflow): builds the .vsix and uploads it as a workflow
-# artifact; it publishes only if "publish" is checked.
+# artifact; it publishes (to both registries) only if "publish" is checked.
 #
 # Authentication: trusted publishing (GitHub OIDC), no secrets. Publisher zionhuang trusts this workflow file in
-# z-huang/MidiLane (marketplace.visualstudio.com/manage → Trusted Publishing); renaming this file breaks that policy.
+# z-huang/MidiLane (marketplace.visualstudio.com/manage → Trusted Publishing), and so does the Open VSX namespace
+# zionhuang (open-vsx.org → Settings → Trusted Publishers); renaming this file breaks both policies.
+# Open VSX only lets an existing extension get a trusted publisher, so its first release publishes with an access
+# token in the OVSX_PAT repository secret; once the trusted publisher is registered, delete the secret and ovsx
+# falls back to OIDC on its own.
+# The two registries publish in separate jobs, so one failing doesn't block the other.
 name: Publish VS Code extension
 
 on:
@@ -17,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to the VS Code Marketplace (otherwise only build the .vsix)
+        description: Publish to the VS Code Marketplace and Open VSX (otherwise only build the .vsix)
         type: boolean
         default: false
       pre-release:
@@ -105,7 +110,7 @@ jobs:
 
       - name: Publish to VS Code Marketplace
         working-directory: vscode-extension
-        run: npx vsce publish --oidc ${{ inputs.pre-release && '--pre-release' || '' }} --packagePath "${{ needs.package.outputs.vsix }}"
+        run: npx vsce publish --oidc --skip-duplicate ${{ inputs.pre-release && '--pre-release' || '' }} --packagePath "${{ needs.package.outputs.vsix }}"
 
       - name: GitHub release
         if: github.ref_type == 'tag'
@@ -115,3 +120,31 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "${{ needs.package.outputs.vsix }}" \
             --title "VS Code extension ${{ needs.package.outputs.version }}" --generate-notes --verify-tag
+
+  publish-ovsx:
+    needs: package
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode-extension/package-lock.json
+      - run: npm ci
+        working-directory: vscode-extension
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vscode-extension
+
+      # OVSX_PAT is used when set (first release only); otherwise ovsx exchanges the GitHub OIDC token
+      - name: Publish to Open VSX
+        working-directory: vscode-extension
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx ovsx publish ${{ inputs.pre-release && '--pre-release' || '' }} --packagePath "${{ needs.package.outputs.vsix }}"
